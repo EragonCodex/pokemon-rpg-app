@@ -1580,7 +1580,7 @@ function toolExp(){
 function expDetalle(tab,k){ const D=expData()[tab]||{}; const parts=EXP_COLS[tab].filter(c=>num((D[k]||{})[c])!==0).map(c=>`${c} ${sg(num((D[k]||{})[c]))}`); if(!parts.length) return '—'; return `${parts.join(' + ')} = ${sg(expSum(tab,k))}`; }
 function expApply(){ const lines=[], hoy=new Date().toISOString().slice(0,10); let n=0;
   for(const x of expTrainers()){ const se=expSum('exp',refKey(x));
-    if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; saveFicha(x,f2); lines.push(`${charName(x.f)}:`,`   • Experiencia: ${expDetalle('exp',refKey(x))}`,'   • Vínculo: —'); n++; }
+    if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; saveFicha(x,f2); lines.push(`${charName(x.f)}:`,`   • Experiencia: ${expDetalle('exp',refKey(x))}`); n++; }
     for(const p of expTeam(x)){ const pk=refKey(p), sE=expSum('exp',pk), sV=expSum('vin',pk); if(!sE&&!sV) continue;
       const f3=structuredClone(p.f); if(sE) f3.exp=num(f3.exp)+sE; if(sV){ syncVinc(f3); f3.expVinc=num(f3.expVinc)+sV; syncVinc(f3); }
       saveFicha(p,f3); lines.push(`${charName(p.f)}:`,`   • Experiencia: ${expDetalle('exp',pk)}`,`   • Vínculo: ${expDetalle('vin',pk)}`); n++; } }
