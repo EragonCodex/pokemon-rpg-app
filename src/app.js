@@ -632,7 +632,7 @@ function bucket(r,create){ if(r.src==='master') return S.master; if(r.src==='bit
 const getF = r=>bucket(r)[r.id];
 const putF = (r,f)=>{ bucket(r,true)[r.id]=f; };
 const delLocal = r=>{ delete bucket(r)[r.id]; };
-function canEditRef(r){ if(!S.canWrite||!r) return false; if(r.src==='master'||r.src==='bit') return isMaster(); return r.uid===S.uid || isMaster(); }
+function canEditRef(r){ if(!S.canWrite||!r) return false; if(r.src==='master'||r.src==='bit') return isMaster(); if(r.src==='nota'){ const nf=(S.notas[r.uid]||{})[r.id]; return r.uid===S.uid||isMaster()||!!(nf&&(nf.editores||[]).includes(S.uid)); } return r.uid===S.uid || isMaster(); }
 const refKey = r=>`${r.src}|${r.uid||''}|${r.id}`;
 function refByKey(k){ if(!k) return null; const [src,uid,id]=k.split('|'); const r={src,uid:uid||null,id}; const f=getF(r); return f?{...r,f}:null; }
 function visFor(id,uid){ uid=uid===undefined?S.uid:uid; return !!(S.evento || S.vis.has(id) || (uid&&S.visJ[uid]&&S.visJ[uid].has(id))); }
@@ -824,7 +824,12 @@ function itemHTML(x,sub,conEsp){
 /* visibilidad de las notas: pub = toda la mesa · priv = su dueño y los Masters (por defecto) · yo = solo su dueño (opción de los Masters) */
 const NOTA_VIS={pub:'Pública',priv:'Privada',yo:'Solo yo'};
 const notaVis=f=>NOTA_VIS[f.vis]?f.vis:'priv';
-function notaVisible(u,f){ if(u===S.uid) return true; const v=notaVis(f); return v==='pub'||(v==='priv'&&isMaster()); }
+function notaVisible(u,f){ if(u===S.uid) return true; const v=notaVis(f); return v==='pub'||(v==='priv'&&isMaster())||(f.editores||[]).includes(S.uid); }
+/* ping: @alias en el texto avisa a quien puede ver la nota (ni el autor ni quien no la ve) */
+function pingUids(text,f,owner){ const out={}; const ms=[...String(text||'').matchAll(/@([\p{L}\p{N}_.-]+)/gu)].map(m=>m[1].toLowerCase()); if(!ms.length) return out;
+  for(const [u,p] of Object.entries(S.players||{})){ if(u===owner) continue; const al=String(p.alias||'').replace(/\s+/g,'').toLowerCase(); if(!al||!ms.includes(al)) continue;
+    const v=notaVis(f); if(v==='pub'||(f.editores||[]).includes(u)||(v==='priv'&&(S.masters||[]).includes(u))) out[u]=true; }
+  return out; }
 const bitVis=f=>f.vis==='yo'?'yo':'masters';
 const bitVisible=f=>bitVis(f)!=='yo'||!f.autor||f.autor===S.uid;
 function notasDe(u){ return Object.entries(S.notas[u]||{}).filter(([,f])=>notaVisible(u,f)).map(([id,f])=>({src:'nota',uid:u,id,f})).sort((a,b)=>(b.f.creado||'').localeCompare(a.f.creado||'')); }
@@ -846,7 +851,7 @@ function notesInner(u,notas,carpetas){ /* las carpetas se muestran en Mesa y en 
     if(!n) return items; const key='nf|'+u+'|'+n; const open=S.folders[key]!==false;
     return `<details class="fold nfold" data-fold="${esc(key)}" ${open?'open':''}><summary><span>${esc(n)} <span class="pill">${l.length}</span></span></summary>${items}</details>`; }).join(''); }
 function carpetasNotas(u){ const src=u==='__bit'?Object.values(S.bit):Object.values(S.notas[u]||{}); return [...new Set(src.map(f=>(f.carpeta||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b)); }
-function noteItem(x){ const cur=S.open&&S.open.id===x.id; const vis=x.src==='bit'?(bitVis(x.f)==='yo'?'Solo yo':''):NOTA_VIS[notaVis(x.f)]; return `<button class="item note-i" data-open="${esc(refKey(x))}" aria-current="${cur}"><span class="n">${vis&&vis!=='Pública'?'🔒 ':''}${esc(x.f.titulo||'Sin título')}</span><span class="pill">${esc(x.f.fecha||'')}</span><span class="s">${esc((x.f.texto||'').slice(0,80))}</span></button>`; }
+function noteItem(x){ const cur=S.open&&S.open.id===x.id; const vis=x.src==='bit'?(bitVis(x.f)==='yo'?'Solo yo':''):NOTA_VIS[notaVis(x.f)]; return `<button class="item note-i${x.src==='nota'&&x.uid!==S.uid&&x.f.pings&&x.f.pings[S.uid]?' ping':''}" data-open="${esc(refKey(x))}" aria-current="${cur}"><span class="n">${vis&&vis!=='Pública'?'🔒 ':''}${esc(x.f.titulo||'Sin título')}</span><span class="pill">${esc(x.f.fecha||'')}</span><span class="s">${esc((x.f.texto||'').slice(0,80))}</span></button>`; }
 /* orden propio de cada jugador (en este navegador) y equipos desplegables */
 const ordKey=scope=>'pkrpg.ord.'+(S.uid||'')+'.'+scope;
 function loadOrder(scope){ try{ return JSON.parse(localStorage.getItem(ordKey(scope))||'[]')||[]; }catch(_){ return []; } }
@@ -951,7 +956,7 @@ function renderList(){
 }
 
 /* ---------- hoja ---------- */
-function openRef(r){ S.open=r; const f=getF(r); S.cur=f?structuredClone(f):null; render(); window.scrollTo({top:0}); }
+function openRef(r){ S.open=r; let f=getF(r); if(f&&r.src==='nota'&&r.uid!==S.uid&&f.pings&&f.pings[S.uid]){ const nf=structuredClone(f); delete nf.pings[S.uid]; putF(r,nf); queueSave(pathOf(r),structuredClone(nf),250); f=nf; } S.cur=f?structuredClone(f):null; render(); window.scrollTo({top:0}); }
 function field(lbl,path,val,kind,extra=''){
   const dis=S.ro?'disabled':'';
   if(kind==='sel') return `<label class="f">${lbl}<select data-f="${path}" ${dis}>${val}</select></label>`;
@@ -1108,12 +1113,17 @@ function rasgosCardHTML(f){
     <div class="check" data-c="rasChk"></div>
     </div>`;
 }
+function openEditores(){ const f=S.cur||{}; const sel=new Set(f.editores||[]);
+  const others=Object.entries(S.players||{}).filter(([u])=>u!==S.uid&&enMesa(u));
+  const m=modalOpen(`<div class="modal" role="dialog" aria-modal="true"><h3>Editores de la nota</h3><p class="note">Un editor siempre ve la nota y puede cambiar su texto. No cambia la visibilidad ni los editores.</p>${others.length?others.map(([u,p])=>`<label class="row" style="gap:6px"><input type="checkbox" data-edit-uid="${esc(u)}"${sel.has(u)?' checked':''}> ${esc(p.alias||'Jugador')}</label>`).join(''):'<p class="note">No hay otros jugadores en la mesa.</p>'}<div class="row modal-acts"><button class="btn pri" data-edit-close>Listo</button></div></div>`);
+  m.addEventListener('change',e=>{ const u=e.target.dataset.editUid; if(!u||!S.open) return; const nf=structuredClone(S.cur||{}); const set=new Set(nf.editores||[]); e.target.checked?set.add(u):set.delete(u); nf.editores=[...set]; S.cur=nf; saveFicha(S.open,nf); });
+  m.addEventListener('click',e=>{ if(e.target.closest('[data-edit-close]')){ m.remove(); render(); } }); }
 function visHTML(f,isBit){
   const mine=isBit?(!f.autor||f.autor===S.uid):S.open.uid===S.uid; const dis=S.ro||!mine?'disabled':'';
   const o=isBit?[['masters','Masters (todos los Masters la ven)'],['yo','Solo yo (oculta para los demás Masters)']]
     :[['priv','Privada (tú y los Masters)'],['pub','Pública (toda la mesa)'],...(isMaster()?[['yo','Solo yo (oculta también para los demás Masters)']]:[])];
   const cur=isBit?bitVis(f):notaVis(f);
-  return `<div class="grid g2" style="margin-top:10px"><label class="f">Visibilidad<select data-f="vis" ${dis}>${o.map(([v,t])=>`<option value="${v}"${v===cur?' selected':''}>${t}</option>`).join('')}</select></label></div>
+  return `<div class="grid g2" style="margin-top:10px"><label class="f">Visibilidad<select data-f="vis" ${dis}>${o.map(([v,t])=>`<option value="${v}"${v===cur?' selected':''}>${t}</option>`).join('')}</select></label>${!isBit&&mine&&!S.ro?`<button class="btn sm" data-act="editores" style="align-self:end">Editores (${(f.editores||[]).length})</button>`:''}</div>
     <p class="note">${isBit?(cur==='yo'?'Solo tú ves esta entrada.':'Solo los Masters ven la bitácora.'):cur==='pub'?'Toda la mesa puede leer esta nota.':cur==='yo'?'Solo tú ves esta nota.':'Solo tú y los Masters ven esta nota.'}${mine?'':' Solo su autor cambia la visibilidad.'}</p>`; }
 function noteHTML(f){
   const isBit=S.open.src==='bit'; mkDL('dl-nfold',carpetasNotas(isBit?'__bit':S.open.uid));
@@ -2092,6 +2102,7 @@ function combatant(k){ if(!k) return null; const [src,uid,id]=k.split('|'); cons
   return f?{...ref,key:k,f}:null; }
 function ownerLabel(x){ return x.src==='master'?'Master':(S.players[x.uid]?.alias||''); }
 function saveFicha(ref,f){
+  if(ref.src==='nota'&&f.texto!==undefined){ const prev=(getF(ref)||{}).texto; const antes=pingUids(prev,f,ref.uid), ahora=pingUids(f.texto,f,ref.uid); const nuevos=Object.keys(ahora).filter(u=>!antes[u]); if(nuevos.length){ f.pings={...(f.pings||{}),...Object.fromEntries(nuevos.map(u=>[u,true]))}; } }
   putF(ref,f);
   if(S.open&&S.open.src===ref.src&&S.open.id===ref.id) S.cur=structuredClone(f);
   queueSave(pathOf(ref),structuredClone(f),250);
@@ -3436,6 +3447,7 @@ document.addEventListener('click',async e=>{
   const folder=a.dataset.folder||'';
   if(act==='newE') createDoc('jug',newTrainer());
   else if(act==='newP') createDoc('jug',newPokemon());
+  else if(act==='editores') openEditores();
   else if(act==='newNota') createDoc('nota',{vis:'priv',titulo:'Nueva nota',fecha:new Date().toISOString().slice(0,10),texto:'',creado:new Date().toISOString()});
   else if(act==='newBit') createDoc('bit',{autor:S.uid,vis:'masters',titulo:'Sesión',clase:'Sesión',fecha:new Date().toISOString().slice(0,10),texto:'',creado:new Date().toISOString()});
   else if(act==='newNpc') createDoc('master',newTrainer({nombre:'Nuevo NPC',cat:'npc',carpeta:folder}));

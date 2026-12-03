@@ -492,3 +492,6 @@ body.incog{--bg:#2a1a42;--panel:#34225a;--sunk:#3d2a68;--ink:#f3eeff;--muted:#c7
 .expin{width:72px;text-align:center}
 .exp-pk th{padding-left:22px;font-weight:400;color:var(--muted)}
 .exp-sub{text-align:right;white-space:nowrap}
+
+/* Ping @jugador: la nota aparece marcada para quien fue mencionado, hasta que la abre */
+.note-i.ping{box-shadow:inset 4px 0 0 var(--accent);background:rgba(200,48,60,.08)}
