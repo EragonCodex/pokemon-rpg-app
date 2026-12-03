@@ -185,6 +185,7 @@ table.moch td input,table.moch td select{font-size:13px;padding:4px 6px}
 .glove[aria-pressed="true"]{filter:none;opacity:1;border-color:var(--accent);background:var(--sunk)}
 .subh{font:600 11px/1 var(--f-display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:14px 0 8px}
 .steps-res{display:flex;flex-direction:column;gap:4px;font-size:13.5px}
+.steps-res .tot{font:700 24px/1 var(--f-display);font-variant-numeric:tabular-nums;color:var(--accent)}
 .steps-res>.final{font:700 18px/1.25 var(--f-display);margin-top:6px;padding:8px 10px;border-left:4px solid var(--accent);background:var(--sunk);border-radius:4px}
 .cbrow .psbar{margin:4px 0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

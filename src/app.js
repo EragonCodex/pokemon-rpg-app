@@ -2320,7 +2320,7 @@ function cbOrderHTML(){
       <div class="note">PS ${c.act}/${c.ps} · Esquiva ${pct(c.esq)} (${num(x.f.cEsq)}) · Temple ${pct(c.tem)} (${num(x.f.cTem)}) · Vel ${c.vel} ft</div>${c.em.cn.length?`<div class="note cond-cn">${esc(c.em.cn.join(' · '))}</div>`:''}${x.f.orden?`<div class="note cond-cn">Orden ${esc(x.f.orden.n)} de ${esc(x.f.orden.by)}: ${esc(ORDEN_TXT(x.f.orden))} en su siguiente movimiento</div>`:''}</div>
       <div style="text-align:right"><div class="row" style="justify-content:flex-end;align-items:center;gap:8px;flex-wrap:nowrap">${canGlove(x)?`<select class="eqsel" data-cbeq="${esc(x.key)}" aria-label="Equipo de ${esc(charName(x.f))}">${[0,1,2,3,4].map(n=>`<option value="${n}"${eqOf(x.key)===n?' selected':''}>${n?'Equipo '+n:'Sin Equipo'}</option>`).join('')}</select>`:(eqOf(x.key)?`<span class="pill">Equipo ${eqOf(x.key)}</span>`:'')}<span class="big">${Number.isInteger(c.ini)?c.ini:c.ini.toFixed(1)}</span></div>${cnb?`<div><span class="pill sel" title="Fue quien más Clamor le quitó al rival en la ronda anterior">+${cnb} Concurso</span></div>`:''}${tied.some(t=>t.x===x)?`<div><span class="pill">${CB.ties[x.key]?'d20: '+CB.ties[x.key]:'empate'}</span></div>`:''}${canGlove(x)?`<div><button class="btn sm" data-glove="${esc(x.key)}">Quitar</button></div>`:''}</div>${rsOn?rsPanelHTML(x):''}</div>`; }).join('')+`</div>
     <p class="note">Iniciativa = Velocidad ÷ 5 + DES + SAB (+ Talento del Entrenador). Los empates se definen con 1d20. «Finalizar Ronda» aplica el daño residual, tira las Salvaciones, quita los estados superados y descuenta las rondas del clima, el campo y el entorno. El Master los elige a mano; los jugadores los crean con un movimiento o una Habilidad.</p>`;
-  const RL=CB.rondaLog; if(RL&&RL.lines) h+=`<details class="rlog" open><summary>Fin de la ronda ${num(RL.n)-1}</summary><div class="steps-res">${RL.lines.map((l,i)=>`<div class="${l.k||''}${i===RL.lines.length-1?' final':''}">${esc(l.t)}</div>`).join('')||'<div>Nadie tenía estados alterados.</div>'}</div></details>`;
+  const RL=CB.rondaLog; if(RL&&RL.lines) h+=`<details class="rlog" open><summary>Fin de la ronda ${num(RL.n)-1}</summary><div class="steps-res">${RL.lines.map((l,i)=>`<div class="${l.k||''}${i===RL.lines.length-1?' final':''}">${stepTxt(l.t)}</div>`).join('')||'<div>Nadie tenía estados alterados.</div>'}</div></details>`;
   return h+`</div>`;
 }
 /* Habilidades de fin de ronda (Impulso, Veleta, Mudar) y Pesadilla de los rivales */
@@ -2505,9 +2505,11 @@ function ballCalc(x,y){ const ob=ballsDe(x).find(q=>q.i===CBU.ballI); if(!ob||!y
   const vf=psFrac(y.f); if(vf<VIDA_CRIT){ v+=2; why.push('barra roja +2'); } else if(vf<VIDA_BAJA){ v+=1; why.push('barra amarilla +1'); }
   const ne=(y.f.estF?1:0)+(y.f.estM?1:0); if(ne){ v+=ne; why.push(`${ne} estado${ne>1?'s':''} alterado${ne>1?'s':''} +${ne}`); }
   return {ob,v,why,segura:!!bb.segura}; }
+function cmdRivales(x){ return combatants().filter(y=>!aliados(y.key,x.key)&&!(y.src===x.src&&y.uid===x.uid)); }
 function cmdBallHTML(x,y){ const bs=ballsDe(x); if(!bs.length) return '<div class="note">No tiene Balls en su Mochila.</div>';
-  if(!bs.some(o=>o.i===CBU.ballI)) CBU.ballI=bs[0].i; const sel=bs.find(o=>o.i===CBU.ballI); const bb=BALL_BONO[sel.it.obj]; const esc_=bb.k==='escena';
-  return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><label class="mini">Ball <select data-cmdball>${bs.map(o=>`<option value="${o.i}"${o.i===CBU.ballI?' selected':''}>${esc(o.it.obj)} (${num(o.it.cant)})</option>`).join('')}</select></label>${esc_?`<label class="mini"><input type="checkbox" data-cmdballesc${CBU.ballEsc?' checked':''}> Condición de escena: ${esc(bb.txt)}</label>`:''}</div>
+  if(!bs.some(o=>o.i===CBU.ballI)) CBU.ballI=bs[0].i; const rv=cmdRivales(x); if(!rv.some(q=>q.key===CBU.ballT)) CBU.ballT=(rv[0]||{}).key||'';
+  const tgt=`<label class="mini">Objetivo <select data-cmdballt>${rv.map(q=>`<option value="${esc(q.key)}"${q.key===CBU.ballT?' selected':''}>${esc(charName(q.f))} (${Math.round(psFrac(q.f)*100)} % PS)</option>`).join('')||'<option value="">Sin rivales</option>'}</select></label>`; const sel=bs.find(o=>o.i===CBU.ballI); const bb=BALL_BONO[sel.it.obj]; const esc_=bb.k==='escena';
+  return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">${tgt}<label class="mini">Ball <select data-cmdball>${bs.map(o=>`<option value="${o.i}"${o.i===CBU.ballI?' selected':''}>${esc(o.it.obj)} (${num(o.it.cant)})</option>`).join('')}</select></label>${esc_?`<label class="mini"><input type="checkbox" data-cmdballesc${CBU.ballEsc?' checked':''}> Condición de escena: ${esc(bb.txt)}</label>`:''}</div>
     <div class="note">Se gasta 1 Ball siempre. Bonos de combate: barra amarilla +1, roja +2, +1 por cada estado del rival.${y?'':' Elige un objetivo.'}</div>`; }
 function cmdObjetos(x){ return (x.f.mochila||[]).map((it,i)=>({it,i,spec:usoDe(it.obj)})).filter(o=>o.spec&&o.spec.combate&&num(o.it.cant)>0); }
 function cmdObjDest(x,spec){ const l=[]; if(spec.para!=='P') l.push(x); if(spec.para!=='E') l.push(...misPokemon(x)); return l; }
@@ -2524,12 +2526,12 @@ function cmdHTML(x){ const f=x.f, c=calc(f); const pk=misPokemon(x); CBU.cmdA ||
     return `<div class="mvrow"><div class="mvhead"><button class="mvname" data-cb="cmd" data-i="${i}" ${need&&!pk.length?'disabled':''}>${esc(o[0])}</button>
       ${t?`<label class="mini">Atributo <select data-cmda="${i}">${ATTR.map(k=>`<option value="${k}"${k===a?' selected':''}>${k} (${sg(c.A[k])||0})</option>`).join('')}</select></label>`:''}</div>
       <div class="mvdata">${badge('Sin Tipo','DDDDDD')} <span class="pill">Comandar</span>${t?`<span>${esc(TAL_LABEL(t))} <b>${sg(b)||0}</b>${ex.why.length?` <span class="note">(${esc(ex.why.join(', '))})</span>`:''}</span><span>Tirada <b>1d20 + ${a} + ${esc(TAL_LABEL(t))}</b></span>`:'<span>Sin tirada</span>'}</div>
-      <div class="mvfx">${esc(o[3])}</div>${t?rasgoAskHTML(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i],`data-cmdr="${i}"`):''}${o[4]==='obj'?cmdObjHTML(x):''}${o[4]==='ball'?cmdBallHTML(x,combatant(CBU.cmdT)):''}</div>`; }).join('')+`</div></div>`;
+      <div class="mvfx">${esc(o[3])}</div>${t?rasgoAskHTML(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i],`data-cmdr="${i}"`):''}${o[4]==='obj'?cmdObjHTML(x):''}${o[4]==='ball'?cmdBallHTML(x,combatant(CBU.ballT)):''}</div>`; }).join('')+`</div></div>`;
   return h; }
 function doComandar(i){ const x=combatant(CBU.atk); if(!x||!canEditRef(x)||x.f.tipo!=='E') return; const o=COMANDAR[i]; if(!o) return;
   const orden=!!ORDEN_FIJA[o[4]], need=orden||!o[4]; const y=combatant(CBU.cmdT); if(need&&!y) return;
   const f=x.f, c=calc(f), t=o[1], ex=orden?ordenExtra(f,y):{b:0,why:[]}, b=t?talBonus(f,t)+ex.b:0; const steps=[]; let val=null, short;
-  const bl=o[4]==='ball'?ballCalc(x,y):null;
+  const bl=o[4]==='ball'?ballCalc(x,combatant(CBU.ballT)):null;
   if(t){ const a=(CBU.cmdA||{})[i]||o[2]; const rs=rasgoSuma(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i]); const r=rs.fail?1:d(20), tot=r+num(c.A[a])+b+rs.v+(bl?bl.v:0); val=tot;
     const roll=`1d20 [${rs.fail?'—':r}] + ${a} ${sg(c.A[a])||0} + ${TAL_LABEL(t)} ${sg(b)||0}${ex.why.length?` (${ex.why.join(', ')})`:''}${bl?` + Ball y combate ${bl.v}${bl.why.length?` (${bl.why.join(', ')})`:''}`:''}${rs.txt} = ${tot}${rs.fail?` · ${rs.fail}: falla automáticamente`:''}`;
     if(o[4]==='obj'){ const dif=cmdDif(x); const ok=r!==1&&(r===20||tot>=dif.v);
@@ -2548,7 +2550,7 @@ function doComandar(i){ const x=combatant(CBU.atk); if(!x||!canEditRef(x)||x.f.t
       if(ok){ mutate(y.key,pf=>{ pf.orden={k,v,n:o[0],by:charName(f),hasta:num(CB.ronda)+1}; }); steps.push({k:'ok',t:`${charName(y.f)}: ${ORDEN_TXT({k,v})} hasta usarlo o hasta el final de la ronda ${num(CB.ronda)+1}.`}); }
       else steps.push({k:'ko',t:'La Orden no se cumple.'});
       short=`${o[0]} (${charName(y.f)}): ${roll} vs ${dif.v} · ${ok?'éxito':'falla'}`; }
-    else if(o[4]==='ball'){ if(!bl){ steps.push({k:'ko',t:'No tiene Balls en la Mochila o no eligió una.'}); short=`${o[0]}: sin Ball`; }
+    else if(o[4]==='ball'){ if(!bl){ steps.push({k:'ko',t:'Elige una Ball de la Mochila y un objetivo.'}); short=`${o[0]}: sin Ball`; }
       else { mutate(x.key,tf=>{ const it=(tf.mochila||[])[bl.ob.i]; if(it){ it.cant=num(it.cant)-1; if(it.cant<=0) tf.mochila.splice(bl.ob.i,1); } });
         steps.push({k:'',t:roll}); steps.push({k:'ok',t:`Gasta 1 ${bl.ob.it.obj}.${bl.segura?' Captura segura.':''} El Master define si la captura prospera.`});
         short=`${o[0]} (${bl.ob.it.obj}): ${roll}`; } }
@@ -2720,10 +2722,11 @@ function connectHit(L,z,extra){
   logRoll(charName(t.f),`${L.mv} de ${L.by}: ${out.join(' · ')||'sin efecto'}${extra?' · '+extra:''}`,z.val??null);
   return out;
 }
+function stepTxt(t){ const m=/ = (-?\d+)(?=\s|·|$)/.exec(String(t)); if(!m) return esc(t); return esc(t.slice(0,m.index))+' = <span class="tot">'+esc(m[1])+'</span>'+esc(t.slice(m.index+m[0].length)); }
 function cbLastHTML(){
   const L=CB.last; if(!L) return '';
   const foto=fotoDeKey(L.byKey);
-  let h=`<div class="card">${foto?`<img class="atk-foto" src="${esc(foto)}" alt="">`:''}<h2>Último ataque <span class="note" style="text-transform:none;letter-spacing:0">${esc(L.by)} · ${L.cmd?'Comandar: ':''}${esc(L.mv)} · ${hhmm(L.ts)}</span></h2><div class="steps-res">${L.steps.map((s,i)=>`<div class="${s.k==='fx'?'fx-box':s.k||''}${i===L.steps.length-1?' final':''}">${esc(s.t)}</div>`).join('')}</div>`;
+  let h=`<div class="card">${foto?`<img class="atk-foto" src="${esc(foto)}" alt="">`:''}<h2>Último ataque <span class="note" style="text-transform:none;letter-spacing:0">${esc(L.by)} · ${L.cmd?'Comandar: ':''}${esc(L.mv)} · ${hhmm(L.ts)}</span></h2><div class="steps-res">${L.steps.map((s,i)=>`<div class="${s.k==='fx'?'fx-box':s.k||''}${i===L.steps.length-1?' final':''}">${stepTxt(s.t)}</div>`).join('')}</div>`;
   if(L.res&&L.res.length) h+=`<div class="res" style="margin-top:10px">`+L.res.map(z=>{ const fk=`${L.ts}|${z.key}`; const fx=CB.lastFx[fk]||{}; const t=combatant(z.key); const can=t&&canEditRef(t)&&S.canWrite;
     const canCol=!z.heal&&L.cls!=='Estado'&&t&&dmgMoves(t.f).length>0&&z.key!==L.byKey&&puedeColisionar(z.key);
     let btns='';
@@ -3378,6 +3381,7 @@ document.addEventListener('change',e=>{
   if('cmdt' in e.target.dataset){ CBU.cmdT=e.target.value; return; }
   if('cmdobj' in e.target.dataset){ CBU.objI=num(e.target.value); renderSheet(); return; }
   if('cmdobjt' in e.target.dataset){ CBU.objT=e.target.value; return; }
+  if('cmdballt' in e.target.dataset){ CBU.ballT=e.target.value; renderSheet(); return; }
   if('cmdball' in e.target.dataset){ CBU.ballI=num(e.target.value); CBU.ballEsc=false; renderSheet(); return; }
   if('cmdballesc' in e.target.dataset){ CBU.ballEsc=e.target.checked; renderSheet(); return; }
   if(e.target.dataset.cmdr!==undefined&&e.target.dataset.rid){ ((CBU.cmdR ||= {})[e.target.dataset.cmdr] ||= {})[e.target.dataset.rid]=e.target.checked; return; }
@@ -3577,7 +3581,6 @@ function subPlayer(u){
 }
 function subMaster(){ if(S.subs.__m) return;
   S.subs.__m=S.db.collection('master').onSnapshot(snap=>{ S.master=keepPending('master/',S.master,sinMesas(snapMap(snap))); buildFolderList(); onRemote(); },e=>console.warn(e));
-  S.subs.__b=S.db.collection('bitacora').onSnapshot(snap=>{ S.bit=keepPending('bitacora/',S.bit,sinMesas(snapMap(snap))); onRemote(); },e=>console.warn(e));
 }
 async function boot(){
   render();
@@ -3604,6 +3607,7 @@ async function boot(){
   S.db.doc('config/kits').onSnapshot(s=>{ if(pend['config/kits']||inflight['config/kits']) return; S.kits=s.exists?s.data():null; if(S.view==='tools'&&S.tool==='kits') safeSheet(); },e=>console.warn(e));
   S.db.doc('config/vistas').onSnapshot(s=>{ if(pend['config/vistas']||inflight['config/vistas']) return; setVistas(s.exists?s.data():{}); if(S.view==='tools') safeSheet(); },e=>console.warn(e));
   S.db.doc('pokedex/visibles').onSnapshot(s=>{ if(pend['pokedex/visibles']||inflight['pokedex/visibles']) return; const dd=s.exists?s.data():{}; S.vis=new Set(dd.ids||[]); S.visJ={}; for(const [u,l] of Object.entries(dd.jug||{})) S.visJ[u]=new Set(l); S.evento=!!dd.evento; reloadEspecies(); buildDexList(); if(S.view==='tools') safeSheet(); },e=>console.warn(e));
+  S.subs.__b=S.db.collection('bitacora').onSnapshot(snap=>{ S.bit=keepPending('bitacora/',S.bit,sinMesas(snapMap(snap))); if(S.view==='mesa') renderList(); onRemote(); },e=>console.warn(e));
   S.db.collection('lectura').onSnapshot(snap=>{ if(S.uid&&pend[`lectura/${S.uid}`]) return; S.lect=sinMesas(snapMap(snap)); if(S.view==='mesa') renderList(); },e=>console.warn(e));
   S.db.collection('tiradas').onSnapshot(snap=>{ const m=sinMesas(snapMap(snap)); if(S.uid&&(pend[`tiradas/${S.uid}`]||inflight[`tiradas/${S.uid}`])) m[S.uid]=S.tir[S.uid]; if(S.tir.__local) m.__local=S.tir.__local; S.tir=m;
     if(S.view==='mesa'&&(!S.open||S.open.src==='hist') || S.view==='tools'&&S.tool==='dados') safeSheet(); if(S.view==='mesa') renderList(); },e=>console.warn(e));
