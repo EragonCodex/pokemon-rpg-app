@@ -487,3 +487,8 @@ details.asig-fold details.asig-fold{margin:6px 0 6px 4px;background:color-mix(in
 body.incog{--bg:#2a1a42;--panel:#34225a;--sunk:#3d2a68;--ink:#f3eeff;--muted:#c7b6e6;--line:#5b4285;--shadow:rgba(10,0,30,.4)}
 .btn.incog-btn{background:#4b2a7b;border-color:#4b2a7b;color:#fff}
 .btn.incog-btn[aria-pressed="true"]{background:#7d3fd1;border-color:#b58cf0;box-shadow:0 0 0 2px #b58cf066}
+
+/* Experiencia y Vínculo (Master) */
+.expin{width:72px;text-align:center}
+.exp-pk th{padding-left:22px;font-weight:400;color:var(--muted)}
+.exp-sub{text-align:right;white-space:nowrap}

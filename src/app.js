@@ -944,7 +944,7 @@ function renderList(){
   } else if(S.view==='glos'){
     h+=`<div class="grp"><h3>Glosario</h3>${glosIndiceHTML()}</div>`;
   } else {
-    const tools=[['dex','Pokédex'],['gen','Generador de Pokémon'],['mov','Movimientos'],['hab','Habilidades'],['ras','Méritos y Defectos'],['pre','Tienda'],['dados','Dados'],...(isMaster()?[['bloq','Bloquear Fichas'],['kits','Kits de Recompensas']]:[])];
+    const tools=[['dex','Pokédex'],['gen','Generador de Pokémon'],['mov','Movimientos'],['hab','Habilidades'],['ras','Méritos y Defectos'],['pre','Tienda'],['dados','Dados'],...(isMaster()?[['exp','Experiencia'],['bloq','Bloquear Fichas'],['kits','Kits de Recompensas']]:[])];
     h+=`<div class="grp"><h3>Herramientas</h3><div class="items">${tools.map(([k,n])=>`<button class="item" data-tool="${k}" aria-current="${S.tool===k}"><span class="n">${n}</span></button>`).join('')}</div></div>`;
   }
   L.innerHTML=h;
@@ -1540,8 +1540,40 @@ function visibleRefs(){
 const refName = r=>charName(r.f)+(r.src==='master'?' · Master':(S.players[r.uid]?' · '+S.players[r.uid].alias:''));
 const T = {vopen:{}, pq:'', useI:null, useT:'', useM:'', popen:'', pbuy:'', pbuyK:'', pbuyN:1, pfl:{e:null,g:'',min:'',max:'',rar:'',gas:'',ran:'',uso:''}, psort:{col:'',dir:0}, bfl:{e:'',g:'',rar:'',gas:''}, bsort:{col:'',dir:0}, hq:'', hfl:{g:'',a:'',d:''}, hsort:{col:'',dir:0}, rq:'', rfl:{t:'',c:'',a:'',v:''}, rsort:{col:'',dir:0}, atk:'', mv:'', ex:0, riv:[{k:'',t1:'',t2:'',vit:0,sab:0}], roll:null, ini:new Set(), tie:{}, q:'', fl:{niv:'',tipo:'',clase:'',atr:'',cat:'',con:''},
   dq:'', dfl:{tipo:'',region:'',rango:'',estado:'',pest:'todos',hab:'',habitat:'',cron:'',comp:'',color:'',etapa:'',bmin:'',bmax:''}, msort:{col:'',dir:0}, dpage:0, dsel:'', g:{rango:'Starter',t1:'',t2:'',region:'',habitat:'',cron:'',comp:'',color:'',hab:'',etapa:''}, gen:null, kit:'', kitTo:new Set(), kitDel:false};
+/* ---------- Experiencia y Vínculo (Master): una fila por Entrenador En Mesa; el equipo se despliega entre filas ---------- */
+const EXP_COLS={exp:['Combate','Narración','Logro','Otros'],vin:['Interacción','Narración','Cuidado','Otros']};
+let EXP_TAB='exp', EXP_OPEN=new Set(), EXPD=null;
+const EXP_LS=()=>`pkrpg.exp.m${MESA}`;
+function expData(){ if(!EXPD){ try{ EXPD=JSON.parse(localStorage.getItem(EXP_LS())||'{}')||{}; }catch(_){ EXPD={}; } } return EXPD; }
+function expSet(tab,k,c,v){ const D=expData(); ((D[tab] ||= {})[k] ||= {})[c]=num(v); try{ localStorage.setItem(EXP_LS(),JSON.stringify(D)); }catch(_){} }
+function expClear(){ EXPD={}; try{ localStorage.setItem(EXP_LS(),'{}'); }catch(_){} }
+function expSum(tab,k){ const D=expData()[tab]||{}; return EXP_COLS[tab].reduce((a,c)=>a+num((D[k]||{})[c]),0); }
+function expTrainers(){ const out=[]; Object.keys(S.players||{}).forEach(u=>{ if(!enMesa(u)) return; poolOf('jug',u).forEach(x=>{ if(x.f.tipo==='E'&&enMesaOn(x)) out.push(x); }); }); return out; }
+function expTeam(x){ return poolOf('jug',x.uid).filter(p=>p.f.tipo==='P'&&p.f.entrenador===x.id); }
+function toolExp(){
+  if(!isMaster()) return '<div class="card"><p class="note">Solo el Master.</p></div>';
+  const tab=EXP_TAB, cols=EXP_COLS[tab], D=expData()[tab]||{};
+  const cellIn=k=>cols.map(c=>`<td><input type="number" class="expin" data-expkey="${esc(k)}" data-expcol="${esc(c)}" value="${num((D[k]||{})[c])}"></td>`).join('');
+  const body=expTrainers().map(x=>{ const k=refKey(x), team=expTeam(x), open=EXP_OPEN.has(k);
+    const tr=`<tr class="exp-tr"><th><button class="btn sm" data-expopen="${esc(k)}" aria-expanded="${open}">${open?'▾':'▸'} ${esc(charName(x.f))}${team.length?` (${team.length})`:''}</button></th>${tab==='exp'?cellIn(k):`<td colspan="${cols.length}" class="note">Solo Pokémon: despliega el equipo</td>`}<td class="exp-sub"><b>${tab==='exp'?expSum(tab,k):'—'}</b></td></tr>`;
+    const ps=open?team.map(p=>{ const pk=refKey(p); return `<tr class="exp-pk"><th>↳ ${esc(charName(p.f))}</th>${cellIn(pk)}<td class="exp-sub">${expSum(tab,pk)}</td></tr>`; }).join(''):'';
+    return tr+ps; }).join('');
+  return `<div class="card" id="expRoot"><h2>Experiencia</h2>
+    <div class="row" style="gap:6px;margin-bottom:8px"><button class="btn${tab==='exp'?' pri':''}" data-exptab="exp" aria-pressed="${tab==='exp'}">Experiencia</button><button class="btn${tab==='vin'?' pri':''}" data-exptab="vin" aria-pressed="${tab==='vin'}">Exp. Vínculo</button></div>
+    <div class="tw"><table class="mtable"><thead><tr><th>Personaje</th>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>Subtotal</th></tr></thead><tbody>${body||'<tr><td colspan="99" class="note">No hay personajes En Mesa.</td></tr>'}</tbody></table></div>
+    <div class="row" style="gap:8px;margin-top:10px;justify-content:flex-end"><button class="btn" data-expact="reset">Resetear</button><button class="btn pri" data-expact="apply">Aplicar</button></div>
+    <p class="note">Las dos tablas se conservan al cambiar entre ellas. Aplicar suma los subtotales a cada personaje (Experiencia a Entrenadores y Pokémon; Exp. Vínculo solo a Pokémon) y guarda un registro en la Bitácora. Resetear limpia las dos tablas.</p></div>`; }
+function expApply(){ const lines=[], hoy=new Date().toISOString().slice(0,10); let n=0;
+  for(const x of expTrainers()){ const se=expSum('exp',refKey(x));
+    if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; saveFicha(x,f2); lines.push(`${charName(x.f)}: +${se} Experiencia`); n++; }
+    for(const p of expTeam(x)){ const pk=refKey(p), sE=expSum('exp',pk), sV=expSum('vin',pk); if(!sE&&!sV) continue;
+      const f3=structuredClone(p.f); if(sE) f3.exp=num(f3.exp)+sE; if(sV){ syncVinc(f3); f3.expVinc=num(f3.expVinc)+sV; syncVinc(f3); }
+      saveFicha(p,f3); lines.push(`${charName(p.f)}:${sE?` +${sE} Experiencia`:''}${sV?` ${sV>0?'+':''}${sV} Exp. Vínculo`:''}`); n++; } }
+  if(!n){ setStatus('No hay subtotales para aplicar'); return; }
+  createDoc('bit',{autor:S.uid,vis:'masters',titulo:`Experiencia · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:lines.join('\n'),creado:new Date().toISOString()});
+  expClear(); render(); }
 function renderTool(){
-  return ({mov:toolMov,hab:toolHab,pre:toolPre,ras:toolRas,dex:toolDex,gen:toolGen,dados:toolDados,bloq:isMaster()?toolBloq:toolDex,kits:isMaster()?toolKits:toolDex}[S.tool]||toolDex)();
+  return ({mov:toolMov,hab:toolHab,pre:toolPre,ras:toolRas,dex:toolDex,gen:toolGen,dados:toolDados,exp:isMaster()?toolExp:toolDex,bloq:isMaster()?toolBloq:toolDex,kits:isMaster()?toolKits:toolDex}[S.tool]||toolDex)();
 }
 /* Bloquear Fichas (solo Master): una ficha fijada no deja cambiar Habilidad, Atributos (salvo el bonus), Talentos ni Méritos y Defectos */
 const LOCK_SVG=on=>on?'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>'
@@ -2014,6 +2046,12 @@ function bindTool(){
   document.querySelectorAll('[data-dice]').forEach(b=>b.addEventListener('click',()=>{const r=rollExpr(b.dataset.dice); logRoll(quien(),r.txt,r.tot,rollSec(false));}));
   on('droll','click',()=>{const v=$('#dexpr').value; const r=rollExpr(v); if(!r){ $('#dexpr').setCustomValidity('Usa el formato 2d6+3'); $('#dexpr').reportValidity(); return;} logRoll(quien(),r.txt,r.tot,rollSec(false));});
   on('dincog','click',()=>setIncog(!(INCOG&&isMaster())));
+  on('expRoot','click',e=>{ const t=e.target.closest('[data-exptab],[data-expopen],[data-expact]'); if(!t) return;
+    if(t.dataset.exptab){ EXP_TAB=t.dataset.exptab; render(); return; }
+    if(t.dataset.expopen){ const k=t.dataset.expopen; EXP_OPEN.has(k)?EXP_OPEN.delete(k):EXP_OPEN.add(k); render(); return; }
+    if(t.dataset.expact==='reset'){ expClear(); render(); return; }
+    if(t.dataset.expact==='apply'){ expApply(); } });
+  on('expRoot','change',e=>{ const i=e.target; if(!i.dataset||!i.dataset.expkey) return; expSet(EXP_TAB,i.dataset.expkey,i.dataset.expcol,i.value); render(); });
   applyIncog();
   document.querySelectorAll('[data-asig-kind]').forEach(b=>b.addEventListener('click',()=>openAsig(b.dataset.asigKind,b.dataset.asigId)));
   on('ddmg','input',e=>{$('#ddmgout').textContent=e.target.value===''?'—':dice(clamp(num(e.target.value),1,24));});
