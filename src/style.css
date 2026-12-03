@@ -147,7 +147,7 @@ td.tot{font:700 18px/1 var(--f-display);text-align:right}
 .pill.ok{color:var(--good)} .pill.ko{color:var(--bad)}
 .res{display:flex;flex-direction:column;gap:6px}
 .res .r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);align-items:center}
-.big{font:700 28px/1 var(--f-display);font-variant-numeric:tabular-nums}
+.big{font:700 38px/1 var(--f-display);font-variant-numeric:tabular-nums}
 .ok{color:var(--good)} .ko{color:var(--bad)} .wa{color:var(--warn)}
 .hist{display:flex;flex-direction:column}
 .hist .h{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:2px 10px;padding:7px 0;border-bottom:1px solid var(--line);align-items:baseline}
@@ -185,6 +185,7 @@ table.moch td input,table.moch td select{font-size:13px;padding:4px 6px}
 .glove[aria-pressed="true"]{filter:none;opacity:1;border-color:var(--accent);background:var(--sunk)}
 .subh{font:600 11px/1 var(--f-display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:14px 0 8px}
 .steps-res{display:flex;flex-direction:column;gap:4px;font-size:13.5px}
+.steps-res>.final{font:700 18px/1.25 var(--f-display);margin-top:6px;padding:8px 10px;border-left:4px solid var(--accent);background:var(--sunk);border-radius:4px}
 .cbrow .psbar{margin:4px 0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 

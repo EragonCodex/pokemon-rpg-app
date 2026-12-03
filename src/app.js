@@ -577,7 +577,7 @@ function checkSheet(f,c){
 }
 
 /* ---------- estado ---------- */
-const S = { db:null, user:null, uid:null, me:null, owner:false, canWrite:false, masters:[], players:{}, fichas:{}, notas:{}, master:{}, bit:{}, tir:{}, mesasDoc:null, allPlayers:{}, raw:null, vis:new Set(), visJ:{}, evento:false, vistas:{mov:{on:false,ids:[]},hab:{on:false,ids:[]},pre:{on:false,ids:[]}}, view:'mesa', open:null, cur:null, subs:{}, tool:'dex', folders:{} };
+const S = { db:null, user:null, uid:null, me:null, owner:false, canWrite:false, masters:[], players:{}, fichas:{}, notas:{}, master:{}, bit:{}, tir:{}, lect:{}, mesasDoc:null, allPlayers:{}, raw:null, vis:new Set(), visJ:{}, evento:false, vistas:{mov:{on:false,ids:[]},hab:{on:false,ids:[]},pre:{on:false,ids:[]}}, view:'mesa', open:null, cur:null, subs:{}, tool:'dex', folders:{} };
 try{ const v=localStorage.getItem('pkrpg.view'); /* la vista de inicio es siempre Mesa */ const t=localStorage.getItem('pkrpg.tool'); if(t) S.tool=t; const fo=JSON.parse(localStorage.getItem('pkrpg.folders')||'{}'); S.folders=fo||{}; }catch(e){}
 /* ---- Varias mesas (2026-11-08): cada mesa tiene sus fichas, notas, Bitácora, tiradas, combate y Visibilidad. La RPG 1 usa las rutas de siempre. ---- */
 let MESA=1; try{ MESA=Math.max(1,parseInt(localStorage.getItem('pkrpg.mesa')||'1',10)||1); }catch(_){}
@@ -586,6 +586,7 @@ function mesaPath(p,M){ if(M===1) return p; let r;
   if((r=/^master(\/.*)?$/.exec(p))) return `master/m${M}/fichas${r[1]||''}`;
   if((r=/^bitacora(\/.*)?$/.exec(p))) return `bitacora/m${M}/notas${r[1]||''}`;
   if((r=/^tiradas(\/.*)?$/.exec(p))) return `tiradas/m${M}/log${r[1]||''}`;
+  if((r=/^lectura(\/.*)?$/.exec(p))) return `lectura/m${M}${r[1]||''}`;
   if(/^(combate\/actual|concurso\/actual|pokedex\/visibles|config\/vistas|config\/mesa)$/.test(p)) return `${p}_m${M}`;
   return p; }
 const scopeDb=(db,M)=>M===1?db:{doc:p=>db.doc(mesaPath(p,M)),collection:p=>db.collection(mesaPath(p,M))};
@@ -851,7 +852,7 @@ function notesInner(u,notas,carpetas){ /* las carpetas se muestran en Mesa y en 
     if(!n) return items; const key='nf|'+u+'|'+n; const open=S.folders[key]!==false;
     return `<details class="fold nfold" data-fold="${esc(key)}" ${open?'open':''}><summary><span>${esc(n)} <span class="pill">${l.length}</span></span></summary>${items}</details>`; }).join(''); }
 function carpetasNotas(u){ const src=u==='__bit'?Object.values(S.bit):Object.values(S.notas[u]||{}); return [...new Set(src.map(f=>(f.carpeta||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b)); }
-function noteItem(x){ const cur=S.open&&S.open.id===x.id; const vis=x.src==='bit'?(bitVis(x.f)==='yo'?'Solo yo':''):NOTA_VIS[notaVis(x.f)]; return `<button class="item note-i${x.src==='nota'&&x.uid!==S.uid&&x.f.pings&&x.f.pings[S.uid]?' ping':''}" data-open="${esc(refKey(x))}" aria-current="${cur}"><span class="n">${vis&&vis!=='Pública'?'🔒 ':''}${esc(x.f.titulo||'Sin título')}</span><span class="pill">${esc(x.f.fecha||'')}</span><span class="s">${esc((x.f.texto||'').slice(0,80))}</span></button>`; }
+function noteItem(x){ const cur=S.open&&S.open.id===x.id; const vis=x.src==='bit'?(bitVis(x.f)==='yo'?'Solo yo':''):NOTA_VIS[notaVis(x.f)]; return `<button class="item note-i${pingActivo(x)?' ping':''}" data-open="${esc(refKey(x))}" aria-current="${cur}"><span class="n">${vis&&vis!=='Pública'?'🔒 ':''}${esc(x.f.titulo||'Sin título')}</span><span class="pill">${esc(x.f.fecha||'')}</span><span class="s">${esc((x.f.texto||'').slice(0,80))}</span></button>`; }
 /* orden propio de cada jugador (en este navegador) y equipos desplegables */
 const ordKey=scope=>'pkrpg.ord.'+(S.uid||'')+'.'+scope;
 function loadOrder(scope){ try{ return JSON.parse(localStorage.getItem(ordKey(scope))||'[]')||[]; }catch(_){ return []; } }
@@ -915,6 +916,8 @@ function renderList(){
           h+=`<details class="fold cat" data-fold="${esc('lazy|'+u)}" ${S.folders['lazy|'+u]===true?'open':''}><summary>${head}</summary><div class="items">${gu?((gu.h+gu.loose)||'<p class="note">Sin fichas.</p>'):'<p class="note">Abre esta sección para cargar sus fichas.</p>'}</div></details>`; } } }
   } else if(S.view==='mesa'){
     h+=`<div class="grp"><h3>Mesa</h3><div class="items"><button class="item" data-hist="1" aria-current="${S.open?.src==='hist'}"><span class="n">Historial de dados</span><span class="pill">${allRolls().length}</span></button></div></div>`;
+    const bitMesa=Object.entries(S.bit).filter(([,f])=>bitVisible(f)).map(([id,f])=>({src:'bit',uid:null,id,f})).sort((a,b)=>(b.f.fecha||'').localeCompare(a.f.fecha||'')||(b.f.creado||'').localeCompare(a.f.creado||''));
+    h+=`<div class="grp"><h3>Bitácora</h3><div class="items">${bitMesa.map(noteItem).join('')||'<p class="note">Sin registros todavía.</p>'}</div></div>`;
     const uids=sortByOrder(Object.keys(S.players).sort((a,b)=>(a===S.uid)-(b===S.uid)||String(S.players[a].alias).localeCompare(String(S.players[b].alias))),'mesa',u=>u);
     const catOpen=k=>S.folders['cat|'+k]!==false;
     h+=`<details class="fold cat" data-fold="cat|fichas" ${catOpen('fichas')?'open':''}><summary><span>Fichas</span></summary><div class="dlist" data-scope="mesa">`;
@@ -956,7 +959,8 @@ function renderList(){
 }
 
 /* ---------- hoja ---------- */
-function openRef(r){ S.open=r; let f=getF(r); if(f&&r.src==='nota'&&r.uid!==S.uid&&f.pings&&f.pings[S.uid]){ const nf=structuredClone(f); delete nf.pings[S.uid]; putF(r,nf); queueSave(pathOf(r),structuredClone(nf),250); f=nf; } S.cur=f?structuredClone(f):null; render(); window.scrollTo({top:0}); }
+const pingActivo=x=>!!(x&&x.src==='nota'&&x.uid!==S.uid&&x.f.pings&&x.f.pings[S.uid]&&((S.lect[S.uid]||{}).marks||{})[refKey(x)]!==x.f.pings[S.uid]);
+function openRef(r){ S.open=r; let f=getF(r); if(pingActivo(r)&&S.uid){ const marks={...((S.lect[S.uid]||{}).marks||{}), [refKey(r)]:f.pings[S.uid]}; S.lect[S.uid]={marks}; queueSave(`lectura/${S.uid}`,{marks},250); } S.cur=f?structuredClone(f):null; render(); window.scrollTo({top:0}); }
 function field(lbl,path,val,kind,extra=''){
   const dis=S.ro?'disabled':'';
   if(kind==='sel') return `<label class="f">${lbl}<select data-f="${path}" ${dis}>${val}</select></label>`;
@@ -1580,7 +1584,7 @@ function expApply(){ const lines=[], hoy=new Date().toISOString().slice(0,10); l
       const f3=structuredClone(p.f); if(sE) f3.exp=num(f3.exp)+sE; if(sV){ syncVinc(f3); f3.expVinc=num(f3.expVinc)+sV; syncVinc(f3); }
       saveFicha(p,f3); lines.push(`${charName(p.f)}:${sE?` +${sE} Experiencia`:''}${sV?` ${sV>0?'+':''}${sV} Exp. Vínculo`:''}`); n++; } }
   if(!n){ setStatus('No hay subtotales para aplicar'); return; }
-  createDoc('bit',{autor:S.uid,vis:'masters',titulo:`Experiencia · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:lines.join('\n'),creado:new Date().toISOString()});
+  createDoc('bit',{autor:S.uid,vis:'todos',titulo:`Experiencia · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:lines.join('\n'),creado:new Date().toISOString()});
   expClear(); render(); }
 function renderTool(){
   return ({mov:toolMov,hab:toolHab,pre:toolPre,ras:toolRas,dex:toolDex,gen:toolGen,dados:toolDados,exp:isMaster()?toolExp:toolDex,bloq:isMaster()?toolBloq:toolDex,kits:isMaster()?toolKits:toolDex}[S.tool]||toolDex)();
@@ -2102,7 +2106,7 @@ function combatant(k){ if(!k) return null; const [src,uid,id]=k.split('|'); cons
   return f?{...ref,key:k,f}:null; }
 function ownerLabel(x){ return x.src==='master'?'Master':(S.players[x.uid]?.alias||''); }
 function saveFicha(ref,f){
-  if(ref.src==='nota'&&f.texto!==undefined){ const prev=(getF(ref)||{}).texto; const antes=pingUids(prev,f,ref.uid), ahora=pingUids(f.texto,f,ref.uid); const nuevos=Object.keys(ahora).filter(u=>!antes[u]); if(nuevos.length){ f.pings={...(f.pings||{}),...Object.fromEntries(nuevos.map(u=>[u,true]))}; } }
+  if(ref.src==='nota'&&f.texto!==undefined){ const prev=(getF(ref)||{}).texto; const antes=pingUids(prev,f,ref.uid), ahora=pingUids(f.texto,f,ref.uid); const nuevos=Object.keys(ahora).filter(u=>!antes[u]); if(nuevos.length){ f.pings={...(f.pings||{}),...Object.fromEntries(nuevos.map(u=>[u,Date.now()]))}; } }
   putF(ref,f);
   if(S.open&&S.open.src===ref.src&&S.open.id===ref.id) S.cur=structuredClone(f);
   queueSave(pathOf(ref),structuredClone(f),250);
@@ -2316,7 +2320,7 @@ function cbOrderHTML(){
       <div class="note">PS ${c.act}/${c.ps} · Esquiva ${pct(c.esq)} (${num(x.f.cEsq)}) · Temple ${pct(c.tem)} (${num(x.f.cTem)}) · Vel ${c.vel} ft</div>${c.em.cn.length?`<div class="note cond-cn">${esc(c.em.cn.join(' · '))}</div>`:''}${x.f.orden?`<div class="note cond-cn">Orden ${esc(x.f.orden.n)} de ${esc(x.f.orden.by)}: ${esc(ORDEN_TXT(x.f.orden))} en su siguiente movimiento</div>`:''}</div>
       <div style="text-align:right"><div class="row" style="justify-content:flex-end;align-items:center;gap:8px;flex-wrap:nowrap">${canGlove(x)?`<select class="eqsel" data-cbeq="${esc(x.key)}" aria-label="Equipo de ${esc(charName(x.f))}">${[0,1,2,3,4].map(n=>`<option value="${n}"${eqOf(x.key)===n?' selected':''}>${n?'Equipo '+n:'Sin Equipo'}</option>`).join('')}</select>`:(eqOf(x.key)?`<span class="pill">Equipo ${eqOf(x.key)}</span>`:'')}<span class="big">${Number.isInteger(c.ini)?c.ini:c.ini.toFixed(1)}</span></div>${cnb?`<div><span class="pill sel" title="Fue quien más Clamor le quitó al rival en la ronda anterior">+${cnb} Concurso</span></div>`:''}${tied.some(t=>t.x===x)?`<div><span class="pill">${CB.ties[x.key]?'d20: '+CB.ties[x.key]:'empate'}</span></div>`:''}${canGlove(x)?`<div><button class="btn sm" data-glove="${esc(x.key)}">Quitar</button></div>`:''}</div>${rsOn?rsPanelHTML(x):''}</div>`; }).join('')+`</div>
     <p class="note">Iniciativa = Velocidad ÷ 5 + DES + SAB (+ Talento del Entrenador). Los empates se definen con 1d20. «Finalizar Ronda» aplica el daño residual, tira las Salvaciones, quita los estados superados y descuenta las rondas del clima, el campo y el entorno. El Master los elige a mano; los jugadores los crean con un movimiento o una Habilidad.</p>`;
-  const RL=CB.rondaLog; if(RL&&RL.lines) h+=`<details class="rlog" open><summary>Fin de la ronda ${num(RL.n)-1}</summary><div class="steps-res">${RL.lines.map(l=>`<div class="${l.k||''}">${esc(l.t)}</div>`).join('')||'<div>Nadie tenía estados alterados.</div>'}</div></details>`;
+  const RL=CB.rondaLog; if(RL&&RL.lines) h+=`<details class="rlog" open><summary>Fin de la ronda ${num(RL.n)-1}</summary><div class="steps-res">${RL.lines.map((l,i)=>`<div class="${l.k||''}${i===RL.lines.length-1?' final':''}">${esc(l.t)}</div>`).join('')||'<div>Nadie tenía estados alterados.</div>'}</div></details>`;
   return h+`</div>`;
 }
 /* Habilidades de fin de ronda (Impulso, Veleta, Mudar) y Pesadilla de los rivales */
@@ -2719,7 +2723,7 @@ function connectHit(L,z,extra){
 function cbLastHTML(){
   const L=CB.last; if(!L) return '';
   const foto=fotoDeKey(L.byKey);
-  let h=`<div class="card">${foto?`<img class="atk-foto" src="${esc(foto)}" alt="">`:''}<h2>Último ataque <span class="note" style="text-transform:none;letter-spacing:0">${esc(L.by)} · ${L.cmd?'Comandar: ':''}${esc(L.mv)} · ${hhmm(L.ts)}</span></h2><div class="steps-res">${L.steps.map(s=>`<div class="${s.k==='fx'?'fx-box':s.k||''}">${esc(s.t)}</div>`).join('')}</div>`;
+  let h=`<div class="card">${foto?`<img class="atk-foto" src="${esc(foto)}" alt="">`:''}<h2>Último ataque <span class="note" style="text-transform:none;letter-spacing:0">${esc(L.by)} · ${L.cmd?'Comandar: ':''}${esc(L.mv)} · ${hhmm(L.ts)}</span></h2><div class="steps-res">${L.steps.map((s,i)=>`<div class="${s.k==='fx'?'fx-box':s.k||''}${i===L.steps.length-1?' final':''}">${esc(s.t)}</div>`).join('')}</div>`;
   if(L.res&&L.res.length) h+=`<div class="res" style="margin-top:10px">`+L.res.map(z=>{ const fk=`${L.ts}|${z.key}`; const fx=CB.lastFx[fk]||{}; const t=combatant(z.key); const can=t&&canEditRef(t)&&S.canWrite;
     const canCol=!z.heal&&L.cls!=='Estado'&&t&&dmgMoves(t.f).length>0&&z.key!==L.byKey&&puedeColisionar(z.key);
     let btns='';
@@ -3600,6 +3604,7 @@ async function boot(){
   S.db.doc('config/kits').onSnapshot(s=>{ if(pend['config/kits']||inflight['config/kits']) return; S.kits=s.exists?s.data():null; if(S.view==='tools'&&S.tool==='kits') safeSheet(); },e=>console.warn(e));
   S.db.doc('config/vistas').onSnapshot(s=>{ if(pend['config/vistas']||inflight['config/vistas']) return; setVistas(s.exists?s.data():{}); if(S.view==='tools') safeSheet(); },e=>console.warn(e));
   S.db.doc('pokedex/visibles').onSnapshot(s=>{ if(pend['pokedex/visibles']||inflight['pokedex/visibles']) return; const dd=s.exists?s.data():{}; S.vis=new Set(dd.ids||[]); S.visJ={}; for(const [u,l] of Object.entries(dd.jug||{})) S.visJ[u]=new Set(l); S.evento=!!dd.evento; reloadEspecies(); buildDexList(); if(S.view==='tools') safeSheet(); },e=>console.warn(e));
+  S.db.collection('lectura').onSnapshot(snap=>{ if(S.uid&&pend[`lectura/${S.uid}`]) return; S.lect=sinMesas(snapMap(snap)); if(S.view==='mesa') renderList(); },e=>console.warn(e));
   S.db.collection('tiradas').onSnapshot(snap=>{ const m=sinMesas(snapMap(snap)); if(S.uid&&(pend[`tiradas/${S.uid}`]||inflight[`tiradas/${S.uid}`])) m[S.uid]=S.tir[S.uid]; if(S.tir.__local) m.__local=S.tir.__local; S.tir=m;
     if(S.view==='mesa'&&(!S.open||S.open.src==='hist') || S.view==='tools'&&S.tool==='dados') safeSheet(); if(S.view==='mesa') renderList(); },e=>console.warn(e));
   S.raw.collection('jug').onSnapshot(snap=>{ const m=snapMap(snap);
