@@ -2410,7 +2410,7 @@ const COMANDAR=[
   ['¡Muévete!','Presencia','CAR','+1 etapa de Velocidad del Pokémon (+5 ft).','mueve'],
   ['Retrasar Acción','','','El Pokémon espera: el jugador indica cuándo actúa, gastando la Reacción del Entrenador. Si la ronda termina, se pierde.',''],
   ['Usar Objeto','Aplicacion','ENE','Si supera la dificultad, el Entrenador usa un objeto de su mochila.','obj'],
-  ['Lanzar Pokéball','Precision','DES','El Entrenador intenta capturar al Pokémon salvaje. (Los efectos de la captura están pendientes.)','ball']];
+  ['Lanzar Pokéball','Precision','DES','Usa una Ball de la Mochila (siempre se gasta 1), con sus bonos y los de combate. El Master define la dificultad.','ball']];
 const ORDEN_FIJA={apunta:10,esquiva:10,critico:1,mueve:5};
 const DIF_RANGO={Starter:['Fácil',9],Beginner:['Sencilla',13],Amateur:['Media',17],Elite:['Desafiante',21],Master:['Difícil',27],Legend:['Imposible',33]};
 /* Dificultad de Comandar: la del rival de mayor Rango (Starter = Fácil, Beginner = Sencilla…) */
@@ -2420,6 +2420,42 @@ function cmdDif(x){ const riv=combatants().filter(y=>!aliados(y.key,x.key)&&!(y.
 const ORDEN_TXT=o=>o.k==='apunta'?`−${o.v} a su tirada de Precisión`:o.k==='esquiva'?`−${o.v} a su tirada de Esquiva o Temple`:o.k==='critico'?`+${o.v} al Índice de Crítico`:`+1 etapa de Velocidad (+${o.v} ft)`;
 const misPokemon=x=>combatants().filter(y=>y.f.tipo==='P'&&y.src===x.src&&y.uid===x.uid&&(!y.f.entrenador||y.f.entrenador===x.id));
 /* Comandar › Usar Objeto: objetos de su Mochila con efecto usable en combate, y a quién se los da (él o sus Pokémon en combate) */
+/* Pokéball en Comandar: bono de cada Ball. k: 'fijo' (siempre), 'auto' (la app lo calcula) o 'escena' (se marca como un mérito situacional) */
+const BALL_BONO={'Poké Ball':{b:0,k:'fijo'},'Super Ball':{b:1,k:'fijo'},'Ultra Ball':{b:2,k:'fijo'},
+  'Acopio Ball':{b:1,k:'escena',txt:'la especie ya fue capturada antes'},
+  'Buceo Ball':{b:2,k:'escena',txt:'bajo el agua o en zona submarina'},
+  'Malla Ball':{k:'auto',f:y=>tiposDe(y.f).some(t=>t==='Agua'||t==='Bicho')?2:0,txt:'rival de tipo Agua o Bicho'},
+  'Nido Ball':{k:'auto',f:(y,x)=>ri(y.f.rango)<ri(x.f.rango)?1:0,txt:'rival de Rango menor que el Entrenador'},
+  'Ocaso Ball':{b:2,k:'escena',txt:'de noche, en una cueva o con Penumbra'},
+  'Turno Ball':{k:'auto',f:()=>{const r=num(CB.ronda); return r>=10?3:r>=7?2:r>=4?1:0;},txt:'según la ronda (desde la 4.ª +1)'},
+  'Veloz Ball':{k:'auto',f:()=>num(CB.ronda)<=1?3:0,txt:'solo en la primera ronda'},
+  'Cebo Ball':{b:2,k:'escena',txt:'contra un Pokémon pescado'},
+  'Amigo Ball':{b:0,k:'fijo'},
+  'Amor Ball':{b:3,k:'escena',txt:'misma especie y género opuesto que tu Pokémon en combate'},
+  'Luna Ball':{b:3,k:'escena',txt:'especie que evoluciona con Piedra Lunar'},
+  'Nivel Ball':{b:2,k:'escena',txt:'tu Pokémon activo es de Rango mayor'},
+  'Peso Ball':{k:'escena',b:2,txt:'VIT del salvaje mayor a 3 (+1) o a 6 (+2)'},
+  'Rapid Ball':{b:2,k:'escena',txt:'Movimiento base de 35 ft o más'},
+  'Sana Ball':{b:0,k:'fijo'},
+  'Competi Ball':{b:1,k:'escena',txt:'Concurso de Captura de Bichos'},
+  'Lujo Ball':{b:0,k:'fijo'},
+  'Safari Ball':{b:1,k:'escena',txt:'dentro de la Zona Safari'},
+  'Ensueño Ball':{k:'auto',f:y=>(y.f.estF==='Adormilado'||y.f.estM==='Adormilado')?3:0,txt:'rival Adormilado'},
+  'Extraña Ball':{b:0,k:'fijo'},'Gloria Ball':{b:0,k:'fijo'},'Master Ball':{b:0,k:'fijo',segura:1},'Origen Ball':{b:0,k:'fijo',segura:1}};
+const ballsDe=x=>(x.f.mochila||[]).map((it,i)=>({it,i})).filter(o=>BALL_BONO[o.it.obj]&&num(o.it.cant)>0);
+/* Bono total de la Pokéball: bono de la Ball + bonos de combate (barra del rival y estados) */
+function ballCalc(x,y){ const ob=ballsDe(x).find(q=>q.i===CBU.ballI); if(!ob||!y) return null;
+  const bb=BALL_BONO[ob.it.obj]; const why=[]; let v=0;
+  if(bb.k==='auto'){ v=bb.f(y,x); if(v) why.push(`${ob.it.obj} +${v} (${bb.txt})`); }
+  else if(bb.k==='escena'){ if(CBU.ballEsc){ v=bb.b; why.push(`${ob.it.obj} +${v} (${bb.txt})`); } }
+  else { v=bb.b; if(v) why.push(`${ob.it.obj} +${v}`); }
+  const vf=psFrac(y.f); if(vf<VIDA_CRIT){ v+=2; why.push('barra roja +2'); } else if(vf<VIDA_BAJA){ v+=1; why.push('barra amarilla +1'); }
+  const ne=(y.f.estF?1:0)+(y.f.estM?1:0); if(ne){ v+=ne; why.push(`${ne} estado${ne>1?'s':''} alterado${ne>1?'s':''} +${ne}`); }
+  return {ob,v,why,segura:!!bb.segura}; }
+function cmdBallHTML(x,y){ const bs=ballsDe(x); if(!bs.length) return '<div class="note">No tiene Balls en su Mochila.</div>';
+  if(!bs.some(o=>o.i===CBU.ballI)) CBU.ballI=bs[0].i; const sel=bs.find(o=>o.i===CBU.ballI); const bb=BALL_BONO[sel.it.obj]; const esc_=bb.k==='escena';
+  return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><label class="mini">Ball <select data-cmdball>${bs.map(o=>`<option value="${o.i}"${o.i===CBU.ballI?' selected':''}>${esc(o.it.obj)} (${num(o.it.cant)})</option>`).join('')}</select></label>${esc_?`<label class="mini"><input type="checkbox" data-cmdballesc${CBU.ballEsc?' checked':''}> Condición de escena: ${esc(bb.txt)}</label>`:''}</div>
+    <div class="note">Se gasta 1 Ball siempre. Bonos de combate: barra amarilla +1, roja +2, +1 por cada estado del rival.${y?'':' Elige un objetivo.'}</div>`; }
 function cmdObjetos(x){ return (x.f.mochila||[]).map((it,i)=>({it,i,spec:usoDe(it.obj)})).filter(o=>o.spec&&o.spec.combate&&num(o.it.cant)>0); }
 function cmdObjDest(x,spec){ const l=[]; if(spec.para!=='P') l.push(x); if(spec.para!=='E') l.push(...misPokemon(x)); return l; }
 function cmdObjHTML(x){ const os=cmdObjetos(x); if(!os.length) return '<div class="note">No tiene objetos usables en combate en su Mochila.</div>';
@@ -2435,13 +2471,14 @@ function cmdHTML(x){ const f=x.f, c=calc(f); const pk=misPokemon(x); CBU.cmdA ||
     return `<div class="mvrow"><div class="mvhead"><button class="mvname" data-cb="cmd" data-i="${i}" ${need&&!pk.length?'disabled':''}>${esc(o[0])}</button>
       ${t?`<label class="mini">Atributo <select data-cmda="${i}">${ATTR.map(k=>`<option value="${k}"${k===a?' selected':''}>${k} (${sg(c.A[k])||0})</option>`).join('')}</select></label>`:''}</div>
       <div class="mvdata">${badge('Sin Tipo','DDDDDD')} <span class="pill">Comandar</span>${t?`<span>${esc(TAL_LABEL(t))} <b>${sg(b)||0}</b>${ex.why.length?` <span class="note">(${esc(ex.why.join(', '))})</span>`:''}</span><span>Tirada <b>1d20 + ${a} + ${esc(TAL_LABEL(t))}</b></span>`:'<span>Sin tirada</span>'}</div>
-      <div class="mvfx">${esc(o[3])}</div>${t?rasgoAskHTML(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i],`data-cmdr="${i}"`):''}${o[4]==='obj'?cmdObjHTML(x):''}</div>`; }).join('')+`</div></div>`;
+      <div class="mvfx">${esc(o[3])}</div>${t?rasgoAskHTML(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i],`data-cmdr="${i}"`):''}${o[4]==='obj'?cmdObjHTML(x):''}${o[4]==='ball'?cmdBallHTML(x,combatant(CBU.cmdT)):''}</div>`; }).join('')+`</div></div>`;
   return h; }
 function doComandar(i){ const x=combatant(CBU.atk); if(!x||!canEditRef(x)||x.f.tipo!=='E') return; const o=COMANDAR[i]; if(!o) return;
   const orden=!!ORDEN_FIJA[o[4]], need=orden||!o[4]; const y=combatant(CBU.cmdT); if(need&&!y) return;
   const f=x.f, c=calc(f), t=o[1], ex=orden?ordenExtra(f,y):{b:0,why:[]}, b=t?talBonus(f,t)+ex.b:0; const steps=[]; let val=null, short;
-  if(t){ const a=(CBU.cmdA||{})[i]||o[2]; const rs=rasgoSuma(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i]); const r=rs.fail?1:d(20), tot=r+num(c.A[a])+b+rs.v; val=tot;
-    const roll=`1d20 [${rs.fail?'—':r}] + ${a} ${sg(c.A[a])||0} + ${TAL_LABEL(t)} ${sg(b)||0}${ex.why.length?` (${ex.why.join(', ')})`:''}${rs.txt} = ${tot}${rs.fail?` · ${rs.fail}: falla automáticamente`:''}`;
+  const bl=o[4]==='ball'?ballCalc(x,y):null;
+  if(t){ const a=(CBU.cmdA||{})[i]||o[2]; const rs=rasgoSuma(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i]); const r=rs.fail?1:d(20), tot=r+num(c.A[a])+b+rs.v+(bl?bl.v:0); val=tot;
+    const roll=`1d20 [${rs.fail?'—':r}] + ${a} ${sg(c.A[a])||0} + ${TAL_LABEL(t)} ${sg(b)||0}${ex.why.length?` (${ex.why.join(', ')})`:''}${bl?` + Ball y combate ${bl.v}${bl.why.length?` (${bl.why.join(', ')})`:''}`:''}${rs.txt} = ${tot}${rs.fail?` · ${rs.fail}: falla automáticamente`:''}`;
     if(o[4]==='obj'){ const dif=cmdDif(x); const ok=r!==1&&(r===20||tot>=dif.v);
       steps.push({k:ok?'ok':'ko',t:`${roll} contra ${dif.n} (${dif.v}) → ${ok?'éxito':'falla'}${r===20?' (20 natural)':r===1?' (1 natural)':''}`});
       const os=cmdObjetos(x), ob=os.find(q=>q.i===CBU.objI), dest=ob&&cmdObjDest(x,ob.spec).find(y=>y.key===CBU.objT);
@@ -2458,6 +2495,10 @@ function doComandar(i){ const x=combatant(CBU.atk); if(!x||!canEditRef(x)||x.f.t
       if(ok){ mutate(y.key,pf=>{ pf.orden={k,v,n:o[0],by:charName(f),hasta:num(CB.ronda)+1}; }); steps.push({k:'ok',t:`${charName(y.f)}: ${ORDEN_TXT({k,v})} hasta usarlo o hasta el final de la ronda ${num(CB.ronda)+1}.`}); }
       else steps.push({k:'ko',t:'La Orden no se cumple.'});
       short=`${o[0]} (${charName(y.f)}): ${roll} vs ${dif.v} · ${ok?'éxito':'falla'}`; }
+    else if(o[4]==='ball'){ if(!bl){ steps.push({k:'ko',t:'No tiene Balls en la Mochila o no eligió una.'}); short=`${o[0]}: sin Ball`; }
+      else { mutate(x.key,tf=>{ const it=(tf.mochila||[])[bl.ob.i]; if(it){ it.cant=num(it.cant)-1; if(it.cant<=0) tf.mochila.splice(bl.ob.i,1); } });
+        steps.push({k:'',t:roll}); steps.push({k:'ok',t:`Gasta 1 ${bl.ob.it.obj}.${bl.segura?' Captura segura.':''} El Master define si la captura prospera.`});
+        short=`${o[0]} (${bl.ob.it.obj}): ${roll}`; } }
     else { steps.push({k:'',t:roll}); steps.push({k:'fx',t:o[3]}); short=`${o[0]}: ${roll}`; } }
   else { steps.push({k:'fx',t:`${charName(y.f)} espera. ${o[3]}`}); short=`${o[0]} (${charName(y.f)})`; }
   const last={ts:Date.now(),by:charName(f),byKey:x.key,mv:o[0],mvId:'',cls:'Comandar',cmd:true,go:true,steps,res:[],selfDone:true};
@@ -3284,6 +3325,8 @@ document.addEventListener('change',e=>{
   if('cmdt' in e.target.dataset){ CBU.cmdT=e.target.value; return; }
   if('cmdobj' in e.target.dataset){ CBU.objI=num(e.target.value); renderSheet(); return; }
   if('cmdobjt' in e.target.dataset){ CBU.objT=e.target.value; return; }
+  if('cmdball' in e.target.dataset){ CBU.ballI=num(e.target.value); CBU.ballEsc=false; renderSheet(); return; }
+  if('cmdballesc' in e.target.dataset){ CBU.ballEsc=e.target.checked; renderSheet(); return; }
   if(e.target.dataset.cmdr!==undefined&&e.target.dataset.rid){ ((CBU.cmdR ||= {})[e.target.dataset.cmdr] ||= {})[e.target.dataset.rid]=e.target.checked; return; }
   if(e.target.dataset.cmda){ (CBU.cmdA ||= {})[e.target.dataset.cmda]=e.target.value; renderSheet(); return; }
   if(e.target.dataset.rs&&CBU.rs){ CBU.rs[e.target.dataset.rs]=e.target.value; CBU.rs.msg=''; return; }
