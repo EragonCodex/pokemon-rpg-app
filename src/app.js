@@ -831,7 +831,7 @@ function pingUids(text,f,owner){ const out={}; const ms=[...String(text||'').mat
   for(const [u,p] of Object.entries(S.players||{})){ if(u===owner) continue; const al=String(p.alias||'').replace(/\s+/g,'').toLowerCase(); if(!al||!ms.includes(al)) continue;
     const v=notaVis(f); if(v==='pub'||(f.editores||[]).includes(u)||(v==='priv'&&(S.masters||[]).includes(u))) out[u]=true; }
   return out; }
-const bitVis=f=>f.vis==='yo'?'yo':'masters';
+const bitVis=f=>f.vis==='yo'?'yo':f.vis==='todos'?'todos':'masters';
 const bitVisible=f=>bitVis(f)!=='yo'||!f.autor||f.autor===S.uid;
 function notasDe(u){ return Object.entries(S.notas[u]||{}).filter(([,f])=>notaVisible(u,f)).map(([id,f])=>({src:'nota',uid:u,id,f})).sort((a,b)=>(b.f.creado||'').localeCompare(a.f.creado||'')); }
 const NOTES_OPEN=new Set((()=>{ try{ return JSON.parse(localStorage.getItem('pkrpg.notas')||'[]')||[]; }catch(_){ return []; } })());
@@ -1124,11 +1124,11 @@ function openEditores(){ const f=S.cur||{}; const sel=new Set(f.editores||[]);
   m.addEventListener('click',e=>{ if(e.target.closest('[data-edit-close]')){ m.remove(); render(); } }); }
 function visHTML(f,isBit){
   const mine=isBit?(!f.autor||f.autor===S.uid):S.open.uid===S.uid; const dis=S.ro||!mine?'disabled':'';
-  const o=isBit?[['masters','Masters (todos los Masters la ven)'],['yo','Solo yo (oculta para los demás Masters)']]
+  const o=isBit?[['todos','Pública (toda la mesa)'],['masters','Masters (todos los Masters la ven)'],['yo','Solo yo (oculta para los demás Masters)']]
     :[['priv','Privada (tú y los Masters)'],['pub','Pública (toda la mesa)'],...(isMaster()?[['yo','Solo yo (oculta también para los demás Masters)']]:[])];
   const cur=isBit?bitVis(f):notaVis(f);
   return `<div class="grid g2" style="margin-top:10px"><label class="f">Visibilidad<select data-f="vis" ${dis}>${o.map(([v,t])=>`<option value="${v}"${v===cur?' selected':''}>${t}</option>`).join('')}</select></label>${!isBit&&mine&&!S.ro?`<button class="btn sm" data-act="editores" style="align-self:end">Editores (${(f.editores||[]).length})</button>`:''}</div>
-    <p class="note">${isBit?(cur==='yo'?'Solo tú ves esta entrada.':'Solo los Masters ven la bitácora.'):cur==='pub'?'Toda la mesa puede leer esta nota.':cur==='yo'?'Solo tú ves esta nota.':'Solo tú y los Masters ven esta nota.'}${mine?'':' Solo su autor cambia la visibilidad.'}</p>`; }
+    <p class="note">${isBit?(cur==='yo'?'Solo tú ves esta entrada.':cur==='todos'?'Toda la mesa puede leer esta entrada.':'Solo los Masters ven la bitácora.'):cur==='pub'?'Toda la mesa puede leer esta nota.':cur==='yo'?'Solo tú ves esta nota.':'Solo tú y los Masters ven esta nota.'}${mine?'':' Solo su autor cambia la visibilidad.'}</p>`; }
 function noteHTML(f){
   const isBit=S.open.src==='bit'; mkDL('dl-nfold',carpetasNotas(isBit?'__bit':S.open.uid));
   return `<div class="card"><div class="kind">${isBit?'Bitácora del Master':'Nota de '+esc(S.players[S.open.uid]?.alias||'jugador')}${S.ro?' · solo lectura':''}</div>
@@ -1577,12 +1577,13 @@ function toolExp(){
     <div class="tw"><table class="mtable"><thead><tr><th>Personaje</th>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>Subtotal</th></tr></thead><tbody>${body||'<tr><td colspan="99" class="note">No hay personajes En Mesa.</td></tr>'}</tbody></table></div>
     <div class="row" style="gap:8px;margin-top:10px;justify-content:flex-end"><button class="btn" data-expact="reset">Resetear</button><button class="btn pri" data-expact="apply">Aplicar</button></div>
     <p class="note">Las dos tablas se conservan al cambiar entre ellas. Aplicar suma los subtotales a cada personaje (Experiencia a Entrenadores y Pokémon; Exp. Vínculo solo a Pokémon) y guarda un registro en la Bitácora. Resetear limpia las dos tablas.</p></div>`; }
+function expDetalle(tab,k){ const D=expData()[tab]||{}; const parts=EXP_COLS[tab].filter(c=>num((D[k]||{})[c])!==0).map(c=>`${c} ${sg(num((D[k]||{})[c]))}`); const tot=expSum(tab,k); return `${parts.length?parts.join(' + '):'0'} = ${sg(tot)||0}`; }
 function expApply(){ const lines=[], hoy=new Date().toISOString().slice(0,10); let n=0;
   for(const x of expTrainers()){ const se=expSum('exp',refKey(x));
-    if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; saveFicha(x,f2); lines.push(`${charName(x.f)}: +${se} Experiencia`); n++; }
+    if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; saveFicha(x,f2); lines.push(`${charName(x.f)} · Experiencia: ${expDetalle('exp',refKey(x))}`); n++; }
     for(const p of expTeam(x)){ const pk=refKey(p), sE=expSum('exp',pk), sV=expSum('vin',pk); if(!sE&&!sV) continue;
       const f3=structuredClone(p.f); if(sE) f3.exp=num(f3.exp)+sE; if(sV){ syncVinc(f3); f3.expVinc=num(f3.expVinc)+sV; syncVinc(f3); }
-      saveFicha(p,f3); lines.push(`${charName(p.f)}:${sE?` +${sE} Experiencia`:''}${sV?` ${sV>0?'+':''}${sV} Exp. Vínculo`:''}`); n++; } }
+      saveFicha(p,f3); lines.push(`${charName(p.f)}:${sE?` Experiencia ${expDetalle('exp',pk)}`:''}${sV?`${sE?' ·':''} Exp. Vínculo ${expDetalle('vin',pk)}`:''}`); n++; } }
   if(!n){ setStatus('No hay subtotales para aplicar'); return; }
   createDoc('bit',{autor:S.uid,vis:'todos',titulo:`Experiencia · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:lines.join('\n'),creado:new Date().toISOString()});
   expClear(); render(); }
