@@ -50,7 +50,7 @@ function parse(path) {
   if ((m = /^(master|bitacora|tiradas)\/m(\d+)\/(?:fichas|notas|log)(?:\/(.+))?$/.exec(path))) { const k = m[1]; M = +m[2]; return k === 'tiradas' ? { kind: k, uid: m[3], mesa: M } : { kind: k, id: m[3], mesa: M }; }
   if ((m = /^(combate\/actual|concurso\/actual|pokedex\/visibles|config\/vistas|config\/mesa)_m(\d+)$/.exec(path))) { const r = parse(m[1]); r.mesa = +m[2]; return r; }
   if (path === 'config/mesas') return { kind: 'mesas' };
-  if ((m = /^lectura(?:\/m(\d+))?\/(.+)$/.exec(path))) return { kind: 'lectura', id: m[2], mesa: m[1] ? +m[1] : 1 };
+  if ((m = /^lectura(?:\/m(\d+))?(?:\/(.+))?$/.exec(path))) return m[2] === undefined ? { kind: 'lectura', mesa: m[1] ? +m[1] : 1 } : { kind: 'lectura', id: m[2], mesa: m[1] ? +m[1] : 1 };
   const r = parse1(path); r.mesa = 1; return r;
 }
 function parse1(path) {
