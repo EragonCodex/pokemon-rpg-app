@@ -1577,13 +1577,13 @@ function toolExp(){
     <div class="tw"><table class="mtable"><thead><tr><th>Personaje</th>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>Subtotal</th></tr></thead><tbody>${body||'<tr><td colspan="99" class="note">No hay personajes En Mesa.</td></tr>'}</tbody></table></div>
     <div class="row" style="gap:8px;margin-top:10px;justify-content:flex-end"><button class="btn" data-expact="reset">Resetear</button><button class="btn pri" data-expact="apply">Aplicar</button></div>
     <p class="note">Las dos tablas se conservan al cambiar entre ellas. Aplicar suma los subtotales a cada personaje (Experiencia a Entrenadores y Pokémon; Exp. Vínculo solo a Pokémon) y guarda un registro en la Bitácora. Resetear limpia las dos tablas.</p></div>`; }
-function expDetalle(tab,k){ const D=expData()[tab]||{}; const parts=EXP_COLS[tab].filter(c=>num((D[k]||{})[c])!==0).map(c=>`${c} ${sg(num((D[k]||{})[c]))}`); const tot=expSum(tab,k); return `${parts.length?parts.join(' + '):'0'} = ${sg(tot)||0}`; }
+function expDetalle(tab,k){ const D=expData()[tab]||{}; const parts=EXP_COLS[tab].filter(c=>num((D[k]||{})[c])!==0).map(c=>`${c} ${sg(num((D[k]||{})[c]))}`); if(!parts.length) return '—'; return `${parts.join(' + ')} = ${sg(expSum(tab,k))}`; }
 function expApply(){ const lines=[], hoy=new Date().toISOString().slice(0,10); let n=0;
   for(const x of expTrainers()){ const se=expSum('exp',refKey(x));
-    if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; saveFicha(x,f2); lines.push(`${charName(x.f)} · Experiencia: ${expDetalle('exp',refKey(x))}`); n++; }
+    if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; saveFicha(x,f2); lines.push(`${charName(x.f)}:`,`   • Experiencia: ${expDetalle('exp',refKey(x))}`,'   • Vínculo: —'); n++; }
     for(const p of expTeam(x)){ const pk=refKey(p), sE=expSum('exp',pk), sV=expSum('vin',pk); if(!sE&&!sV) continue;
       const f3=structuredClone(p.f); if(sE) f3.exp=num(f3.exp)+sE; if(sV){ syncVinc(f3); f3.expVinc=num(f3.expVinc)+sV; syncVinc(f3); }
-      saveFicha(p,f3); lines.push(`${charName(p.f)}:${sE?` Experiencia ${expDetalle('exp',pk)}`:''}${sV?`${sE?' ·':''} Exp. Vínculo ${expDetalle('vin',pk)}`:''}`); n++; } }
+      saveFicha(p,f3); lines.push(`${charName(p.f)}:`,`   • Experiencia: ${expDetalle('exp',pk)}`,`   • Vínculo: ${expDetalle('vin',pk)}`); n++; } }
   if(!n){ setStatus('No hay subtotales para aplicar'); return; }
   createDoc('bit',{autor:S.uid,vis:'todos',titulo:`Experiencia · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:lines.join('\n'),creado:new Date().toISOString()});
   expClear(); render(); }

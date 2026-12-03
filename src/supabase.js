@@ -50,6 +50,7 @@ function parse(path) {
   if ((m = /^(master|bitacora|tiradas)\/m(\d+)\/(?:fichas|notas|log)(?:\/(.+))?$/.exec(path))) { const k = m[1]; M = +m[2]; return k === 'tiradas' ? { kind: k, uid: m[3], mesa: M } : { kind: k, id: m[3], mesa: M }; }
   if ((m = /^(combate\/actual|concurso\/actual|pokedex\/visibles|config\/vistas|config\/mesa)_m(\d+)$/.exec(path))) { const r = parse(m[1]); r.mesa = +m[2]; return r; }
   if (path === 'config/mesas') return { kind: 'mesas' };
+  if ((m = /^lectura(?:\/m(\d+))?\/(.+)$/.exec(path))) return { kind: 'lectura', id: m[2], mesa: m[1] ? +m[1] : 1 };
   const r = parse1(path); r.mesa = 1; return r;
 }
 function parse1(path) {
@@ -116,6 +117,7 @@ export async function selectEspecies() {
 /* ---------- lecturas ---------- */
 const tiradasCache = {}; // uid -> Map(ts -> id)
 async function readCollection(r) {
+  if (r.kind === 'lectura') return deltaRows('lectura', q => q.eq('mesa_id', r.mesa), `lectura:${r.mesa}`);
   if (r.kind === 'jugadores') {
     const { data, error } = await sb.from('jugadores').select('id,alias,creado,foto,color,tema,visto'); fail(error);
     return data.map(x => docSnap(x.id, { alias: x.alias, creado: x.creado, ...(x.foto ? { foto: x.foto } : {}), ...(x.color ? { color: x.color } : {}), ...(x.tema ? { tema: x.tema } : {}), ...(x.visto ? { visto: x.visto } : {}) }));
@@ -146,6 +148,7 @@ async function readCollection(r) {
   throw new Error('Colección no soportada');
 }
 async function readDoc(r) {
+  if (r.kind === 'lectura') { const { data, error } = await sb.from('lectura').select('data').eq('id', r.id).eq('mesa_id', r.mesa).maybeSingle(); fail(error); return data ? data.data : undefined; }
   if (r.kind === 'mesas') {
     const { data, error } = await sb.from('config').select('valor').eq('clave', 'mesas').maybeSingle(); fail(error);
     return data ? data.valor : undefined;
@@ -189,7 +192,7 @@ async function readDoc(r) {
 }
 const TABLES = {
   jugadores: ['jugadores'], jugador: ['jugadores'], fichas: ['fichas'], master: ['fichas'], notas: ['notas'],
-  bitacora: ['bitacora'], tiradas: ['tiradas'], masters: ['masters'], pokedex: ['pokedex_visible', 'config'], vistas: ['config'], kits: ['config'], mesas: ['config'], combate: ['combate'], concurso: ['concurso']
+  bitacora: ['bitacora'], lectura: ['lectura'], tiradas: ['tiradas'], masters: ['masters'], pokedex: ['pokedex_visible', 'config'], vistas: ['config'], kits: ['config'], mesas: ['config'], combate: ['combate'], concurso: ['concurso']
 };
 
 /* ---------- escrituras ---------- */
@@ -202,6 +205,7 @@ async function writeDoc(r, data, uidActual) {
     case 'fichas': { const { error } = await sb.from('fichas').upsert({ id: r.id, ambito: 'jug', owner: r.uid, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
     case 'master': { const { error } = await sb.from('fichas').upsert({ id: r.id, ambito: 'master', owner: null, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
     case 'notas': { const { error } = await sb.from('notas').upsert({ id: r.id, owner: r.uid, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
+    case 'lectura': { const { error } = await sb.from('lectura').upsert({ id: r.id, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
     case 'bitacora': { const { error } = await sb.from('bitacora').upsert({ id: r.id, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
     case 'combate': {
       const { data: up, error } = await sb.from('combate').update({ data }).eq('id', r.mesa).select('id'); fail(error);
