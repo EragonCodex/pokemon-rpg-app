@@ -45,14 +45,16 @@ const N_DEF=3, N_MER=6, PTS_LIBRES=5;
 const sg = v=>(num(v)>0?'+':num(v)<0?'−':'')+Math.abs(num(v));
 const TAL_SOC=['Presencia','Manipulacion','Perspicacia','Interpretacion'];
 const nivelGrupo = n=>{ const m=/^(.*) (I{1,3})(?: \(.*\))?$/.exec(n); return m?m[1]:null; };
-function rasgosDe(f){ if(!f||f.tipo!=='E') return []; return [...(f.defectos||[]),...(f.meritos||[])].filter(n=>RASGOS.has(n)); }
+/* «Vínculo Pokémon» pasó a «Vínculo Pokémon 1»: las fichas guardadas con el nombre viejo se leen como el 1 */
+const rasgoAlias=n=>n==='Vínculo Pokémon'?'Vínculo Pokémon 1':n;
+function rasgosDe(f){ if(!f||f.tipo!=='E') return []; return [...(f.defectos||[]),...(f.meritos||[])].map(rasgoAlias).filter(n=>RASGOS.has(n)); }
 function rasgoFxDe(f){ const s=new Set(rasgosDe(f)); return RFX.filter(x=>s.has(x[0])).map(x=>rasgoFxOp(f,x)); }
 /* Méritos y Defectos que piden elegir algo: tipo, sentido, Pokémon del equipo, clima, Talento u objeto */
 const SENTIDOS=['Vista','Oído','Olfato','Gusto','Tacto'];
-const RASGO_OP={'Sentido Agudo':['sentido','Sentido'],'Rito':['talento','Tirada del ritual'],'Estudioso de un Tipo':['tipo','Tipo'],'Vínculo Pokémon':['pokemon','Pokémon'],'Dominio Elemental':['tipo','Tipo'],
+const RASGO_OP={'Sentido Agudo':['sentido','Sentido'],'Rito':['talento','Tirada del ritual'],'Estudioso de un Tipo':['tipo','Tipo'],'Vínculo Pokémon':['pokemon','Pokémon'],'Vínculo Pokémon 1':['pokemon','Pokémon'],'Vínculo Pokémon 2':['pokemon','Pokémon'],'Dominio Elemental':['tipo','Tipo'],
   'Alergia a un Tipo I':['tipo','Tipo'],'Alergia a un Tipo II':['tipo','Tipo'],'Alergia a un Tipo III':['tipo','Tipo'],'Sensible al Clima':['clima','Clima'],'Sensible al Campo':['campo','Campo'],'Afinidad al Clima':['clima','Clima'],'Afinidad al Campo':['campo','Campo'],
   'Fobia I':['texto','Miedo a'],'Fobia II':['texto','Miedo a'],'Fobia III':['texto','Miedo a'],'Odio':['texto','Odia a']};
-function rasgoOp(f,n){ for(const k of ['meritos','defectos']){ const arr=f[k]||[]; for(let i=0;i<arr.length;i++) if(arr[i]===n){ const v=(((f.rasgoOp||{})[k])||[])[i]; if(v) return v; } } return ''; }
+function rasgoOp(f,n){ for(const k of ['meritos','defectos']){ const arr=f[k]||[]; for(let i=0;i<arr.length;i++) if(rasgoAlias(arr[i])===n){ const v=(((f.rasgoOp||{})[k])||[])[i]; if(v) return v; } } return ''; }
 function rasgoOpLabel(f,n,v){ const k=(RASGO_OP[n]||[])[0]; if(k==='talento') return TAL_LABEL(v);
   if(k==='pokemon'){ const t=(S.open?teamOf(S.open):[]).find(x=>x.id===v); return t?charName(t.f):'su Pokémon vinculado'; } return v; }
 function rasgoFxOp(f,x){ if(!RASGO_OP[x[0]]) return x; const v=rasgoOp(f,x[0]); if(!v) return x; const y=[...x];
@@ -66,7 +68,7 @@ function entrenadorDe(f,K){ let src='jug',uid=null; if(K){ [src,uid]=K.split('|'
   return src==='master'?(CB.snaps||{})['master||'+f.entrenador]||null:null; }
 /* bono extra de las Órdenes de Comandar por Vínculo Pokémon y Dominio Elemental */
 function ordenExtra(f,y){ let b=0; const why=[];
-  if(y&&rasgosDe(f).includes('Vínculo Pokémon')&&rasgoOp(f,'Vínculo Pokémon')===y.id){ b+=2; why.push('Vínculo Pokémon +2'); }
+  for(const vn of ['Vínculo Pokémon 1','Vínculo Pokémon 2']){ if(y&&rasgosDe(f).includes(vn)&&rasgoOp(f,vn)===y.id){ const v=vn.endsWith('2')?3:2; b+=v; why.push(`${vn} +${v}`); } }
   const dt=rasgosDe(f).includes('Dominio Elemental')?rasgoOp(f,'Dominio Elemental'):''; if(y&&dt&&tiposDe(y.f).includes(dt)){ b+=2; why.push(`Dominio Elemental (${dt}) +2`); }
   return {b,why}; }
 /* suma automática de una clave (sin preguntar) y los rasgos que la causan */
@@ -251,7 +253,7 @@ function habCondOk(c,f,key,x){ return !c||String(c).split('+').every(p=>habCond1
 function habCond1(c,f,key,x){ let m;
   if(c==='estado') return !!(f.estF||f.estM);
   if((m=/^estado:(\w+)$/.exec(c))) return f.estF===m[1]||f.estM===m[1];
-  if(c==='ps<=1/3') return psFrac(f)<=1/3; if(c==='ps<1/2') return psFrac(f)<0.5; if(c==='psMax') return psFrac(f)>=1;
+  if(c==='ps<=1/3') return psFrac(f)<=1/3; if(c==='ps<1/2') return psFrac(f)<VIDA_BAJA; if(c==='vida:baja') return psFrac(f)<VIDA_BAJA; if(c==='vida:critica') return psFrac(f)<VIDA_CRIT; if(c==='psMax') return psFrac(f)>=1;
   if((m=/^(clima|campo|entorno):(.+)$/.exec(c))){ if(!key||!inCombat(key)) return false; const P=condPara(f,key); return m[2]==='cualquiera'?!!P[m[1]]:P[m[1]]===m[2]; }
   if(c==='ronda=1') return num(CB.ronda)<=1; if(c==='ronda<=5') return num(CB.ronda)<=5;
   if((m=/^rival:(\w+)$/.exec(c))) return !!key&&combatants().some(y=>!aliados(y.key,key)&&(y.f.estF===m[1]||y.f.estM===m[1]));
@@ -489,6 +491,9 @@ function hpOf(f,A0){ A0=A0||attrs(f)||{FUE:0,VIT:0,ENE:0,SAB:0,DES:0,CAR:0}; con
   // Megaevolución: la Vida usa el HP Base de un Rango más (tope Legend); los atributos no cambian
   return dx?Math.ceil(hpBase(dx[5]==='Mega'&&ri(f.rango)>=0?RANGOS[Math.min(RANGOS.length-1,ri(f.rango)+1)]:f.rango)+(A0.VIT+A0.CAR)*(D.etapa[dx[5]]??1)):0; }
 const psFrac=f=>{ const p=hpOf(f); return p?clamp((p-num(f.dano))/p,0,1):1; };
+/* Vida Baja (menos de 50 % de PS) y Vida Crítica (menos de 20 %): misma regla para barras, habilidades y movimientos */
+const VIDA_CRIT=.2, VIDA_BAJA=.5;
+const vidaColor=r=>r<VIDA_CRIT?'var(--bad)':r<VIDA_BAJA?'var(--warn)':'var(--good)';
 function calc(f){
   const A0=attrs(f)||{FUE:0,VIT:0,ENE:0,SAB:0,DES:0,CAR:0};
   const em=estEffects(f); const A={...A0}; for(const [k,v] of Object.entries(em.attr)) A[k]+=v;
@@ -832,7 +837,7 @@ const nordKey=u=>'pkrpg.nord.'+(S.uid||'')+'.'+u;
 function nordOf(u){ try{ return localStorage.getItem(nordKey(u))==='manual'?'manual':'fecha'; }catch(_){ return 'fecha'; } }
 function setNord(u,m){ try{ localStorage.setItem(nordKey(u),m); }catch(_){} renderList(); }
 const porFecha=(a,b)=>(b.f.fecha||'').localeCompare(a.f.fecha||'')||(b.f.creado||'').localeCompare(a.f.creado||'');
-function notesInner(u,notas,carpetas){ /* las carpetas solo se muestran en Mesa */
+function notesInner(u,notas,carpetas){ /* las carpetas se muestran en Mesa y en la Ficha del jugador */
   const mode=nordOf(u); const groups={}; notas.forEach(x=>{ (groups[carpetas?(x.f.carpeta||'').trim():''] ||= []).push(x); });
   const names=Object.keys(groups).sort((a,b)=>(a!=='')-(b!=='')||a.localeCompare(b));
   const bar=`<div class="nbar" role="group" aria-label="Orden de las notas"><span class="note">Orden</span><button class="btn sm" data-nord="${esc(u)}|fecha" aria-pressed="${mode==='fecha'}">Fecha</button><button class="btn sm" data-nord="${esc(u)}|manual" aria-pressed="${mode==='manual'}" title="Arrastra el asa ⋮⋮ para ordenar">Manual</button></div>`;
@@ -893,7 +898,7 @@ function renderList(){
     const g=groupHTML(poolOf('jug',S.uid),'mis');
     const alias = (S.players[S.uid]||{}).alias || S.me?.name || '';
     const notas=notasDe(S.uid);
-    h+=`<div class="grp"><h3>Mis notas ${S.canWrite?'<button class="btn sm" data-act="newNota">+ Nota</button>':''}</h3><div class="items">${notesBlock(S.uid,notas,'Notas de tu personaje. Son privadas (solo tú y los Masters) hasta que las hagas públicas.')}</div></div>`;
+    h+=`<div class="grp"><h3>Mis notas ${S.canWrite?'<button class="btn sm" data-act="newNota">+ Nota</button>':''}</h3><div class="items">${notesBlock(S.uid,notas,'Notas de tu personaje. Son privadas (solo tú y los Masters) hasta que las hagas públicas.',true)}</div></div>`;
     h+=`<div class="grp"><h3>Entrenadores ${S.canWrite?'<button class="btn sm" data-act="newE">+ Entrenador</button>':''}</h3><div class="items">${g.h||'<p class="note">Aún no tienes entrenadores.</p>'}</div></div>`;
     h+=`<div class="grp"><h3>Pokémon sueltos ${S.canWrite?'<button class="btn sm" data-act="newP">+ Pokémon</button>':''}</h3><div class="items">${g.loose||'<p class="note">Pokémon sin entrenador, para probar o guardar.</p>'}</div></div>`;
     if(isMaster()){ const otros=Object.keys(S.allPlayers).filter(u=>u!==S.uid).sort((a,b)=>String(S.allPlayers[a].alias||'').localeCompare(String(S.allPlayers[b].alias||''),'es'));
@@ -1130,7 +1135,7 @@ function fillComputed(){
   set('sub', isP? (dx?'':'Elige una especie para calcular la ficha.') : `${rankChip(f.rango)} · bonus de rango +${rb(f.rango)}`);
   if(isP){ set('psub', dx?`<div><span>Etapa</span> ${esc(dx[5])}</div><div><span>Nivel</span> ${rankChip(dx[6])}</div><div><span>Región</span> ${esc(dx[18])}</div>`:''); set('tmov', dx?`<b>Movimiento:</b> ${esc(dx[7])} (${dx[8]} ft)`:''); }
   set('ps',`${c.act}<span class="note"> / ${c.ps}</span>`);
-  const r=c.ps?clamp(c.act/c.ps,0,1):0; const pb=document.querySelector('[data-c="psbar"]'); if(pb){pb.style.width=(r*100)+'%';pb.style.background=r<.25?'var(--bad)':r<.5?'var(--warn)':'var(--good)';}
+  const r=c.ps?clamp(c.act/c.ps,0,1):0; const pb=document.querySelector('[data-c="psbar"]'); if(pb){pb.style.width=(r*100)+'%';pb.style.background=vidaColor(r);}
   set('ini',(Number.isInteger(c.ini)?c.ini:c.ini.toFixed(1))+(c.talB?` <span class="note">(+${c.talB})</span>`:''));
   set('vel',c.vel+' ft'); set('velx',`${isP?'Base '+(dx?dx[8]:25):'Humano 25'} ft`);
   set('eqItem', eqItemHTML(f));
@@ -1957,10 +1962,15 @@ function toolGen(){
       <div class="row" style="margin-top:10px">${S.canWrite?(isMaster()?'<button class="btn pri" data-act="genSave" data-to="salvaje">Guardar como salvaje</button>':'')+'<button class="btn" data-act="genSave" data-to="suelto">Guardar en Fichas</button>':''}<button class="btn" id="g-go2">Otro</button></div></div>`; }
   return h;
 }
+/* Modo incógnito (Master): todas las tiradas de Dados salen en secreto y la página se pone morada */
+let INCOG=(()=>{ try{ return localStorage.getItem('pkrpg.incog')==='1'; }catch(_){ return false; } })();
+function setIncog(v){ INCOG=!!v; try{ localStorage.setItem('pkrpg.incog',INCOG?'1':'0'); }catch(_){} applyIncog(); }
+function applyIncog(){ const on=INCOG&&isMaster(); document.body.classList.toggle('incog',on); const b=document.getElementById('dincog'); if(b){ b.setAttribute('aria-pressed',on); b.textContent='Modo incógnito: '+(on?'activado':'desactivado'); } }
+const rollSec=sec=>!!sec||(isMaster()&&INCOG);
 function toolDados(){
-  return `<div class="card"><h2>Dados</h2><div class="row">${['1d100','1d20','1d4','1d6','1d8','1d10','2d6'].map(x=>`<button class="btn" data-dice="${x}">${x}</button>`).join('')}</div>
-  <div class="row" style="margin-top:10px"><label class="f" style="flex:1">Expresión<input id="dexpr" placeholder="3d6+2" value=""></label><button class="btn pri" id="droll" style="align-self:end">Tirar</button>${isMaster()?'<button class="btn secret" id="dsec" style="align-self:end">Tirada Secreta</button>':''}</div>
-  <div class="row dmg-row" style="margin-top:10px"><label class="f">Ponderación<input class="dmg-box" type="number" id="dpond" step="any" aria-label="Ponderación"></label><label class="f">Base (1–24)<input class="dmg-box" type="number" id="ddmg" min="1" max="24"></label><label class="f">Clase de Dado<span id="ddmgout" class="pill dmg-box">—</span></label><div class="row dmg-acts"><button class="btn" id="ddmgroll">Tirar ese dado</button>${isMaster()?'<button class="btn secret" id="ddmgsec">Tirada Secreta</button>':''}</div></div>
+  return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Dados</h2>${isMaster()?`<button class="btn incog-btn" id="dincog" aria-pressed="${INCOG&&isMaster()}">Modo incógnito: ${INCOG&&isMaster()?'activado':'desactivado'}</button>`:''}</div><div class="row">${['1d100','1d20','1d4','1d6','1d8','1d10','2d6'].map(x=>`<button class="btn" data-dice="${x}">${x}</button>`).join('')}</div>
+  <div class="row" style="margin-top:10px"><label class="f" style="flex:1">Expresión<input id="dexpr" placeholder="3d6+2" value=""></label><button class="btn pri" id="droll" style="align-self:end">Tirar</button></div>
+  <div class="row dmg-row" style="margin-top:10px"><label class="f">Ponderación<input class="dmg-box" type="number" id="dpond" step="any" aria-label="Ponderación"></label><label class="f">Base (1–24)<input class="dmg-box" type="number" id="ddmg" min="1" max="24"></label><label class="f">Clase de Dado<span id="ddmgout" class="pill dmg-box">—</span></label><div class="row dmg-acts"><button class="btn" id="ddmgroll">Tirar ese dado</button></div></div>
   <div class="card"><h2>Historial de la mesa</h2>${histHTML(40)}</div>`;
 }
 function rollExpr(s){
@@ -2001,13 +2011,14 @@ function bindTool(){
   document.querySelectorAll('[data-psort]').forEach(b=>b.addEventListener('click',()=>{ cyc(T.psort,b.dataset.psort); renderSheet(); }));
   on('dq','change',e=>{T.dq=e.target.value;T.dpage=0;renderSheet();});
   const quien=()=> (S.players[S.uid]?.alias||S.me?.name||'Dados');
-  document.querySelectorAll('[data-dice]').forEach(b=>b.addEventListener('click',()=>{const r=rollExpr(b.dataset.dice); logRoll(quien(),r.txt,r.tot);}));
-  on('droll','click',()=>{const v=$('#dexpr').value; const r=rollExpr(v); if(!r){ $('#dexpr').setCustomValidity('Usa el formato 2d6+3'); $('#dexpr').reportValidity(); return;} logRoll(quien(),r.txt,r.tot);});
-  on('dsec','click',()=>{const v=$('#dexpr').value; const r=rollExpr(v); if(!r){ $('#dexpr').setCustomValidity('Usa el formato 2d6+3'); $('#dexpr').reportValidity(); return;} logRoll(quien(),r.txt,r.tot,true);});
+  document.querySelectorAll('[data-dice]').forEach(b=>b.addEventListener('click',()=>{const r=rollExpr(b.dataset.dice); logRoll(quien(),r.txt,r.tot,rollSec(false));}));
+  on('droll','click',()=>{const v=$('#dexpr').value; const r=rollExpr(v); if(!r){ $('#dexpr').setCustomValidity('Usa el formato 2d6+3'); $('#dexpr').reportValidity(); return;} logRoll(quien(),r.txt,r.tot,rollSec(false));});
+  on('dincog','click',()=>setIncog(!(INCOG&&isMaster())));
+  applyIncog();
   document.querySelectorAll('[data-asig-kind]').forEach(b=>b.addEventListener('click',()=>openAsig(b.dataset.asigKind,b.dataset.asigId)));
   on('ddmg','input',e=>{$('#ddmgout').textContent=e.target.value===''?'—':dice(clamp(num(e.target.value),1,24));});
-  const tirarDado=sec=>{ const el=$('#ddmg'); if(el.value===''){ el.setCustomValidity('Ingresa la Base (1–24)'); el.reportValidity(); return; } el.setCustomValidity(''); const n=clamp(num(el.value),1,24); const r=rollExpr(dice(n)); const pv=$('#dpond').value; const tot=pv===''?r.tot:r.tot*num(pv); logRoll(quien(),'Base '+n+(pv===''?'':' × '+num(pv))+' → '+r.txt,tot,sec); };
-  on('ddmgroll','click',()=>tirarDado(false)); on('ddmgsec','click',()=>tirarDado(true));
+  const tirarDado=sec=>{ const el=$('#ddmg'); if(el.value===''){ el.setCustomValidity('Ingresa la Base (1–24)'); el.reportValidity(); return; } el.setCustomValidity(''); const n=clamp(num(el.value),1,24); const r=rollExpr(dice(n)); const pv=$('#dpond').value; const tot=pv===''?r.tot:r.tot*num(pv); logRoll(quien(),'Base '+n+(pv===''?'':' × '+num(pv))+' → '+r.txt,tot,rollSec(sec)); };
+  on('ddmgroll','click',()=>tirarDado(false));
 }
 
 /* ---------- combate ---------- */
@@ -2252,7 +2263,7 @@ function cbOrderHTML(){
   h+=`<div class="res">`+ord.map(({x,c,cnb},i)=>{ const r=c.ps?clamp(c.act/c.ps,0,1):0; const ests=[x.f.estF,x.f.estM].filter(Boolean).map(e=>{const er=estMap.get(e); const cls=er&&er[2]==='Fisico'?'F':'M'; const fx=(x.f.estFx||{})[cls]; return er?badge(e+(fx&&num(fx.n)?` ·${fx.n}`:''),TYPE_BG[er[1]]||'CCCCCC'):''}).join(' ');
     const rsOn=CBU.rs&&CBU.rs.k===x.key;
     return `<div class="r cbrow${canGlove(x)?' rsable':''}${actedKeys().includes(x.key)?' acted':''}"${actedKeys().includes(x.key)?' title="Ya usó su Acción esta ronda"':''}${x.src==='jug'&&colorDe(x.uid)?` style="border-left:4px solid ${esc(colorDe(x.uid))}"`:''}>${canGlove(x)?`<div class="rsbtns"><button class="btn sm" data-cb="rs" data-k="${esc(x.key)}" data-m="heal" aria-pressed="${rsOn&&CBU.rs.m==='heal'}">Curar</button><button class="btn sm" data-cb="rs" data-k="${esc(x.key)}" data-m="dmg" aria-pressed="${rsOn&&CBU.rs.m==='dmg'}">Dañar</button></div>`:''}<div style="min-width:0"><img class="cb-foto" src="${esc(fotoDeKey(x.key))}" alt=""><b>${i+1}. ${esc(charName(x.f))}</b> <span class="note">${esc(ownerLabel(x))}</span> ${c.tipos.map(chip).join(' ')} ${ests}${ocBadge(x.f)}
-      <div class="psbar" style="max-width:260px"><i style="width:${r*100}%;background:${r<.25?'var(--bad)':r<.5?'var(--warn)':'var(--good)'}"></i></div>
+      <div class="psbar" style="max-width:260px"><i style="width:${r*100}%;background:${vidaColor(r)}"></i></div>
       <div class="note">PS ${c.act}/${c.ps} · Esquiva ${pct(c.esq)} (${num(x.f.cEsq)}) · Temple ${pct(c.tem)} (${num(x.f.cTem)}) · Vel ${c.vel} ft</div>${c.em.cn.length?`<div class="note cond-cn">${esc(c.em.cn.join(' · '))}</div>`:''}${x.f.orden?`<div class="note cond-cn">Orden ${esc(x.f.orden.n)} de ${esc(x.f.orden.by)}: ${esc(ORDEN_TXT(x.f.orden))} en su siguiente movimiento</div>`:''}</div>
       <div style="text-align:right"><div class="row" style="justify-content:flex-end;align-items:center;gap:8px;flex-wrap:nowrap">${canGlove(x)?`<select class="eqsel" data-cbeq="${esc(x.key)}" aria-label="Equipo de ${esc(charName(x.f))}">${[0,1,2,3,4].map(n=>`<option value="${n}"${eqOf(x.key)===n?' selected':''}>${n?'Equipo '+n:'Sin Equipo'}</option>`).join('')}</select>`:(eqOf(x.key)?`<span class="pill">Equipo ${eqOf(x.key)}</span>`:'')}<span class="big">${Number.isInteger(c.ini)?c.ini:c.ini.toFixed(1)}</span></div>${cnb?`<div><span class="pill sel" title="Fue quien más Clamor le quitó al rival en la ronda anterior">+${cnb} Concurso</span></div>`:''}${tied.some(t=>t.x===x)?`<div><span class="pill">${CB.ties[x.key]?'d20: '+CB.ties[x.key]:'empate'}</span></div>`:''}${canGlove(x)?`<div><button class="btn sm" data-glove="${esc(x.key)}">Quitar</button></div>`:''}</div>${rsOn?rsPanelHTML(x):''}</div>`; }).join('')+`</div>
     <p class="note">Iniciativa = Velocidad ÷ 5 + DES + SAB (+ Talento del Entrenador). Los empates se definen con 1d20. «Finalizar Ronda» aplica el daño residual, tira las Salvaciones, quita los estados superados y descuenta las rondas del clima, el campo y el entorno. El Master los elige a mano; los jugadores los crean con un movimiento o una Habilidad.</p>`;
