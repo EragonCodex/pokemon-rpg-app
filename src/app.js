@@ -827,10 +827,10 @@ function itemHTML(x,sub,conEsp){
 const NOTA_VIS={pub:'Pública',priv:'Privada',yo:'Solo yo'};
 const notaVis=f=>NOTA_VIS[f.vis]?f.vis:'priv';
 function notaVisible(u,f){ if(u===S.uid) return true; const v=notaVis(f); return v==='pub'||(v==='priv'&&isMaster())||(f.editores||[]).includes(S.uid); }
-/* Avisar (2026-12-06, reemplaza el @jugador en el texto): se puede avisar a quien puede leer la nota, salvo a su autor y a uno mismo.
+/* Avisar (2026-12-06, reemplaza el @jugador en el texto): se puede avisar a quien puede leer la nota, incluido su autor (si otro editor le contestó), salvo a uno mismo.
    La visibilidad decide quién la lee; un editor también la lee porque la escribe. */
 function lectoresNota(f,owner){ const v=notaVis(f);
-  return Object.keys(S.players||{}).filter(u=>u!==owner&&u!==S.uid&&enMesa(u)&&(v==='pub'||(f.editores||[]).includes(u)||(v==='priv'&&(S.masters||[]).includes(u)))); }
+  return Object.keys(S.players||{}).filter(u=>u!==S.uid&&enMesa(u)&&(u===owner||v==='pub'||(f.editores||[]).includes(u)||(v==='priv'&&(S.masters||[]).includes(u)))); }
 const bitVis=f=>f.vis==='yo'?'yo':f.vis==='todos'?'todos':'masters';
 const bitVisible=f=>bitVis(f)!=='yo'||!f.autor||f.autor===S.uid;
 function notasDe(u){ return Object.entries(S.notas[u]||{}).filter(([,f])=>notaVisible(u,f)).map(([id,f])=>({src:'nota',uid:u,id,f})).sort((a,b)=>(b.f.creado||'').localeCompare(a.f.creado||'')); }
@@ -964,7 +964,7 @@ function renderList(){
 
 /* ---------- hoja ---------- */
 /* openRef recibe la referencia sin la nota (x.f): se busca con getF. Antes leía x.f.pings y fallaba al abrir notas ajenas. */
-const pingActivo=x=>{ if(!x||x.src!=='nota'||!S.uid||x.uid===S.uid) return false; const f=x.f||getF(x); const t=f&&f.pings&&f.pings[S.uid];
+const pingActivo=x=>{ if(!x||x.src!=='nota'||!S.uid) return false; const f=x.f||getF(x); const t=f&&f.pings&&f.pings[S.uid];
   return !!t&&((S.lect[S.uid]||{}).marks||{})[refKey(x)]!==t; };
 function openRef(r){ S.open=r; let f=getF(r); if(pingActivo(r)&&S.uid){ const marks={...((S.lect[S.uid]||{}).marks||{}), [refKey(r)]:f.pings[S.uid]}; S.lect[S.uid]={marks}; queueSave(`lectura/${S.uid}`,{marks},250); } S.cur=f?structuredClone(f):null; render(); window.scrollTo({top:0}); }
 function field(lbl,path,val,kind,extra=''){
