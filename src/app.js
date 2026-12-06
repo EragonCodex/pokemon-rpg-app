@@ -568,11 +568,12 @@ function checkSheet(f,c){
     out.ras=rs; }
   const mv=(f.moves||[]).slice(0,6).map(id=>atkById.get(id)).filter(Boolean);
   const ors=mv.filter(m=>ri(m[5])===R+1), bad=mv.filter(m=>ri(m[5])>R+1), free=mv.filter(m=>ri(m[5])<=R);
-  out.orN=ors.length; out.freeN=free.length; out.freeMax=R===5?6:FREE_MV[R];
+  /* 2026-12-06: el OverRanked también ocupa un libre, y los libres suben en 1 (quien no usa el OR puede tener un libre más) */
+  out.orN=ors.length; out.freeN=free.length+ors.length; out.freeMax=R===5?6:FREE_MV[R]+1;
   if(bad.length) out.mv.push(`${bad.map(m=>m[1]).join(', ')}: más de un Rango por encima.`);
   if(R<5 && ors.length>1) out.mv.push(`Solo se permite 1 OverRanked y hay ${ors.length}.`);
   ors.forEach(m=>{ if(!c.tipos.includes(m[2])) out.mv.push(`${m[1]} (OverRanked) no es de ${c.tipos.length?c.tipos.join(' ni '):'su tipo'}.`); });
-  if(free.length>out.freeMax) out.mv.push(`Tiene ${free.length} movimientos libres y el máximo es ${out.freeMax}.`);
+  if(out.freeN>out.freeMax) out.mv.push(`Tiene ${out.freeN} movimientos libres${ors.length?' (el OverRanked cuenta como uno)':''} y el máximo es ${out.freeMax}.`);
   return out;
 }
 
@@ -835,8 +836,11 @@ const bitVisible=f=>bitVis(f)!=='yo'||!f.autor||f.autor===S.uid;
 function notasDe(u){ return Object.entries(S.notas[u]||{}).filter(([,f])=>notaVisible(u,f)).map(([id,f])=>({src:'nota',uid:u,id,f})).sort((a,b)=>(b.f.creado||'').localeCompare(a.f.creado||'')); }
 const NOTES_OPEN=new Set((()=>{ try{ return JSON.parse(localStorage.getItem('pkrpg.notas')||'[]')||[]; }catch(_){ return []; } })());
 function toggleNotes(u){ NOTES_OPEN.has(u)?NOTES_OPEN.delete(u):NOTES_OPEN.add(u); try{ localStorage.setItem('pkrpg.notas',JSON.stringify([...NOTES_OPEN])); }catch(_){} renderList(); }
-function notesBlock(u,notas,empty,carpetas=false){ if(!notas.length) return empty?`<p class="note">${empty}</p>`:''; const open=NOTES_OPEN.has(u);
-  return `<div class="nblk"><button class="item ntog" data-notes="${esc(u)}" aria-expanded="${open}"><span class="n">${open?'▾':'▸'} Notas</span><span class="pill">${notas.length}</span></button>${open?`<div class="team">${notesInner(u,notas,carpetas)}</div>`:''}</div>`; }
+/* 🔔 cuando hay alguna nota con aviso sin leer (en la categoría, el jugador y la carpeta) */
+const BELL='<span class="bell" title="Tienes una nota por leer" aria-label="Nota por leer">🔔</span>';
+const hayAviso=l=>l.some(pingActivo);
+function notesBlock(u,notas,empty,carpetas=false,label=''){ if(!notas.length) return empty?`<p class="note">${empty}</p>`:''; const open=NOTES_OPEN.has(u);
+  return `<div class="nblk"><button class="item ntog" data-notes="${esc(u)}" aria-expanded="${open}"><span class="n">${open?'▾':'▸'} ${label||'Notas'}${hayAviso(notas)?' '+BELL:''}</span><span class="pill">${notas.length}</span></button>${open?`<div class="team">${notesInner(u,notas,carpetas)}</div>`:''}</div>`; }
 /* Notas: orden por fecha o manual (arrastrando) y carpetas; el orden y el modo quedan en este navegador */
 const nordKey=u=>'pkrpg.nord.'+(S.uid||'')+'.'+u;
 function nordOf(u){ try{ return localStorage.getItem(nordKey(u))==='manual'?'manual':'fecha'; }catch(_){ return 'fecha'; } }
@@ -849,7 +853,7 @@ function notesInner(u,notas,carpetas){ /* las carpetas se muestran en Mesa y en 
   return bar+names.map(n=>{ const sc='nota.'+u+'.'+n; let l=groups[n].slice().sort(porFecha); if(mode==='manual') l=sortByOrder(l,sc,x=>x.id);
     const items=mode==='manual'?`<div class="dlist nitems" data-scope="${esc(sc)}">${l.map(x=>`<div class="ditem nrow" data-drag="${esc(x.id)}"><span class="grip" data-grip title="Arrastra para ordenar" aria-label="Arrastrar ${esc(x.f.titulo||'la nota')}">⋮⋮</span>${noteItem(x)}</div>`).join('')}</div>`:`<div class="nitems">${l.map(noteItem).join('')}</div>`;
     if(!n) return items; const key='nf|'+u+'|'+n; const open=S.folders[key]!==false;
-    return `<details class="fold nfold" data-fold="${esc(key)}" ${open?'open':''}><summary><span>${esc(n)} <span class="pill">${l.length}</span></span></summary>${items}</details>`; }).join(''); }
+    return `<details class="fold nfold" data-fold="${esc(key)}" ${open?'open':''}><summary><span>${esc(n)}${hayAviso(l)?' '+BELL:''} <span class="pill">${l.length}</span></span></summary>${items}</details>`; }).join(''); }
 function carpetasNotas(u){ const src=u==='__bit'?Object.values(S.bit):Object.values(S.notas[u]||{}); return [...new Set(src.map(f=>(f.carpeta||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b)); }
 function noteItem(x){ const cur=S.open&&S.open.id===x.id; const vis=x.src==='bit'?(bitVis(x.f)==='yo'?'Solo yo':''):NOTA_VIS[notaVis(x.f)]; return `<button class="item note-i${pingActivo(x)?' ping':''}" data-open="${esc(refKey(x))}" aria-current="${cur}"><span class="n">${vis&&vis!=='Pública'?'🔒 ':''}${esc(x.f.titulo||'Sin título')}</span><span class="pill">${esc(x.f.fecha||'')}</span><span class="s">${esc((x.f.texto||'').slice(0,80))}</span></button>`; }
 /* orden propio de cada jugador (en este navegador) y equipos desplegables */
@@ -926,8 +930,9 @@ function renderList(){
     const npcs=Object.entries(S.master).filter(([,f])=>enMesaOn({src:'master',f})).map(([id,f])=>({src:'master',uid:null,id,f})).sort((a,b)=>charName(a.f).localeCompare(charName(b.f),'es'));
     h+=`<details class="fold cat" data-fold="cat|npc" ${catOpen('npc')?'open':''}><summary><span>NPC en la Mesa</span></summary><div class="items">${npcs.map(x=>itemHTML(x)).join('')||'<p class="note">Ningún NPC acompaña a los jugadores todavía.</p>'}</div></details>`;
     const conNotas=uids.map(u=>[u,notasDe(u)]).filter(([,n])=>n.length);
-    h+=`<details class="fold cat" data-fold="cat|notas" ${catOpen('notas')?'open':''}><summary><span>Notas <span class="pill">${conNotas.reduce((a,[,n])=>a+n.length,0)}</span></span></summary>`;
-    h+=conNotas.length?conNotas.map(([u,n])=>`<div class="grp"><h3><span class="row" style="gap:6px;flex-wrap:nowrap">${puntoDe(u)}<span${colorDe(u)?` style="color:${esc(colorDe(u))}"`:''}>${esc(S.players[u].alias||'Jugador')}</span>${u===S.uid?' (tú)':''}</span></h3><div class="items">${notesBlock(u,n,'',true)}</div></div>`).join(''):'<p class="note">Nadie ha compartido notas todavía.</p>';
+    h+=`<details class="fold cat" data-fold="cat|notas" ${catOpen('notas')?'open':''}><summary><span>Notas${conNotas.some(([,n])=>hayAviso(n))?' '+BELL:''} <span class="pill">${conNotas.reduce((a,[,n])=>a+n.length,0)}</span></span></summary>`;
+    /* cada jugador se despliega desde su nombre (sin el «Notas» repetido) */
+    h+=conNotas.length?`<div class="items">${conNotas.map(([u,n])=>notesBlock(u,n,'',true,`<span class="row" style="gap:6px;flex-wrap:nowrap;display:inline-flex">${puntoDe(u)}<span${colorDe(u)?` style="color:${esc(colorDe(u))}"`:''}>${esc(S.players[u].alias||'Jugador')}</span>${u===S.uid?' (tú)':''}</span>`)).join('')}</div>`:'<p class="note">Nadie ha compartido notas todavía.</p>';
     h+=`</details>`;
   } else if(S.view==='master'){
     const pool=Object.entries(S.master).map(([id,f])=>({src:'master',uid:null,id,f}));
@@ -1073,7 +1078,7 @@ function renderSheet(){
   for(let i=0;i<6;i++) h+=mvCard(i);
   h+=`</div>`;
   if(nMv>6||!S.ro){ h+=`<h3 class="subh">Movimientos adicionales</h3><div class="moves">`; for(let i=6;i<nMv;i++) h+=mvCard(i); h+=`</div>${S.ro?'':'<div class="row" style="margin-top:8px"><button class="btn sm" data-act="addMove">+ Movimiento</button><span class="note">Los adicionales no cuentan para los límites de creación.</span></div>'}`; }
-  h+=`<div class="check" data-c="mvChk"></div><p class="note">Precisión = 75 % + 5 % × (precisión del movimiento + modificador). Daño = dado de (Base + STAB) + atributo. Máximo 6: 1 OverRanked (un Rango más, de su tipo) + los libres de su Rango.</p></div>`;
+  h+=`<div class="check" data-c="mvChk"></div><p class="note">Precisión = 75 % + 5 % × (precisión del movimiento + modificador). Daño = dado de (Base + STAB) + atributo. Máximo 6. Libres: los de su Rango + 1. El OverRanked (un Rango más, de su tipo; máximo 1) también ocupa un libre.</p></div>`;
   if(!isP) h+=mochilaHTML(f);
   h+=`<div class="card"><h2>Notas</h2>${field('','notas',f.notas||'','area')}</div>`;
   if(!S.ro) h+=`<div class="row">${S.open.src==='jug'||S.open.src==='master'?'<button class="btn" data-act="copyOpen">Copiar</button><span id="copyConfirm" class="row" style="gap:6px"></span>':''}${isP&&S.open.src==='jug'?'<button class="btn" data-act="free">Liberar</button><span id="freeConfirm"></span>':''}<button class="btn danger" data-act="del">Borrar ficha</button><span id="delConfirm"></span></div>`;
@@ -1335,7 +1340,7 @@ function openAsig(kind,id){
   /* advertencias (sin bloquear): Pokémon o Entrenador con movimiento sobre su Rango (rojo) o en el límite de libres (amarillo); Entrenador que supera los puntos de Méritos (rojo) */
   const wMov=p=>{ if(!mov) return null; const R=ri(p.f.rango); if(R<0) return null;
     if(ri(mov[5])>R) return {c:'w-red',t:'Movimiento sobre el Rango'};
-    const n=(p.f.moves||[]).slice(0,6).map(v=>atkById.get(v)).filter(m=>m&&ri(m[5])<=R).length, max=R===5?6:FREE_MV[R];
+    const n=(p.f.moves||[]).slice(0,6).map(v=>atkById.get(v)).filter(m=>m&&ri(m[5])<=R+1).length, max=R===5?6:FREE_MV[R]+1;
     if(ri(mov[5])<=R && n>=max) return {c:'w-yel',t:'En el límite de movimientos: pasará de él'};
     return null; };
   const wRas=t=>{ if(!isM) return null;
@@ -1982,20 +1987,24 @@ function pickMove(level,cls,types,taken,stab){
   for(const t of tries){ const pool=D.atk.filter(a=>ok(a)&&t(a)); if(pool.length){ const m=pick(pool); taken.add(m[0]); return m[0]; } }
   return '';
 }
+function movSinEntrenar(R,types,taken,n){ const pool=D.atk.filter(a=>a[0]!=='M0000'&&!taken.has(a[0])&&ri(a[5])>=0&&ri(a[5])<=R&&types.includes(a[2])); const out=[];
+  while(out.length<n&&pool.length){ const m=pool.splice(Math.floor(Math.random()*pool.length),1)[0]; taken.add(m[0]); out.push(m[0]); } return out; }
 function generate(){
   const pool=genPool(); if(!pool.length){ T.gen={error:'Ninguna especie cumple esos filtros'+(isMaster()?'.':' entre las desbloqueadas.')}; return; }
   const sp=pick(pool); const R=T.g.rango?ri(T.g.rango):ri(sp[6]); const types=dexTypes(sp);
   const attr=blankAttr(); const lv={}; ATTR.forEach(k=>lv[k]=0);
   for(let p=0;p<ATTR_PTS[R];p++){ const can=ATTR.filter(k=>lv[k]<R+1); if(!can.length) break; lv[pick(can)]++; }
-  ATTR.forEach(k=>attr[k].r=lv[k]?RANGOS[lv[k]-1]:'');
+  if(T.g.entAttr!==false) ATTR.forEach(k=>attr[k].r=lv[k]?RANGOS[lv[k]-1]:'');
   const taken=new Set(); const L=i=>RANGOS[i];
   const plan=[[['OR','FE'],[L(0),'FE'],[L(0),'Est']],[['OR','FE'],[L(1),'FE'],[L(0),'Est']],[['OR','FE'],[L(2),'FE'],[L(2),'Est'],[L(1),'FE']],
     [['OR','FE'],[L(3),'FE'],[L(3),'FE'],[L(3),'Est'],[L(2),'Est']],[['OR','FE'],[L(4),'FE'],[L(4),'FE'],[L(4),'Est'],[L(4),'Est'],[L(2),'FE']],
     [[L(5),'FE'],[L(5),'FE'],[L(5),'FE'],[L(5),'FE'],[L(5),'Est'],[L(5),'Est']]][R];
-  const moves=plan.map(([lvl,cls])=> lvl==='OR'? pickMove(L(R+1),'FE',types,taken,true) : pickMove(lvl,cls,types,taken,false)).filter(Boolean);
+  /* sin entrenar movimientos: solo libres de su Rango o menor y de sus tipos, sin OverRanked */
+  const moves=T.g.entMov===false ? movSinEntrenar(R,types,taken,plan.filter(([l])=>l!=='OR').length)
+    : plan.map(([lvl,cls])=> lvl==='OR'? pickMove(L(R+1),'FE',types,taken,true) : pickMove(lvl,cls,types,taken,false)).filter(Boolean);
   while(moves.length<6) moves.push('');
   const hab=[...new Set([sp[15],sp[16],sp[17]].filter(x=>x&&x!=='-'))];
-  T.gen={f:newPokemon({especie:sp[0],rango:RANGOS[R],nat:pick(D.nat)[0],attr,moves,habilidad:pick(hab)||''})};
+  T.gen={f:newPokemon({especie:sp[0],genero:Math.random()<.5?'M':'F',rango:RANGOS[R],nat:pick(D.nat)[0],attr,moves,habilidad:pick(hab)||''})};
 }
 function toolGen(){
   const g=T.g; const n=genPool().length;
@@ -2007,6 +2016,7 @@ function toolGen(){
     ${DEX_CAT.map(([k,i,n])=>`<label class="f">${n}<select data-g="${k}">${opts(catOpts(i),g[k],'Cualquiera')}</select></label>`).join('')}
     <label class="f">Habilidad<input data-g="hab" list="dl-hab" value="${esc(g.hab)}" placeholder="Cualquiera"></label>
     <label class="f">Etapa<select data-g="etapa"><option value="">Cualquiera</option>${Object.keys(ETAPA_LBL).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)).map(v=>`<option value="${v}"${v===g.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('')}</select></label></div>
+    <div class="row" style="margin-top:10px" role="group" aria-label="Entrenamiento"><span class="note">Entrenado en</span><button class="btn sm" data-gent="entAttr" aria-pressed="${g.entAttr!==false}" title="Desmarcado: sin rangos entrenados en los Atributos">Atributos</button><button class="btn sm" data-gent="entMov" aria-pressed="${g.entMov!==false}" title="Desmarcado: solo movimientos libres de su Rango o menor y de sus tipos, sin OverRanked">Movimientos</button></div>
     <div class="row" style="margin-top:10px"><button class="btn pri" id="g-go">Generar</button><span class="note">${n} especies posibles${isMaster()?'':' (solo las desbloqueadas)'}. Con un tipo, sirve como primario o secundario; con dos, debe tener ambos; si Tipo 1 y Tipo 2 son el mismo, la especie debe ser solo de ese tipo.</span></div>
     <p class="note">Especies de Rango igual o menor al elegido (con «Todos», de cualquier Rango; el Pokémon sale con el Rango de su especie). Reparte ${g.rango?ATTR_PTS[ri(g.rango)]+' puntos de Atributo con techo '+esc(g.rango):'los puntos de Atributo de su Rango'}, elige naturaleza y habilidad al azar, y arma los movimientos con la distribución sugerida: el OverRanked es de su tipo (con STAB) y el resto son de tipos al azar.</p></div>`;
   if(T.gen?.error) h+=`<div class="card"><p class="ko">${esc(T.gen.error)}</p></div>`;
@@ -2052,6 +2062,7 @@ function bindTool(){
   document.querySelectorAll('[data-dfl]').forEach(el=>el.addEventListener('change',e=>{T.dfl[e.target.dataset.dfl]=e.target.value; T.dpage=0; renderSheet();}));
   document.querySelectorAll('[data-msort]').forEach(b=>b.addEventListener('click',()=>{ const c=b.dataset.msort; if(T.msort.col!==c) T.msort={col:c,dir:1}; else T.msort.dir=T.msort.dir===1?-1:T.msort.dir===-1?0:1; renderSheet(); }));
   document.querySelectorAll('[data-g]').forEach(el=>el.addEventListener('change',e=>{T.g[e.target.dataset.g]=e.target.value; renderSheet();}));
+  document.querySelectorAll('[data-gent]').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.gent; T.g[k]=T.g[k]===false; renderSheet(); }));
   on('g-go','click',()=>{generate();renderSheet();}); on('g-go2','click',()=>{generate();renderSheet();});
   on('mq','change',e=>{T.q=e.target.value;renderSheet();});
   on('hq','change',e=>{T.hq=e.target.value;renderSheet();});

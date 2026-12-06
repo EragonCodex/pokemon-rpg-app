@@ -497,3 +497,5 @@ body.incog{--bg:#2a1a42;--panel:#34225a;--sunk:#3d2a68;--ink:#f3eeff;--muted:#c7
 
 /* Ping @jugador: la nota aparece marcada para quien fue mencionado, hasta que la abre */
 .note-i.ping{box-shadow:inset 4px 0 0 var(--accent);background:rgba(200,48,60,.08)}
+.bell{font-size:.9em;line-height:1;filter:drop-shadow(0 0 2px rgba(200,48,60,.6))}
+.ntog .n .row .bell{margin-left:2px}
