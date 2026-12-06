@@ -204,7 +204,10 @@ async function writeDoc(r, data, uidActual) {
     case 'jugador': { const { error } = await sb.from('jugadores').update({ alias: data.alias, foto: data.foto ?? null, color: data.color ?? null, tema: data.tema ?? null, visto: data.visto ?? null }).eq('id', r.uid); return fail(error); }
     case 'fichas': { const { error } = await sb.from('fichas').upsert({ id: r.id, ambito: 'jug', owner: r.uid, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
     case 'master': { const { error } = await sb.from('fichas').upsert({ id: r.id, ambito: 'master', owner: null, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
-    case 'notas': { const { error } = await sb.from('notas').upsert({ id: r.id, owner: r.uid, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
+    case 'notas': {
+      /* Nota ajena (editor o Master): update. El upsert pasa también por la política de INSERT, que solo deja al dueño o al Master, y rechazaba a los editores. */
+      if (r.uid !== curUid) { const { data: up, error } = await sb.from('notas').update({ data, actualizado: new Date().toISOString() }).eq('id', r.id).select('id'); fail(error); if (!up || !up.length) fail({ code: '42501', message: 'Sin permiso para escribir en esta nota' }); return; }
+      const { error } = await sb.from('notas').upsert({ id: r.id, owner: r.uid, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
     case 'lectura': { const { error } = await sb.from('lectura').upsert({ id: r.id, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
     case 'bitacora': { const { error } = await sb.from('bitacora').upsert({ id: r.id, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
     case 'combate': {

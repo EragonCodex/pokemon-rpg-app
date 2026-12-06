@@ -826,11 +826,10 @@ function itemHTML(x,sub,conEsp){
 const NOTA_VIS={pub:'Pública',priv:'Privada',yo:'Solo yo'};
 const notaVis=f=>NOTA_VIS[f.vis]?f.vis:'priv';
 function notaVisible(u,f){ if(u===S.uid) return true; const v=notaVis(f); return v==='pub'||(v==='priv'&&isMaster())||(f.editores||[]).includes(S.uid); }
-/* ping: @alias en el texto avisa a quien puede ver la nota (ni el autor ni quien no la ve) */
-function pingUids(text,f,owner){ const out={}; const ms=[...String(text||'').matchAll(/@([\p{L}\p{N}_.-]+)/gu)].map(m=>m[1].toLowerCase()); if(!ms.length) return out;
-  for(const [u,p] of Object.entries(S.players||{})){ if(u===owner) continue; const al=String(p.alias||'').replace(/\s+/g,'').toLowerCase(); if(!al||!ms.includes(al)) continue;
-    const v=notaVis(f); if(v==='pub'||(f.editores||[]).includes(u)||(v==='priv'&&(S.masters||[]).includes(u))) out[u]=true; }
-  return out; }
+/* Avisar (2026-12-06, reemplaza el @jugador en el texto): se puede avisar a quien puede leer la nota, salvo a su autor y a uno mismo.
+   La visibilidad decide quién la lee; un editor también la lee porque la escribe. */
+function lectoresNota(f,owner){ const v=notaVis(f);
+  return Object.keys(S.players||{}).filter(u=>u!==owner&&u!==S.uid&&enMesa(u)&&(v==='pub'||(f.editores||[]).includes(u)||(v==='priv'&&(S.masters||[]).includes(u)))); }
 const bitVis=f=>f.vis==='yo'?'yo':f.vis==='todos'?'todos':'masters';
 const bitVisible=f=>bitVis(f)!=='yo'||!f.autor||f.autor===S.uid;
 function notasDe(u){ return Object.entries(S.notas[u]||{}).filter(([,f])=>notaVisible(u,f)).map(([id,f])=>({src:'nota',uid:u,id,f})).sort((a,b)=>(b.f.creado||'').localeCompare(a.f.creado||'')); }
@@ -959,7 +958,9 @@ function renderList(){
 }
 
 /* ---------- hoja ---------- */
-const pingActivo=x=>!!(x&&x.src==='nota'&&x.uid!==S.uid&&x.f.pings&&x.f.pings[S.uid]&&((S.lect[S.uid]||{}).marks||{})[refKey(x)]!==x.f.pings[S.uid]);
+/* openRef recibe la referencia sin la nota (x.f): se busca con getF. Antes leía x.f.pings y fallaba al abrir notas ajenas. */
+const pingActivo=x=>{ if(!x||x.src!=='nota'||!S.uid||x.uid===S.uid) return false; const f=x.f||getF(x); const t=f&&f.pings&&f.pings[S.uid];
+  return !!t&&((S.lect[S.uid]||{}).marks||{})[refKey(x)]!==t; };
 function openRef(r){ S.open=r; let f=getF(r); if(pingActivo(r)&&S.uid){ const marks={...((S.lect[S.uid]||{}).marks||{}), [refKey(r)]:f.pings[S.uid]}; S.lect[S.uid]={marks}; queueSave(`lectura/${S.uid}`,{marks},250); } S.cur=f?structuredClone(f):null; render(); window.scrollTo({top:0}); }
 function field(lbl,path,val,kind,extra=''){
   const dis=S.ro?'disabled':'';
@@ -1122,6 +1123,14 @@ function openEditores(){ const f=S.cur||{}; const sel=new Set(f.editores||[]);
   const m=modalOpen(`<div class="modal" role="dialog" aria-modal="true"><h3>Editores de la nota</h3><p class="note">Un editor siempre ve la nota y puede cambiar su texto. No cambia la visibilidad ni los editores.</p>${others.length?others.map(([u,p])=>`<label class="row" style="gap:6px"><input type="checkbox" data-edit-uid="${esc(u)}"${sel.has(u)?' checked':''}> ${esc(p.alias||'Jugador')}</label>`).join(''):'<p class="note">No hay otros jugadores en la mesa.</p>'}<div class="row modal-acts"><button class="btn pri" data-edit-close>Listo</button></div></div>`);
   m.addEventListener('change',e=>{ const u=e.target.dataset.editUid; if(!u||!S.open) return; const nf=structuredClone(S.cur||{}); const set=new Set(nf.editores||[]); e.target.checked?set.add(u):set.delete(u); nf.editores=[...set]; S.cur=nf; saveFicha(S.open,nf); });
   m.addEventListener('click',e=>{ if(e.target.closest('[data-edit-close]')){ m.remove(); render(); } }); }
+/* Avisar: marca la nota para los jugadores elegidos; se resalta en su lista hasta que la abren */
+function openAvisar(){ if(!S.open||S.open.src!=='nota') return; const f=S.cur||{}; const us=lectoresNota(f,S.open.uid);
+  const m=modalOpen(`<div class="modal" role="dialog" aria-modal="true"><h3>Avisar de esta nota</h3><p class="note">La nota se resalta en su lista hasta que la abran. Solo aparecen quienes pueden leerla según la visibilidad y los editores.</p>${us.length?us.map(u=>`<label class="row" style="gap:6px"><input type="checkbox" data-avisar-uid="${esc(u)}"> ${esc(S.players[u]?.alias||'Jugador')}${S.masters.includes(u)?' · Master':''}</label>`).join(''):'<p class="note">Nadie más puede leer esta nota. Cambia la visibilidad o agrega editores.</p>'}<div class="row modal-acts"><button class="btn" data-avisar-close>Cancelar</button>${us.length?'<button class="btn pri" data-avisar-ok>Avisar</button>':''}</div></div>`);
+  m.addEventListener('click',e=>{
+    if(e.target.closest('[data-avisar-close]')){ m.remove(); return; }
+    if(e.target.closest('[data-avisar-ok]')){ const sel=[...m.querySelectorAll('[data-avisar-uid]:checked')].map(i=>i.dataset.avisarUid); if(!sel.length){ m.remove(); return; }
+      const nf=structuredClone(S.cur||{}), t=Date.now(); nf.pings={...(nf.pings||{}),...Object.fromEntries(sel.map(u=>[u,t]))}; S.cur=nf; saveFicha(S.open,nf); m.remove();
+      setStatus(`Aviso enviado a ${sel.map(u=>S.players[u]?.alias||'Jugador').join(', ')}`); render(); } }); }
 function visHTML(f,isBit){
   const mine=isBit?(!f.autor||f.autor===S.uid):S.open.uid===S.uid; const dis=S.ro||!mine?'disabled':'';
   const o=isBit?[['todos','Pública (toda la mesa)'],['masters','Masters (todos los Masters la ven)'],['yo','Solo yo (oculta para los demás Masters)']]
@@ -1132,11 +1141,11 @@ function visHTML(f,isBit){
 function noteHTML(f){
   const isBit=S.open.src==='bit'; mkDL('dl-nfold',carpetasNotas(isBit?'__bit':S.open.uid));
   return `<div class="card"><div class="kind">${isBit?'Bitácora del Master':'Nota de '+esc(S.players[S.open.uid]?.alias||'jugador')}${S.ro?' · solo lectura':''}</div>
-    <div class="headline"><input class="name" data-f="titulo" value="${esc(f.titulo||'')}" placeholder="Título" aria-label="Título" ${S.ro?'disabled':''}></div>
+    <div class="headline"><input class="name" data-f="titulo" value="${esc(f.titulo||'')}" placeholder="Título" aria-label="Título" ${S.ro?'disabled':''}>${!isBit&&!S.ro?'<button class="btn sm" data-act="avisar" title="Resalta la nota en la lista de los jugadores que elijas hasta que la abran">🔔 Avisar</button>':''}</div>
     <div class="grid g3" style="margin-top:12px">${field('Fecha','fecha',f.fecha||'','date')}${isBit?field('Tipo','clase',opts(['Sesión','Nota','Trama','Lugar','Personaje'],f.clase||'Sesión'),'sel'):`<label class="f">Carpeta<input data-f="carpeta" list="dl-nfold" value="${esc(f.carpeta||'')}" placeholder="Sin carpeta" ${S.ro?'disabled':''} title="Agrupa la nota en esa carpeta dentro de Mesa; vacío la deja suelta"></label>`}</div>
     <div style="margin-top:10px">${field('Texto','texto',f.texto||'','area',16)}</div>
     ${visHTML(f,isBit)}</div>
-    ${S.ro?'':`<div class="row"><button class="btn danger" data-act="del">Borrar</button><span id="delConfirm"></span></div>`}`;
+    ${S.ro||(!isBit&&S.open.uid!==S.uid&&!isMaster())?'':`<div class="row"><button class="btn danger" data-act="del">Borrar</button><span id="delConfirm"></span></div>`}`;
 }
 function emptyHTML(){
   if(S.view==='mis') return `<div class="card empty"><h2>Tus fichas</h2><p>Crea un entrenador con su equipo, o un Pokémon suelto. Los PS, atributos, evasión, iniciativa y el daño de cada movimiento se calculan solos.</p>${S.canWrite?'<div class="row" style="justify-content:center"><button class="btn pri" data-act="newE">Crear entrenador</button><button class="btn" data-act="newP">Crear Pokémon suelto</button></div>':''}</div>`;
@@ -2107,7 +2116,6 @@ function combatant(k){ if(!k) return null; const [src,uid,id]=k.split('|'); cons
   return f?{...ref,key:k,f}:null; }
 function ownerLabel(x){ return x.src==='master'?'Master':(S.players[x.uid]?.alias||''); }
 function saveFicha(ref,f){
-  if(ref.src==='nota'&&f.texto!==undefined){ const prev=(getF(ref)||{}).texto; const antes=pingUids(prev,f,ref.uid), ahora=pingUids(f.texto,f,ref.uid); const nuevos=Object.keys(ahora).filter(u=>!antes[u]); if(nuevos.length){ f.pings={...(f.pings||{}),...Object.fromEntries(nuevos.map(u=>[u,Date.now()]))}; } }
   putF(ref,f);
   if(S.open&&S.open.src===ref.src&&S.open.id===ref.id) S.cur=structuredClone(f);
   queueSave(pathOf(ref),structuredClone(f),250);
@@ -3457,6 +3465,7 @@ document.addEventListener('click',async e=>{
   if(act==='newE') createDoc('jug',newTrainer());
   else if(act==='newP') createDoc('jug',newPokemon());
   else if(act==='editores') openEditores();
+  else if(act==='avisar') openAvisar();
   else if(act==='newNota') createDoc('nota',{vis:'priv',titulo:'Nueva nota',fecha:new Date().toISOString().slice(0,10),texto:'',creado:new Date().toISOString()});
   else if(act==='newBit') createDoc('bit',{autor:S.uid,vis:'masters',titulo:'Sesión',clase:'Sesión',fecha:new Date().toISOString().slice(0,10),texto:'',creado:new Date().toISOString()});
   else if(act==='newNpc') createDoc('master',newTrainer({nombre:'Nuevo NPC',cat:'npc',carpeta:folder}));
