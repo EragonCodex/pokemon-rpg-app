@@ -2015,8 +2015,9 @@ function toolGen(){
     <label class="f">Región<select data-g="region">${opts(D.regions,g.region,'Todas')}</select></label>
     ${DEX_CAT.map(([k,i,n])=>`<label class="f">${n}<select data-g="${k}">${opts(catOpts(i),g[k],'Cualquiera')}</select></label>`).join('')}
     <label class="f">Habilidad<input data-g="hab" list="dl-hab" value="${esc(g.hab)}" placeholder="Cualquiera"></label>
-    <label class="f">Etapa<select data-g="etapa"><option value="">Cualquiera</option>${Object.keys(ETAPA_LBL).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)).map(v=>`<option value="${v}"${v===g.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('')}</select></label></div>
-    <div class="row" style="margin-top:10px" role="group" aria-label="Entrenamiento"><span class="note">Entrenado en</span><button class="btn sm" data-gent="entAttr" aria-pressed="${g.entAttr!==false}" title="Desmarcado: sin rangos entrenados en los Atributos">Atributos</button><button class="btn sm" data-gent="entMov" aria-pressed="${g.entMov!==false}" title="Desmarcado: solo movimientos libres de su Rango o menor y de sus tipos, sin OverRanked">Movimientos</button></div>
+    <label class="f">Etapa<select data-g="etapa"><option value="">Cualquiera</option>${Object.keys(ETAPA_LBL).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)).map(v=>`<option value="${v}"${v===g.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('')}</select></label>
+    <label class="f gent"><span>Entrenamiento</span><span class="gchk"><input type="checkbox" data-gent="entAttr" ${g.entAttr!==false?'checked':''}> Atributos</span><span class="note">Desmarcado: sin rangos entrenados en los Atributos.</span></label>
+    <label class="f gent"><span>&nbsp;</span><span class="gchk"><input type="checkbox" data-gent="entMov" ${g.entMov!==false?'checked':''}> Movimientos</span><span class="note">Desmarcado: solo libres de su Rango o menor y de sus tipos, sin OverRanked.</span></label></div>
     <div class="row" style="margin-top:10px"><button class="btn pri" id="g-go">Generar</button><span class="note">${n} especies posibles${isMaster()?'':' (solo las desbloqueadas)'}. Con un tipo, sirve como primario o secundario; con dos, debe tener ambos; si Tipo 1 y Tipo 2 son el mismo, la especie debe ser solo de ese tipo.</span></div>
     <p class="note">Especies de Rango igual o menor al elegido (con «Todos», de cualquier Rango; el Pokémon sale con el Rango de su especie). Reparte ${g.rango?ATTR_PTS[ri(g.rango)]+' puntos de Atributo con techo '+esc(g.rango):'los puntos de Atributo de su Rango'}, elige naturaleza y habilidad al azar, y arma los movimientos con la distribución sugerida: el OverRanked es de su tipo (con STAB) y el resto son de tipos al azar.</p></div>`;
   if(T.gen?.error) h+=`<div class="card"><p class="ko">${esc(T.gen.error)}</p></div>`;
@@ -2062,7 +2063,7 @@ function bindTool(){
   document.querySelectorAll('[data-dfl]').forEach(el=>el.addEventListener('change',e=>{T.dfl[e.target.dataset.dfl]=e.target.value; T.dpage=0; renderSheet();}));
   document.querySelectorAll('[data-msort]').forEach(b=>b.addEventListener('click',()=>{ const c=b.dataset.msort; if(T.msort.col!==c) T.msort={col:c,dir:1}; else T.msort.dir=T.msort.dir===1?-1:T.msort.dir===-1?0:1; renderSheet(); }));
   document.querySelectorAll('[data-g]').forEach(el=>el.addEventListener('change',e=>{T.g[e.target.dataset.g]=e.target.value; renderSheet();}));
-  document.querySelectorAll('[data-gent]').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.gent; T.g[k]=T.g[k]===false; renderSheet(); }));
+  document.querySelectorAll('[data-gent]').forEach(b=>b.addEventListener('change',e=>{ T.g[b.dataset.gent]=e.target.checked; renderSheet(); }));
   on('g-go','click',()=>{generate();renderSheet();}); on('g-go2','click',()=>{generate();renderSheet();});
   on('mq','change',e=>{T.q=e.target.value;renderSheet();});
   on('hq','change',e=>{T.hq=e.target.value;renderSheet();});

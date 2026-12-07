@@ -499,3 +499,8 @@ body.incog{--bg:#2a1a42;--panel:#34225a;--sunk:#3d2a68;--ink:#f3eeff;--muted:#c7
 .note-i.ping{box-shadow:inset 4px 0 0 var(--accent);background:rgba(200,48,60,.08)}
 .bell{font-size:.9em;line-height:1;filter:drop-shadow(0 0 2px rgba(200,48,60,.6))}
 .ntog .n .row .bell{margin-left:2px}
+.gent .gchk{display:flex;align-items:center;gap:8px;min-height:38px;font-size:15px;cursor:pointer}
+.gent .gchk input{width:18px;height:18px;accent-color:var(--accent)}
+.gent .note{font-size:12px;margin:0}
+.gent .gchk,.gent .note{text-transform:none;letter-spacing:normal;font-weight:400}
+.gent .note{color:var(--muted,#8a94a6)}
