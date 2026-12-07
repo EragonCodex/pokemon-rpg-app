@@ -566,7 +566,7 @@ function checkSheet(f,c){
       if(hits(a,b)||hits(b,a)) rs.push(`${a} y ${b} son incompatibles (el Narrador puede hacer una excepción).`); } }
     if(elegidos.length!==new Set(elegidos).size) rs.push('Hay un rasgo repetido.');
     out.ras=rs; }
-  const mv=(f.moves||[]).slice(0,6).map(id=>atkById.get(id)).filter(Boolean);
+  const mv=(f.moves||[]).filter(id=>id!=='M0000').slice(0,6).map(id=>atkById.get(id)).filter(Boolean);
   const ors=mv.filter(m=>ri(m[5])===R+1), bad=mv.filter(m=>ri(m[5])>R+1), free=mv.filter(m=>ri(m[5])<=R);
   /* 2026-12-06: el OverRanked también ocupa un libre, y los libres suben en 1 (quien no usa el OR puede tener un libre más) */
   out.orN=ors.length; out.freeN=free.length+ors.length; out.freeMax=R===5?6:FREE_MV[R]+1;
@@ -779,13 +779,13 @@ function blankAttr(){ const o={}; ATTR.forEach(k=>o[k]={r:'',b:0}); return o; }
 const VIN_FRASE=['Te odio. Si puedo te mato','Te odio, Te dañaré y escaparé','Te odio. Escaparé y si puedo te daño','Te odio. Mi prioridad es escapar.','Te detesto. Cuando pueda te daño','Te detesto. Te obedezco, Dañaré a tus pokes y a ti y escaparé cuando pueda','Te detesto. Te obedezco pero escaparé cuando pueda','Me caes muy mal. Me alejo de ti.','Me caes mal. Te doy la espalda','Ojalá estuviera otro en tu lugar.','Neutral','Pareces simpático','Me agradas','Me caes Bien','Somos conocidos','Somos amigos','Somos buenos amigos','Somos amigos cercanos','Eres mi mejor amigo.','Te protegeré para que no te hieran, incluso si me hieren','Moriré por ti si es necesario'];
 const VIN_TRAMOS=[[-10,-6,'Hostil','dn','No obedece. El Master lo maneja según la escala (escapar o dañar).'],[-5,-4,'Rebelde','dn','Obedece. Si queda suelto o sin vigilancia, escapa. −4 a las tiradas de Comandar.'],[-3,-1,'Distante','wa','Obedece. −2 a las tiradas de Comandar.'],[0,4,'Neutral','','Sin cambios.'],[5,8,'Amistad','up','+2 a las tiradas de Comandar.'],[9,10,'Lealtad','up','+4 a Comandar. 9: una vez por combate, usa su Reacción para recibir un ataque dirigido al Entrenador. 10: además, una vez por combate resiste con 1 PS un golpe que lo debilitaría.']];
 function vinTramo(v){ const t=VIN_TRAMOS.find(t=>v>=t[0]&&v<=t[1])||VIN_TRAMOS[3]; return {t:t[2],c:t[3],fx:t[4]}; }
-function newTrainer(extra={}){ const tal={}; ALL_TAL.forEach(t=>tal[t]=''); return Object.assign({tipo:'E',genero:'M',nombre:'Nuevo entrenador',rango:'Starter',attr:blankAttr(),tal,tipos:['',''],habilidad:'',estF:'',estM:'',profesion:'',edad:'',dinero:0,exp:0,pd:3,defectos:['','',''],meritos:['','','','','',''],dano:0,velMod:'Normal',iniTal:'',cEsq:0,cTem:0,bEv:0,ic:0,prec:0,moves:['','','','','',''],notas:'',img:'',creado:new Date().toISOString()},extra); }
+function newTrainer(extra={}){ const tal={}; ALL_TAL.forEach(t=>tal[t]=''); return Object.assign({tipo:'E',genero:'M',nombre:'Nuevo entrenador',rango:'Starter',attr:blankAttr(),tal,tipos:['',''],habilidad:'',estF:'',estM:'',profesion:'',edad:'',dinero:0,exp:0,pd:3,defectos:['','',''],meritos:['','','','','',''],dano:0,velMod:'Normal',iniTal:'',cEsq:0,cTem:0,bEv:0,ic:0,prec:0,moves:['M0000','','','','',''],notas:'',img:'',creado:new Date().toISOString()},extra); }
 /* Vínculo = signo × parte entera del log base 2 de |Exp. Vínculo| (−16 → −4), acotado a −10…10 */
 const vinOf=e=>{ e=Math.round(num(e)); if(!e) return 0; const v=Math.floor(Math.log2(Math.abs(e))); return clamp(e<0?-v:v,-10,10); };
 /* Exp. Vínculo que da un Vínculo t (inversa de vinOf) */
 const expDeVinc=t=>{ t=clamp(Math.round(num(t)),-10,10); return t===0?0:t>0?2**t:-(2**-t); };
 function syncVinc(f){ if(f.expVinc===undefined) f.expVinc=expDeVinc(num(f.vinculo)); f.vinculo=vinOf(f.expVinc); return f.vinculo; }
-function newPokemon(extra={}){ return Object.assign({tipo:'P',vinculo:0,expVinc:0,exp:0,genero:'M',nombre:'',especie:'',rango:'Starter',nat:'',attr:blankAttr(),habilidad:'',estF:'',estM:'',dano:0,velMod:'Normal',cEsq:0,cTem:0,bEv:0,ic:0,prec:0,moves:['','','','','',''],entrenador:'',lugar:'',objeto:'',notas:'',img:'',creado:new Date().toISOString()},extra); }
+function newPokemon(extra={}){ return Object.assign({tipo:'P',vinculo:0,expVinc:0,exp:0,genero:'M',nombre:'',especie:'',rango:'Starter',nat:'',attr:blankAttr(),habilidad:'',estF:'',estM:'',dano:0,velMod:'Normal',cEsq:0,cTem:0,bEv:0,ic:0,prec:0,moves:['M0000','','','','',''],entrenador:'',lugar:'',objeto:'',notas:'',img:'',creado:new Date().toISOString()},extra); }
 
 async function createDoc(src,f){
   if(!S.canWrite) return;
@@ -1343,7 +1343,7 @@ function openAsig(kind,id){
   /* advertencias (sin bloquear): Pokémon o Entrenador con movimiento sobre su Rango (rojo) o en el límite de libres (amarillo); Entrenador que supera los puntos de Méritos (rojo) */
   const wMov=p=>{ if(!mov) return null; const R=ri(p.f.rango); if(R<0) return null;
     if(ri(mov[5])>R) return {c:'w-red',t:'Movimiento sobre el Rango'};
-    const n=(p.f.moves||[]).slice(0,6).map(v=>atkById.get(v)).filter(m=>m&&ri(m[5])<=R+1).length, max=R===5?6:FREE_MV[R]+1;
+    const n=(p.f.moves||[]).filter(v=>v!=='M0000').slice(0,6).map(v=>atkById.get(v)).filter(m=>m&&ri(m[5])<=R+1).length, max=R===5?6:FREE_MV[R]+1;
     if(ri(mov[5])<=R && n>=max) return {c:'w-yel',t:'En el límite de movimientos: pasará de él'};
     return null; };
   const wRas=t=>{ if(!isM) return null;
@@ -2039,6 +2039,12 @@ function gRasgos(modo){
   return out;
 }
 
+/* Forcejeo: si el generado no trae movimientos o solo trae de estado, se agrega como extra (no cuenta como libre) */
+const gConForcejeo=ids=>{ const v=ids.filter(Boolean); if(v.includes('M0000')) return gRellena(v,6);
+  if(!v.length) return gRellena(['M0000'],6);
+  const danino=v.some(id=>{ const m=atkById.get(id); return m&&m[3]!=='Estado'; });
+  return danino?gRellena(v,6):gRellena([...v,'M0000'],6); };
+
 /* ---------- Pokémon ---------- */
 function generate(){
   const pool=genPool(); if(!pool.length){ T.gen={error:'Ninguna especie cumple esos filtros'+(isMaster()?'.':' entre las desbloqueadas.')}; return; }
@@ -2051,9 +2057,9 @@ function generate(){
   const modoMv=T.g.movMode||'max';
   const moves = modoMv==='max' ? plan.map(([lvl,cls])=> lvl==='OR'? pickMove(L(R+1),'FE',types,taken,true) : pickMove(lvl,cls,types,taken,false)).filter(Boolean)
     : gMovs(R,types,modoMv);
-  while(moves.length<6) moves.push('');
+  const movesF=gConForcejeo(moves);
   const hab=[...new Set([sp[15],sp[16],sp[17]].filter(x=>x&&x!=='-'))];
-  T.gen={f:newPokemon({especie:sp[0],genero:Math.random()<.5?'M':'F',rango:RANGOS[R],nat:pick(D.nat)[0],attr,moves,habilidad:pick(hab)||''})};
+  T.gen={f:newPokemon({especie:sp[0],genero:Math.random()<.5?'M':'F',rango:RANGOS[R],nat:pick(D.nat)[0],attr,moves:movesF,habilidad:pick(hab)||''})};
 }
 /* Destinos para asignar un Pokémon: NPC del Master, entrenadores de jugadores (solo Master) y los propios */
 function gDestinos(){
@@ -2094,7 +2100,7 @@ function generarEntrenador(){
   const r=gRasgos(g.ras||'max');
   T.genE={f:newTrainer({nombre:pick(genero==='M'?NOM_M:NOM_F),genero,rango:RANGOS[R],tipos,habilidad:hab,
     attr:gAtributos(R,g.attr||'max'),tal:gTalentos(R,g.tal||'max'),
-    meritos:gRellena(r.meritos,N_MER),defectos:gRellena(r.defectos,N_DEF),moves:gRellena(gMovs(R,types,g.mov||'max'),6)})};
+    meritos:gRellena(r.meritos,N_MER),defectos:gRellena(r.defectos,N_DEF),moves:gConForcejeo(gMovs(R,types,g.mov||'max'))})};
 }
 function toolGenE(){
   const g=T.ge; const tipoOpts=sel=>`<option value=""${sel===''?' selected':''}>Vacío</option><option value="*"${sel==='*'?' selected':''}>Al azar</option>`+D.types.map(t=>`<option${t===sel?' selected':''}>${esc(t)}</option>`).join('');
