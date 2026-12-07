@@ -1110,11 +1110,13 @@ function rasgoOpHTML(f,kind,i,n){ const [k,lbl]=RASGO_OP[n]; const v=(((f.rasgoO
   else if(k==='pokemon'){ const team=S.open?teamOf(S.open):[]; ctl=team.length?sel(team.map(x=>[x.id,charName(x.f)])):'<span class="note">Sin Pokémon en su equipo</span>'; }
   else ctl=`<input data-f="${path}" value="${esc(v)}" list="dl-tipos" placeholder="Un tipo, una especie, un Team…" ${dis} aria-label="${esc(lbl)}">`;
   return `<label class="rasop${v?'':' falta'}"><span>${esc(lbl)}</span>${ctl}</label>`; }
+/* 2026-12-07: en la descripción, los bonos (+N) en verde y los castigos (−N / -N) en rojo; el costo va aparte en gris */
+const bonoColor=t=>esc(t).replace(/(^|[\s(\[,;:])([+][0-9]+d?[0-9]*)/g,'$1<b class="ok">$2</b>').replace(/(^|[\s(\[,;:])([−-][0-9]+d?[0-9]*)/g,'$1<b class="ko">$2</b>');
 function rasgosCardHTML(f){
   const def=[...(f.defectos||[])]; while(def.length<N_DEF) def.push('');
   const mer=[...(f.meritos||[])]; while(mer.length<N_MER) mer.push('');
   const slot=(kind,i,n)=>{ const r=RASGOS.get(n); const isD=kind==='defectos';
-    return `<div class="ras ${isD?'def':'mer'}"><input data-f="${kind}.${i}" list="dl-${isD?'def':'mer'}" value="${esc(n||'')}" placeholder="${isD?'Defecto':'Mérito'} ${i+1}" ${S.ro?'disabled':''} aria-label="${isD?'Defecto':'Mérito'} ${i+1}">${r&&RASGO_OP[n]?rasgoOpHTML(f,kind,i,n):''}${r?`<div class="meta"><b class="${r[3]<0?'ko':'ok'}">${sg(r[3])}</b><span class="pill ${AP_CLS[r[4]]||''}">${esc(r[4])}</span><span>${esc(r[2])}</span></div><div class="fx">${esc(r[5])}</div>`:''}</div>`; };
+    return `<div class="ras ${isD?'def':'mer'}"><input data-f="${kind}.${i}" list="dl-${isD?'def':'mer'}" value="${esc(n||'')}" placeholder="${isD?'Defecto':'Mérito'} ${i+1}" ${S.ro?'disabled':''} aria-label="${isD?'Defecto':'Mérito'} ${i+1}">${r&&RASGO_OP[n]?rasgoOpHTML(f,kind,i,n):''}${r?`<div class="meta"><span class="rcost">Costo: ${sg(r[3])}</span><span class="pill ${AP_CLS[r[4]]||''}">${esc(r[4])}</span><span>${esc(r[2])}</span></div><div class="fx">${bonoColor(r[5])}</div>`:''}</div>`; };
   const nM=mer.length, last3=mer.slice(-3).every(x=>!x);
   return `<div class="card"><h2>Méritos y Defectos <span class="pill" data-c="rasPts"></span></h2>
     <h3 class="subh" style="margin-top:0">Defectos · máximo ${N_DEF}</h3><div class="ras-grid">${def.slice(0,N_DEF).map((n,i)=>slot('defectos',i,n)).join('')}</div>

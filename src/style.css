@@ -504,3 +504,4 @@ body.incog{--bg:#2a1a42;--panel:#34225a;--sunk:#3d2a68;--ink:#f3eeff;--muted:#c7
 .gent .note{font-size:12px;margin:0}
 .gent .gchk,.gent .note{text-transform:none;letter-spacing:normal;font-weight:400}
 .gent .note{color:var(--muted,#8a94a6)}
+.ras .meta .rcost{color:var(--muted,#8a94a6);font-family:inherit;font-weight:600}
