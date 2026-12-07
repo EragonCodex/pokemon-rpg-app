@@ -25,7 +25,9 @@ if (!/^import D from '\.\/data\.json';\s*$/m.test(app)) throw new Error('app.js 
 app = app.replace(/^import D from '\.\/data\.json';\s*$/m, `const D = ${data};`);
 if (/^\s*import\s/m.test(app)) throw new Error('app.js tiene otros import: el script no los sabe empaquetar');
 app = app.replace(/<\/script/gi, '<\\/script');
-app = app.replace("const PH_IMG='/placeholder.png';", `const PH_IMG='${b64('public/placeholder.png')}';`);
+const PH_OLD = "const PH_CHR='/character.png', PH_UND='/undefined.png';";
+if (!app.includes(PH_OLD)) throw new Error('app.js ya no declara PH_CHR y PH_UND: revisa el script');
+app = app.replace(PH_OLD, `const PH_CHR='${b64('public/character.png')}', PH_UND='${b64('public/undefined.png')}';`);
 
 const html = rd('index.html');
 const body = html.slice(html.indexOf('<div id="app"'), html.indexOf('<script type="module"'))

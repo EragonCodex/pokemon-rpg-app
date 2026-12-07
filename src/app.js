@@ -2241,11 +2241,13 @@ const snapOf=f=>{ const o=structuredClone(f); delete o.img; return o; };
 /* Miniatura chica (96 px) para que los participantes vean al Master solo en combate o Concurso */
 function miniatura(cv){ const sc=Math.min(1,96/Math.max(cv.width,cv.height)); const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(cv.width*sc)); c.height=Math.max(1,Math.round(cv.height*sc)); c.getContext('2d').drawImage(cv,0,0,c.width,c.height); return c.toDataURL('image/jpeg',0.7); }
 /* Imagen de quien usa un movimiento: jugadores desde su ficha; Master desde la miniatura de la copia de combate o Concurso */
-const PH_IMG='/placeholder.png'; /* placeholder para fichas sin imagen (la versión de Claude lo incrusta) */
+/* Imágenes predefinidas (sin imagen propia): Entrenadores → Character.png, Pokémon → Undefined.png (la versión de Claude las incrusta) */
+const PH_CHR='/character.png', PH_UND='/undefined.png';
+const imgDe=f=>f&&f.tipo==='E'?(f.img||f.imgMini||PH_CHR):((f&&(f.img||f.imgMini))||PH_UND);
+const cnImg=(f,big)=>`<img class="cnimg${big?' big':''}" src="${esc(imgDe(f))}" alt="">`;
+const cnImgs=(p,s,big)=>`<div class="cnimgs">${[s.p1,s.p2].map(id=>{ const y=p.team.find(z=>z.id===id); return y?cnImg(y.f,big):''; }).join('')}</div>`;
 function fotoDeKey(k){ if(!k) return ''; const [src,uid,id]=k.split('|');
-  if(src==='jug') return ((S.fichas[uid]||{})[id]||{}).img||PH_IMG;
-  const f=isMaster()?S.master[id]:(CB.snaps[k]||(CN.snaps[k]||{}).e);
-  return (f&&(f.imgMini||f.img))||PH_IMG; }
+  return imgDe(src==='jug'?(S.fichas[uid]||{})[id]:(isMaster()?S.master[id]:(CB.snaps[k]||(CN.snaps[k]||{}).e))); }
 /* Especie junto al nombre: Pokémon por su especie; Entrenador */
 const statsCombate=f=>{ const c=calc(f); return `Vel ${c.vel} ft · Esquiva ${pct(c.esq)} · Temple ${pct(c.tem)}`; };
 const especieTxt=f=>f.tipo==='E'?'Entrenador':(dexById.get(f.especie)?dexLabel(dexById.get(f.especie)):'Pokémon');
@@ -2816,7 +2818,7 @@ function doAttack(){
   saveFicha(x,nf);
   /* la condición se crea después de guardar al atacante (Predicción puede cambiar su forma) */
   if(postCond){ postCond(); const i=steps.findIndex(z=>z.cl); const cl=steps[i].cl; steps.splice(i,1,...cl.map(t=>({k:'ok',t}))); }
-  { const cl=cnDuelMove(x,m,mvId,r,hit&&go,ts); if(cl) steps.push(...cl); } /* Duelo de Gala: efecto de Concurso */
+  { const cl=cnDuelMove(x,m,mvId,r,go,ts,hit); if(cl) steps.push(...cl); } /* Duelo de Gala: efecto de Concurso */
   const last={ts,by:charName(x.f),byKey:x.key,mv:m[1],mvId,tipo:ai.mi.tipo,cls:m[3],rank:m[5],d100:r,prec:ai.prec,hit,crit,re,go,steps,res,selfDone:selfNow};
   CBU.picking=false; CBU.targets=[]; CBU.colFor='';
   if(dmgMoves(x.f).includes(mvId)){ CL.am=mvId; CL.ca=crit; }
@@ -3058,7 +3060,7 @@ const cefDe=id=>CEF[(D.catk||{})[id]]||CEF[0]||['Gran Exhibición','Exhibición'
 const cefN=n=>CEF.find(e=>e[0]===n)||CEF[0];
 const CN_FASES=['Preparación','Exhibición','Coordinación','Presentación','Duelo'];
 const CN_R3=[4,4,6,6,8,10], CN_R4=[5,7,10,12,15,20], CN_PASAN=[0,8,4,2];
-const CN0=()=>({parts:[],snaps:{},fase:0,cat:'Belleza',rango:'Starter',jz:[],jv:{},out:{},m1:{},f3:null,f4:null});
+const CN0=()=>({parts:[],snaps:{},fase:0,ini:1,cat:'Belleza',rango:'Starter',jz:[],jv:{},out:{},m1:{},f3:null,f4:null});
 const CN={exists:false,u:{},...CN0()};
 const CNU={sel:{},conf:'',res:'',vopen:false};
 let cnChain=Promise.resolve();
@@ -3113,6 +3115,8 @@ const cnAff=(ji,cat)=>num((JUECES[ji]||[])[1+CN_SOC.indexOf(cat)]);
 function cnSortear(){ const all=JUECES.map((j,i)=>i); const main=all.filter(i=>juezCat(JUECES[i])===CN.cat); const a=main.length?main[d(main.length)-1]:all[d(all.length)-1];
   const rest=all.filter(i=>i!==a); const b=rest.splice(d(rest.length)-1,1)[0]; const c=rest[d(rest.length)-1]; return [a,b,c]; }
 const cnRi=()=>Math.max(0,RANGOS.indexOf(CN.rango));
+const cnIni=()=>Math.min(4,Math.max(1,num(CN.ini)||1)); /* fase en la que empieza el Concurso (Fase 0) */
+const cnCl4=()=>15+5*cnRi(); /* Clamor inicial de la Fase 4: 15 en Starter y +5 por cada Rango */
 const r1=v=>Math.round(v*10)/10;
 
 /* ---- Fase 1 · Exhibición: 1d20 + Atributo + Talento (+ bono) − Exigencia (2 × bonus del Rango); cada juez pondera por su afinidad y × 1,5 si es su Arte Afín; Clamor = suma × 0,75 (máx. 50) ---- */
@@ -3133,13 +3137,25 @@ function cnPresentar2(k){ const p=cnPart(k), s=cnU(k).f2||{}; if(!p||!cnCan(p)||
   logRoll(charName(p.f),`Concurso · Presentación: ${ap.map(a=>`${a.n} con ${a.mv} d20 [${a.d}] → ${a.tir}`).join(' · ')} → Clamor +${cl}`,ap[0].d); renderSheet(); }
 
 /* ---- Paso de fase (Master): pasan los 8, 4 y 2 con más Clamor ---- */
+/* Fase 3: los que pasan parten con Clamor 0 (puede bajar de 0). La iniciativa de la Ronda 1 sale del Clamor de las Fases de Jueces (0 si se saltaron) */
+function cnF3(pasan,out){ const base={}, cl={}; CN.parts.forEach(k=>{ base[k]=cnJuegos(k); }); pasan.forEach(k=>{ cl[k]=0; });
+  const F={n:CN_R3[cnRi()],ronda:1,base,cl,br:{},fu:0,fl:{},prev:{},next:null,q:null,fin:false,ini:[]}; CN.out=out; F.ini=cnOrden3(F); return F; }
+/* Fase 4: el Clamor inicial depende del Rango del Concurso */
+function cnF4(pasan){ const cl={}; pasan.forEach(k=>{ cl[k]=cnCl4(); }); return {fin:pasan,n:CN_R4[cnRi()],cl,fu:0,st:{},log:[],undo:null,res:null,armado:false}; }
 function cnAvanzar(){ if(!isMaster()) return; const f=CN.fase;
-  if(f===0){ if(!CN.parts.length) return; CN.u={}; cnWrite({fase:1,jz:CN.jz.length===3?CN.jz:cnSortear(),out:{},m1:{},f3:null,f4:null},true); }
+  if(f===0){ if(!CN.parts.length) return; CN.u={}; const ini=cnIni();
+    /* Fases que se saltan: su corte se resuelve con empate (Clamor 0 para todos), así que pasan los primeros inscritos en orden de entrada */
+    let act=CN.parts.slice(); const out={};
+    for(let x=1;x<ini;x++){ act.slice(CN_PASAN[x]).forEach(k=>{ out[k]=true; }); act=act.slice(0,CN_PASAN[x]); }
+    const jz=CN.jz.length===3?CN.jz:cnSortear();
+    if(ini===1) cnWrite({fase:1,jz,out:{},m1:{},f3:null,f4:null},true);
+    else if(ini===2) cnWrite({fase:2,jz,out,m1:{},f3:null,f4:null},true);
+    else if(ini===3) cnWrite({fase:3,jz,out,m1:{},f4:null,f3:cnF3(act,out)},true);
+    else cnWrite({fase:4,jz,out,m1:{},f3:null,f4:cnF4(act)},true); }
   else if(f>=1&&f<=3){ const act=cnActivos().sort((a,b)=>cnClamor(b.key)-cnClamor(a.key)); const out={...CN.out}; act.slice(CN_PASAN[f]).forEach(p=>{ out[p.key]=true; }); const pasan=act.slice(0,CN_PASAN[f]).map(p=>p.key);
     if(f===1) cnWrite({fase:2,out},true);
-    else if(f===2){ const base={}, cl={}; CN.parts.forEach(k=>{ base[k]=cnJuegos(k); }); pasan.forEach(k=>{ cl[k]=50; });
-      const F={n:CN_R3[cnRi()],ronda:1,base,cl,br:{},fu:0,fl:{},prev:{},next:null,q:null,fin:false,ini:[]}; CN.out=out; F.ini=cnOrden3(F); cnWrite({fase:3,out,f3:F},true); }
-    else { const cl={}; pasan.forEach(k=>{ cl[k]=50; const f=cnUk(k); if(CN.u[f]) CN.u[f]={...CN.u[f],f4:null}; }); cnWrite({fase:4,out,f4:{fin:pasan,n:CN_R4[cnRi()],cl,fu:0,st:{},log:[],undo:null,res:null,armado:false}},true); } }
+    else if(f===2) cnWrite({fase:3,out,f3:cnF3(pasan,out)},true);
+    else { pasan.forEach(k=>{ const uk=cnUk(k); if(CN.u[uk]) CN.u[uk]={...CN.u[uk],f4:null}; }); cnWrite({fase:4,out,f4:cnF4(pasan)},true); } }
   CNU.conf=''; render(); }
 
 /* ---- Fase 3 · Presentaciones Paralelas ---- */
@@ -3156,8 +3172,8 @@ function cnResolver3(){ if(!isMaster()||!CN.f3||CN.f3.q||CN.f3.fin) return; cons
   const act=CN.parts.filter(k=>!CN.out[k]); const C={}; act.forEach(k=>{ C[k]=num(F.cl[k]); }); const start={...C}, fu0=num(F.fu);
   const st={acted:[],gain:{},cat:{},filled:{},gAll:{},g1:{},risky:{},nerv:{},calma:false}; const nx={first:[],last:[],shuffle:false}; const acts=[];
   ord.forEach((k,pos)=>{ const p=cnPart(k), sel=cnSel3(k), y=p&&p.team.find(z=>z.id===sel.pk), m=atkById.get(sel.mv); const H=[], La=[], Le=[], Lc=[], Lf=[], dl={}, fl=cnFl(F,k);
-    const add=(t,v)=>{ if(!v||C[t]===undefined) return; const n0=C[t]; C[t]=Math.max(0,C[t]+v); dl[t]=num(dl[t])+(C[t]-n0); };
-    const fin=()=>{ st.acted.push(k); acts.push({k,L:[...H,...La,...Le,...Lc,...Lf],dl,fu:num(F.fu)}); };
+    const add=(t,v)=>{ if(!v||C[t]===undefined) return; const n0=C[t]; C[t]=C[t]+v; dl[t]=num(dl[t])+(C[t]-n0); };
+    const fin=()=>{ st.acted.push(k); acts.push({k,pid:sel.pk||'',L:[...H,...La,...Le,...Lc,...Lf],dl,fu:num(F.fu)}); };
     const eraConc=!!fl.conc; delete fl.conc; /* Concentración dura hasta su próxima exhibición */
     if(!y||!m){ H.push({k:'ko',t:`${cnNombre(k)} no presentó un movimiento.`}); st.gain[k]=0; st.cat[k]=''; fl.racha=0; fin(); return; }
     const nm=charName(y.f);
@@ -3242,14 +3258,14 @@ function cnGuardar4(F,lines,quien,key){ F.log=[...(F.log||[]),{q:quien,r:num(CB.
 /* Duelo de Gala: +3 a la Iniciativa de quien más Clamor le quitó al rival en la ronda anterior */
 function cnIniBono(x){ const F=CN.f4; if(CN.fase!==4||!F||!F.armado||F.res||!F.rq) return 0; const k=cnDuenoDe(x); if(!F.fin.includes(k)) return 0;
   const q=F.rq[num(CB.ronda)-1]; if(!q) return 0; const rv=F.fin.find(z=>z!==k); return num(q[k])>num(q[rv])?3:0; }
-function cnDuelMove(x,m,mvId,r,ok,ts){ const D4=cnDuelo(x); if(!D4||!m) return null; const {F,k,rv}=D4; const La=[], Le=[], Lc=[], Lf=[]; const s=(F.st[k] ||= {}), o=(F.st[rv] ||= {}); const ron=num(CB.ronda);
+function cnDuelMove(x,m,mvId,r,ok,ts,hit){ const D4=cnDuelo(x); if(!D4||!m) return null; const {F,k,rv}=D4; const La=[], Le=[], Lc=[], Lf=[]; const s=(F.st[k] ||= {}), o=(F.st[rv] ||= {}); const ron=num(CB.ronda);
   F.undo={ts,cl:{...F.cl},fu:num(F.fu),st:structuredClone(F.st),fuAdd:{...(F.fuAdd||{})},rq:structuredClone(F.rq||{})}; F.fuAdd ||= {}; F.rq ||= {}; const c0=num(F.cl[rv]);
   const ef0=cefDe(mvId); let ef=ef0; if(ef0[0]==='Bis') ef=cefN(s.lastEf&&s.lastEf!=='Bis'?s.lastEf:'Gran Exhibición'); const efN=ef[0], cat=m[14];
   const sub=(t,v)=>{ F.cl[t]=Math.max(0,num(F.cl[t])-v); };
   delete s.conc;
   let rep=0; if(s.lastMv===mvId&&ef0[0]!=='Bis'&&ef0[0]!=='Incansable'){ s.rep=num(s.rep)+1; rep=3+2*(s.rep-1); } else s.rep=0;
-  if(!ok) La.push({k:'',t:'El movimiento no conecta: sin Efecto Concurso.'});
-  else { let V=num(ef[2]), T=num(ef[3]), mult=1; const br=num(s.br), why=[];
+  if(!ok) La.push({k:'',t:'El movimiento no se usa: sin Efecto Concurso.'});
+  else { if(!hit) La.push({k:'wa',t:'El movimiento falla, pero su Efecto Concurso se aplica igual.'}); let V=num(ef[2]), T=num(ef[3]), mult=1; const br=num(s.br), why=[];
     const soc=Math.min(100,num(((D.natSoc||{})[x.f.nat]||[])[CN_SOC.indexOf(cat)]||20)+10*br), crit=r<=10;
     La.push(crit?{k:'ok',t:`Afinidad con ${cat} (${soc}%): [${r}] es crítico de Clamor (10 o menos), el doble.`}
       :r>soc?{k:'wa',t:`Afinidad con ${cat} (${soc}%): [${r}] la supera, la mitad del Clamor.`}:{k:'ok',t:`Afinidad con ${cat} (${soc}%): [${r}] queda dentro, Clamor completo.`});
@@ -3294,7 +3310,7 @@ function cnDuelMove(x,m,mvId,r,ok,ts){ const D4=cnDuelo(x); if(!D4||!m) return n
     if(num(F.fu)>f0) F.fuAdd[k]=num(F.fuAdd[k])+(num(F.fu)-f0);
     if(num(F.fu)>=5){ sub(rv,5); F.fu=0; s.filled=true; Lf.push({k:'ok',t:`Furor ${f0} → 5: ¡al máximo! ${cnNombre(rv)} pierde 5 de Clamor más (queda en ${num(F.cl[rv])}) y el Furor vuelve a 0.`}); }
     else if(num(F.fu)!==f0) Lf.push({k:'',t:`Furor ${f0} → ${num(F.fu)}.`});
-    s.racha=num(s.racha)+1; }
+    s.racha=hit?num(s.racha)+1:0; }
   if(!ok) s.racha=0;
   if(rep){ sub(k,rep); Lc.push({k:'wa',t:`Repite ${m[1]}: −${rep} de Clamor propio → queda en ${num(F.cl[k])}.`}); }
   s.lastMv=mvId; s.lastEf=efN;
@@ -3352,7 +3368,7 @@ function cnCerrar4(){ if(!isMaster()||!CN.f4||CN.f4.fin.length<2) return; const 
 function cnGlos(){ const R6=['Starter','Beginner','Amateur','Elite','Master','Legend'];
   return [{id:'concurso-pres',t:'Jueces (Fases 1 y 2)',h:()=>`<p>Un Concurso tiene una <b>categoría</b> (Dureza, Estilo, Belleza, Dulzura o Astucia) y un <b>Rango</b>. Se inscribe al <b>Entrenador</b> con el lazo 🎀 y participa con todo su equipo; los NPC son Entrenadores del Master. Pasan a la fase siguiente los <b>8, 4 y 2</b> con más Clamor (el Master puede eliminar o reincorporar a mano), y un Concurso se puede jugar con menos participantes.</p>
 <p><b>Clamor:</b> el ánimo del público con cada participante; es el puntaje del Concurso.</p>
-${tbl(['Fase','Clamor al empezar','Se puede ganar'],[['1 · Exhibición','0','hasta 50'],['2 · Coordinación','lo ganado en la Fase 1','hasta 50 más (25 por Pokémon)'],['3 · Presentación','50 para todos','sube y baja'],['4 · Duelo','50 para ambos','solo baja; al final se suman los bonos']])}
+${tbl(['Fase','Clamor al empezar','Se puede ganar'],[['1 · Exhibición','0','hasta 50'],['2 · Coordinación','lo ganado en la Fase 1','hasta 50 más (25 por Pokémon)'],['3 · Presentación','0 para todos','sube y baja (puede bajar de 0)'],['4 · Duelo','15 en Starter, +5 por Rango (40 en Legend)','solo baja; al final se suman los bonos']])}
 <p><b>Jueces:</b> el panel tiene 3 jueces: 1 <b>Juez Principal</b>, afín a la categoría del Concurso, y 2 al azar. El sorteo es una tirada secreta del Master. Cada juez tiene una <b>afinidad</b> (40 % a 100 %) con cada categoría y un <b>Arte Afín</b>. Los jugadores solo ven de cada juez lo que descubren antes del Concurso; conocerlos no da puntos, solo ayuda a decidir qué presentar.</p>
 <p><b>Nota de cada juez = (tirada − Exigencia) × su afinidad con la categoría.</b> La Exigencia depende del Rango del Concurso:</p>
 ${tbl(['Exigencia',...R6],[['Fase 1 (2 × bonus)','2','4','6','8','10','12'],['Fase 2 (3 × bonus)','3','6','9','12','15','18']])}
@@ -3360,14 +3376,14 @@ ${tbl(['Exigencia',...R6],[['Fase 1 (2 × bonus)','2','4','6','8','10','12'],['F
 <p><b>Fase 2 · Coordinación Grupal.</b> El Entrenador lleva 2 Pokémon, cada uno con un movimiento, y aplica un Talento propio. Cada Pokémon tira <b>1d20 + Atributo del movimiento + Talento del Entrenador</b>, con <b>+3 de Sincronía</b> si los dos movimientos son de la misma categoría. Cada juez califica cada movimiento con su afinidad por la categoría de ese movimiento; el arte no aplica. <b>Cada Pokémon aporta suma × 0,45</b>, máximo 25. Un 1 natural no aporta y un 20 natural aporta 25.</p>
 <p><b>Artes por categoría</b> (el color del Arte Afín indica la categoría favorita del juez):</p>
 ${tbl(['Categoría','Artes'],CN_SOC.map(c=>[socialChip(c),JUECES.filter(j=>juezCat(j)===c).map(j=>esc(j[0])).join(', ')]))}`},
-  {id:'concurso-enf',t:'Enfrentamiento (Fases 3 y 4)',h:()=>`<p>En estas fases cada movimiento tiene un <b>Efecto Concurso</b> y una <b>categoría</b>, y todos parten con <b>50 de Clamor</b>.</p>
+  {id:'concurso-enf',t:'Enfrentamiento (Fases 3 y 4)',h:()=>`<p>En estas fases cada movimiento tiene un <b>Efecto Concurso</b> y una <b>categoría</b>, y parten con Clamor según la fase: <b>0</b> en la Fase 3 (puede bajar de 0) y <b>15 en Starter, +5 por Rango</b> en la Fase 4.</p>
 ${tbl(['Término','Qué es'],[['Afinidad','Lo que le gusta cada categoría al Pokémon, según su naturaleza: 80 % en su categoría y 20 % a 60 % en las demás. Cada Brillo suma 10.'],['Furor','Contador de 0 a 5 que comparten todos. Sube 1 con un movimiento de la categoría del Concurso (2 si es crítico de Clamor) y baja 1 con una categoría que le desagrada al público. Al llegar a 5 da <b>+5 de Clamor</b> a quien lo llenó y vuelve a 0. No cambia el orden de los turnos.'],['Tropiezo','Clamor que un efecto le quita a un rival.'],['Nervioso','Pierde su exhibición de la ronda. Se resiste con 1d100 ≤ 50 + 10 por Brillo.'],['Brillo','Hasta 3. Cada uno da +1 de Clamor en cada exhibición, +10 a la afinidad y ayuda contra los Nervios.'],['Guardia','Anula el próximo Tropiezo de la ronda. <b>Guardia Total</b> anula todos los de la ronda y <b>Concentración</b> protege de Tropiezos y Nervios hasta su próxima exhibición.']])}
-<p><b>Tirada de afinidad (1d100):</b> si el resultado <b>supera la afinidad</b> del Pokémon con la categoría del movimiento, gana la <b>mitad</b> del Clamor (hacia abajo); si queda dentro, el Clamor completo. Con <b>10 o menos</b> es crítico de Clamor: el doble. En la <b>Fase 3</b> el movimiento siempre se realiza y solo se tira esto. En la <b>Fase 4</b> se usa la misma tirada del ataque en combate: si el ataque falla, no hay Efecto Concurso.</p>
+<p><b>Tirada de afinidad (1d100):</b> si el resultado <b>supera la afinidad</b> del Pokémon con la categoría del movimiento, gana la <b>mitad</b> del Clamor (hacia abajo); si queda dentro, el Clamor completo. Con <b>10 o menos</b> es crítico de Clamor: el doble. En la <b>Fase 3</b> el movimiento siempre se realiza y solo se tira esto. En la <b>Fase 4</b> la tirada usa la misma d100 del ataque en combate; si el ataque falla, su Efecto Concurso se aplica igual.</p>
 ${tbl(['Categoría del Concurso','Le desagradan (Furor −1)'],CN_SOC.map(c=>[socialChip(c),SOC_NEG[c].map(socialChip).join(' ')]))}
 <p><b>Repetición:</b> repetir el movimiento de la ronda anterior resta 3 de Clamor, y 2 más por cada ronda seguida extra (−3, −5, −7…). Incansable y Bis no penalizan.</p>
 <p><b>Fase 3 · Presentaciones Paralelas.</b> Cada Entrenador presenta <b>1 Pokémon</b>, que elige en la Ronda 1 y vale para toda la fase. En cada ronda todos eligen su movimiento en secreto y luego las acciones se revelan una a una. <b>Iniciativa:</b> en la Ronda 1, por el Clamor de las Fases 1 y 2; después, por el Clamor ganado en la ronda anterior (los empates, con el criterio de la Ronda 1). Los efectos de orden (Adelantarse, Retrasarse) se aplican después de calcularla, y Desorden la baraja.</p>
 ${tbl(['Rondas',...R6],[['Fase 3',...CN_R3.map(String)],['Fase 4 (máximo)',...CN_R4.map(String)],['Fase 4: «ganar rápido» hasta la ronda',...CN_R4.map(n=>String(Math.max(1,Math.floor(n*0.2))))]])}
-<p><b>Fase 4 · Duelo de Gala.</b> Cada finalista elige 1 Pokémon y empieza solo un combate nuevo entre los dos. Es un combate normal, y además cada movimiento que conecta <b>baja el Clamor del rival</b> en lo que marca su Efecto Concurso (su Clamor más su Tropiezo). La Guardia solo anula la parte de Tropiezo. Los efectos que dependen del orden de la ronda (Apertura, Cierre, Crescendo, Adelantarse, Retrasarse, Desorden) usan su valor base. Si el Furor se llena, el rival pierde 5 más. Quien más Clamor le quitó al rival en una ronda tiene <b>+3 a la Iniciativa</b> en la siguiente. Un KO o llegar a <b>0 de Clamor</b> termina el Duelo al instante.</p>
+<p><b>Fase 4 · Duelo de Gala.</b> Cada finalista elige 1 Pokémon y empieza solo un combate nuevo entre los dos. Es un combate normal, y además cada movimiento <b>baja el Clamor del rival</b> en lo que marca su Efecto Concurso (su Clamor más su Tropiezo), aunque el ataque falle. La Guardia solo anula la parte de Tropiezo. Los efectos que dependen del orden de la ronda (Apertura, Cierre, Crescendo, Adelantarse, Retrasarse, Desorden) usan su valor base. Si el Furor se llena, el rival pierde 5 más. Quien más Clamor le quitó al rival en una ronda tiene <b>+3 a la Iniciativa</b> en la siguiente. Un KO o llegar a <b>0 de Clamor</b> termina el Duelo al instante.</p>
 <p><b>Colisión:</b> se omite el Efecto Concurso de los movimientos. Quien gana la Colisión gana 3 de Clamor; en empate, 1 cada uno. El Furor sube 1 siempre.</p>
 ${tbl(['Al terminar el Duelo','Bono de Clamor'],[['Empate: al de menor Clamor','+3'],['Terminar las rondas con más Vida','+3'],['Debilitar al rival (por Vida)','+5'],['Ganar sin recibir daño (se suma)','+3'],['Ser quien más Furor sumó','+5'],['Ganar muy rápido (antes del 20 % de las rondas)','−8, o −5 si usó un movimiento de la categoría del Concurso']])}
 <p>El Duelo se cierra con «Terminar combate» en la pestaña Combate. Gana el Concurso quien termina con más Clamor después de los bonos. Si empatan, desempata en orden el Clamor de la Fase 3, el de la Fase 2 y el de la Fase 1.</p>
@@ -3390,13 +3406,13 @@ function cnJuecesHTML(){ const M=isMaster(), op=M&&CNU.vopen, jug=dexPlayers();
         return `<div class="jvrow"><span class="note">${it==='nom'?'Nombre':it==='arte'?'Arte Afín':it}</span><button class="btn sm" data-cn="jv" data-k="${n}:${it}:*" aria-pressed="${all}">Todos</button>${jug.map(u=>`<button class="btn sm" data-cn="jv" data-k="${n}:${it}:${esc(u)}" aria-pressed="${all||l.includes(u)}"${all?' disabled':''}>${esc(S.players[u]?.alias||'Jugador')}</button>`).join('')}</div>`; }).join('')}
         <div class="jvrow"><span class="note">Todo el juez</span><button class="btn sm" data-cn="jvall" data-k="${n}:1">Mostrar todo a todos</button><button class="btn sm" data-cn="jvall" data-k="${n}:0">Ocultar todo</button></div></div>`; }
     return `<div class="r"><div style="min-width:0"><b>Juez ${n+1}${n===0?' · Principal':''}${cnVe(n,'nom')&&j[6]?' · '+esc(j[6]):''}</b> <span class="note">Arte Afín:</span> ${cnVe(n,'arte')?cnArteChip(j):'<span class="pill">?</span>'}
-      <div class="row" style="margin-top:4px">${CN_SOC.map((c,i)=>`<span class="pill">${socialChip(c)} ${cnVe(n,c)?j[1+i]+'%':'?'}</span>`).join('')}</div>${ed}</div></div>`; }).join('')}</div>`;
+      <div class="row" style="margin-top:4px">${CN_SOC.map((c,i)=>`<span class="pill">${socialChip(c)} ${cnVe(n,c)?j[1+i]+'%':'?'}</span>`).join('')}</div>${M?`<label class="f" style="margin-top:6px">Cambiar juez ${n+1}<select data-cnf="jz" data-k="${n}">${cnOpt(JUECES.map((x,i)=>[i,`${x[0]} · ${juezCat(x)||'—'}`]).filter(([i])=>!CN.jz.includes(i)),'','Elegir otro…')}</select></label>`:''}${ed}</div></div>`; }).join('')}</div>`;
   return h+`<p class="note">${M?(op?'Marca quién ve cada dato de cada juez; «Todos» lo muestra a toda la mesa.'+(jug.length?'':' Aún no hay jugadores en esta mesa.'):'Solo tú ves el panel completo (tirada secreta). Con «Visibilidad» eliges qué descubre cada jugador de cada juez.'):'Los «?» son datos de los jueces que aún no descubres.'}</p></div>`; }
 function cnCabeza(){ const f=CN.fase; const nAct=cnActivos().length; let h=`<div class="card"><h2><span>Concurso · Fase ${f} · ${CN_FASES[f]}</span><span class="row">${isMaster()&&CN.exists&&(CN.parts.length||f>0)?'<button class="btn sm danger" data-cn="end">Terminar Concurso</button>':''}</span></h2>`;
-  if(isMaster()&&f===0) h+=`<div class="grid g3"><label class="f">Categoría del Concurso<select data-cnf="cat">${cnOpt(CN_SOC,CN.cat)}</select></label><label class="f">Rango del Concurso<select data-cnf="rango">${cnOpt(RANGOS,CN.rango)}</select></label></div>`;
+  if(isMaster()&&f===0) h+=`<div class="grid g3"><label class="f">Categoría del Concurso<select data-cnf="cat">${cnOpt(CN_SOC,CN.cat)}</select></label><label class="f">Rango del Concurso<select data-cnf="rango">${cnOpt(RANGOS,CN.rango)}</select></label><label class="f">Empezar en la fase<select data-cnf="ini">${cnOpt([1,2,3,4].map(n=>[n,`Fase ${n} · ${CN_FASES[n]}`]),cnIni())}</select></label></div>${cnIni()>1?'<p class="note">Las fases que se saltan no se juegan: su corte se resuelve con empate, así que pasan los primeros inscritos en orden de entrada. Las mecánicas que dependen de una fase previa asumen empate.</p>':''}`;
   else h+=`<p class="note">Categoría ${socialChip(CN.cat)} · Rango ${esc(CN.rango)} · ${nAct} participante${nAct===1?'':'s'} en carrera</p>`;
   if(CNU.conf==='end') h+=`<p class="row"><b>¿Terminar el Concurso y borrar su avance?</b> <button class="btn sm danger" data-cn="endYes">Sí, terminar</button><button class="btn sm" data-cn="no">No</button></p>`;
-  if(isMaster()){ const sig=f===0?'Comenzar la Fase 1':f===1?`Pasar a la Fase 2 (pasan ${CN_PASAN[1]})`:f===2?`Pasar a la Fase 3 (pasan ${CN_PASAN[2]})`:f===3?`Pasar a la Fase 4 (pasan ${CN_PASAN[3]})`:'';
+  if(isMaster()){ const sig=f===0?`Comenzar en la Fase ${cnIni()}`:f===1?`Pasar a la Fase 2 (pasan ${CN_PASAN[1]})`:f===2?`Pasar a la Fase 3 (pasan ${CN_PASAN[2]})`:f===3?`Pasar a la Fase 4 (pasan ${CN_PASAN[3]})`:'';
     const listo=f===0?CN.parts.length>0:f===1?cnActivos().every(p=>(cnU(p.key).f1||{}).r):f===2?cnActivos().every(p=>(cnU(p.key).f2||{}).r):f===3?!!(CN.f3&&CN.f3.fin):false;
     if(sig){ if(CNU.conf==='next') h+=`<p class="row"><b>${f===0?'¿Están todos los participantes?':'¿Cerrar esta fase?'}</b> <button class="btn sm pri" data-cn="nextYes">Sí, ${f===0?'comenzar':'pasar'}</button><button class="btn sm" data-cn="no">No</button></p>`;
       else h+=`<p class="row"><button class="btn pri" data-cn="next"${listo?'':' disabled'}>${sig}</button>${listo?'':`<span class="note">${f===0?'Envía Entrenadores con el lazo 🎀 junto a su nombre.':f===3?'Falta terminar las rondas.':'Faltan presentaciones.'}</span>`}</p>`; } }
@@ -3412,7 +3428,7 @@ function cnTablaHTML(){ const ps=cnParts(); if(!ps.length) return `<div class="c
 function cnNotasHTML(notas,cat){ return `<div class="row" style="margin-top:4px">${notas.map((x,i)=>{ const det=[cnVe(i,cat)?x.af+'%':'',x.afin&&cnVe(i,'arte')?'Arte Afín × 1,5':''].filter(Boolean).join(' · '); return `<span class="pill">Juez ${i+1}: <b>${x.n}</b>${det?` <span class="note">(${det})</span>`:''}</span>`; }).join('')}</div>`; }
 function cnFase1HTML(){ let h=`<div class="card"><h2>Exhibición Participantes</h2><p class="note">Cada Entrenador describe su saludo al público y elige Atributo y Talento. El Master define la categoría y el arte de la exhibición. «Presentar» tira 1d20 + Atributo + Talento (+ bono), resta la Exigencia (${2*rb(CN.rango)}) y calcula la nota de cada juez. Clamor = suma de las notas × 0,75 (máximo 50).</p><div class="res">`;
   for(const p of cnActivos()){ const k=p.key, s=cnU(k).f1||{}, mm=CN.m1[k]||{}, can=cnCan(p), r=s.r;
-    h+=`<div class="r cnrow"><div style="min-width:0"><b>${esc(charName(p.f))}</b> <span class="note">${esc(cnQuien(p))}</span>`;
+    h+=`<div class="r cnrow">${cnImg(p.f,!!r)}<div style="min-width:0"><b>${esc(charName(p.f))}</b> <span class="note">${esc(cnQuien(p))}</span>`;
     if(r) h+=cnSteps([{k:r.d===1?'ko':'ok',t:`d20 [${r.d}] + ${s.atr} ${r.A} + ${TAL_LABEL(s.tal)} ${r.T}${r.B?` + bono ${r.B}`:''}${r.R||''} = ${r.res} · Exigencia −${r.ex} · ${r.cat} · ${r.arte}${r.RF?` · ${r.RF}: falla automáticamente, sin Clamor`:r.d===1?' · 1 natural: sin Clamor':r.d===20?' · 20 natural: Clamor máximo':''}`}])+cnNotasHTML(r.notas,r.cat)+`<div class="note">Suma ${r.sum} × 0,75 → <b>Clamor ${r.cl}</b></div>`;
     else { h+=`<div class="grid g3" style="margin-top:6px"><label class="f">Atributo<select data-cnf="f1.atr" data-k="${esc(k)}"${can?'':' disabled'}>${cnOpt(ATTR.map(a=>[a,`${ATTR_FULL[a]} (${sg(calc(p.f).A[a])})`]),s.atr,'Elige…')}</select></label>
         <label class="f">Talento<select data-cnf="f1.tal" data-k="${esc(k)}"${can?'':' disabled'}>${cnOpt(ALL_TAL.map(t=>[t,`${TAL_LABEL(t)} (${sg(talBonus(p.f,t))})`]),s.tal,'Elige…')}</select></label>
@@ -3425,7 +3441,7 @@ function cnFase1HTML(){ let h=`<div class="card"><h2>Exhibición Participantes</
   return h+`</div></div>`; }
 function cnFase2HTML(){ let h=`<div class="card"><h2>Coordinación Grupal</h2><p class="note">Cada Entrenador lleva 2 Pokémon al escenario, cada uno con un movimiento, y aplica un Talento propio. Cada Pokémon tira 1d20 + Atributo del movimiento + Talento del Entrenador (+3 de Sincronía si los dos movimientos son de la misma categoría) y resta la Exigencia (${3*rb(CN.rango)}). Cada juez califica con su afinidad por la categoría de cada movimiento; el arte no aplica. Cada Pokémon aporta suma × 0,45 (máximo 25).</p><div class="res">`;
   for(const p of cnActivos()){ const k=p.key, s=cnU(k).f2||{}, can=cnCan(p), r=s.r;
-    h+=`<div class="r cnrow"><div style="min-width:0"><b>${esc(charName(p.f))}</b> <span class="note">${esc(cnQuien(p))} · trae ${num(((cnU(k).f1||{}).r||{}).cl)} de Clamor</span>`;
+    h+=`<div class="r cnrow">${cnImgs(p,s,!!r)}<div style="min-width:0"><b>${esc(charName(p.f))}</b> <span class="note">${esc(cnQuien(p))} · trae ${num(((cnU(k).f1||{}).r||{}).cl)} de Clamor</span>`;
     if(r){ h+=`<div class="note">${esc(TAL_LABEL(s.tal))} ${sg(r.T)}${r.R?` (incluye${esc(r.R)})`:''}${r.RF?` · ${esc(r.RF)}: falla automáticamente`:''}${r.sinc?' · Sincronía +3':''} · Exigencia −${r.ex}</div>`;
       r.ap.forEach(a=>{ h+=cnSteps([{k:a.d===1?'ko':'ok',t:`${a.n} con ${a.mv} (${a.cat}): d20 [${a.d}] + ${a.ak} ${a.A} + ${r.T}${r.sinc?' + 3':''} = ${a.tir}${a.d===1?' · 1 natural: sin aporte':a.d===20?' · 20 natural: aporte máximo':''} → aporta ${a.cl}`}])+cnNotasHTML(a.notas,a.cat); });
       h+=`<div class="note"><b>Clamor +${r.cl}</b></div>`; }
@@ -3440,10 +3456,11 @@ function cnFase2HTML(){ let h=`<div class="card"><h2>Coordinación Grupal</h2><p
 function cnFase3HTML(){ const F=CN.f3; if(!F) return ''; const q=F.q;
   let h=`<div class="card"><h2><span>Presentaciones Paralelas <span class="ronda">${F.fin?'Rondas terminadas':`Ronda ${F.ronda} de ${F.n}`}</span></span><span class="row">${cnFurorBox(cnFuror())}</span></h2>`;
   if(F.fin) return h+`<p class="note">Terminaron las ${F.n} rondas. Pasan al Duelo los 2 con más Clamor.</p></div>`;
+  if(q&&num(q.i)>0){ const a=q.acts[num(q.i)-1], p=cnPart(a.k), y=p&&p.team.find(z=>z.id===a.pid); if(y) h+=`<div class="cnstage">${cnImg(y.f,true)}<div><b>${esc(charName(y.f))}</b> <span class="note">de ${esc(cnNombre(a.k))} · en escena</span></div></div>`; }
   h+=`<p class="note">Cada Entrenador presenta 1 Pokémon. En cada ronda todos eligen su movimiento en secreto; cuando están listos, el Master revela las acciones una a una en orden de iniciativa. El movimiento siempre se realiza: se tira 1d100 contra la afinidad del Pokémon con la categoría del movimiento. Si la supera, gana la mitad del Clamor; con 10 o menos, el doble.</p><div class="res">`;
   F.ini.forEach((k,i)=>{ const p=cnPart(k); if(!p) return; const can=cnCan(p), s=cnSel3(k), y=p.team.find(z=>z.id===s.pk), br=num(F.br[k]);
     const done=q&&q.acts.findIndex(a=>a.k===k)<num(q.i);
-    h+=`<div class="r cnrow${done?' acted':''}"${p.src==='jug'&&colorDe(p.uid)?` style="border-left:4px solid ${esc(colorDe(p.uid))}"`:''}><div style="min-width:0"><b>${i+1}. ${esc(charName(p.f))}</b> <span class="note">${esc(cnQuien(p))}</span> ${y?`<span class="pill sel">${esc(charName(y.f))}${y.f.nat?' · '+esc(y.f.nat):''}</span>`:''}${br?` <span class="pill" title="Brillo">${'★'.repeat(br)}</span>`:''}${cnBar(cnClamor(k),100)}`;
+    h+=`<div class="r cnrow${done?' acted':''}"${p.src==='jug'&&colorDe(p.uid)?` style="border-left:4px solid ${esc(colorDe(p.uid))}"`:''}>${y?cnImg(y.f,false):''}<div style="min-width:0"><b>${i+1}. ${esc(charName(p.f))}</b> <span class="note">${esc(cnQuien(p))}</span> ${y?`<span class="pill sel">${esc(charName(y.f))}${y.f.nat?' · '+esc(y.f.nat):''}</span>`:''}${br?` <span class="pill" title="Brillo">${'★'.repeat(br)}</span>`:''}${cnBar(cnClamor(k),100)}`;
     if(!q){ if(can&&!s.ok){ const loc=CNU.sel[k]||s.mv;
           h+=`<div class="grid g3" style="margin-top:6px">${F.ronda===1||!y?`<label class="f">Pokémon<select data-cnf="f3.pk" data-k="${esc(k)}">${cnOpt(p.team.map(z=>[z.id,charName(z.f)]),s.pk,'Elige…')}</select></label>`:''}
             <label class="f">Movimiento (secreto)<select data-cnf="f3.mv" data-k="${esc(k)}"${y?'':' disabled'}>${y?cnMovOpt(y,loc):'<option value="">—</option>'}</select></label></div>
@@ -3461,9 +3478,9 @@ function cnFase3HTML(){ const F=CN.f3; if(!F) return ''; const q=F.q;
 function cnFase4HTML(){ const F=CN.f4; if(!F) return ''; const ron=num(CB.ronda);
   let h=`<div class="card"><h2><span>Duelo de Gala <span class="ronda">Ronda ${Math.min(ron,F.n)} de ${F.n}</span></span><span class="row">${cnFurorBox(num(F.fu))}</span></h2>`;
   if(F.fin.length<2) return h+`<p class="note">No hay 2 finalistas.</p></div>`;
-  h+=`<p class="note">${F.armado?'El Duelo se juega en la pestaña <b>Combate</b> con las reglas de siempre. Además, cada movimiento que conecta aplica su Efecto Concurso y baja el Clamor del rival. Un KO o llegar a 0 de Clamor termina el Duelo; si no, termina al cerrar la ronda '+F.n+'. El Master lo cierra con «Terminar combate» en la pestaña Combate, y ahí se calculan los bonos.':'Cada finalista elige al Pokémon que llevará al Duelo. Cuando los dos hayan escogido, empieza solo un combate nuevo con ellos en la pestaña <b>Combate</b>.'}</p><div class="res">`;
+  h+=`<p class="note">${F.armado?'El Duelo se juega en la pestaña <b>Combate</b> con las reglas de siempre. Además, cada movimiento aplica su Efecto Concurso y baja el Clamor del rival, aunque falle. Un KO o llegar a 0 de Clamor termina el Duelo; si no, termina al cerrar la ronda '+F.n+'. El Master lo cierra con «Terminar combate» en la pestaña Combate, y ahí se calculan los bonos.':'Cada finalista elige al Pokémon que llevará al Duelo. Cuando los dos hayan escogido, empieza solo un combate nuevo con ellos en la pestaña <b>Combate</b>.'}</p><div class="res">`;
   F.fin.forEach(k=>{ const p=cnPart(k); if(!p) return; const la=cnLado(k), s=F.st[k]||{}, e=cnSel4(k), can=cnCan(p), y=p.team.find(z=>z.id===e.pk), loc=CNU.sel['4'+k]||e.pk;
-    h+=`<div class="r cnrow"${p.src==='jug'&&colorDe(p.uid)?` style="border-left:4px solid ${esc(colorDe(p.uid))}"`:''}><div style="min-width:0"><b>${esc(charName(p.f))}</b> <span class="note">${esc(cnQuien(p))}</span>${e.ok&&y?` <span class="pill sel">${esc(charName(y.f))}</span>`:''}${num(s.br)?` <span class="pill" title="Brillo">${'★'.repeat(num(s.br))}</span>`:''}${cnBar(num(F.cl[k]),50)}
+    h+=`<div class="r cnrow"${p.src==='jug'&&colorDe(p.uid)?` style="border-left:4px solid ${esc(colorDe(p.uid))}"`:''}>${cnImg(p.f,false)}${e.ok&&y?cnImg(y.f,false):''}<div style="min-width:0"><b>${esc(charName(p.f))}</b> <span class="note">${esc(cnQuien(p))}</span>${e.ok&&y?` <span class="pill sel">${esc(charName(y.f))}</span>`:''}${num(s.br)?` <span class="pill" title="Brillo">${'★'.repeat(num(s.br))}</span>`:''}${cnBar(num(F.cl[k]),50)}
       ${F.armado||F.res?`<div class="note">${la.n?`En combate: Vida ${pct(la.frac)}${la.ko?' · debilitado':''}`:F.res?'':'Fuera del combate.'}</div>`
         :e.ok?`<div class="note">✔ ${esc(charName(p.f))} ha escogido a su Pokémon.${can?` <button class="btn sm" data-cn="unpick4" data-k="${esc(k)}">Cambiar</button>`:''}</div>`
         :can?`<div class="grid g3" style="margin-top:6px"><label class="f">Pokémon para el Duelo<select data-cnf="f4.pk" data-k="${esc(k)}">${cnOpt(p.team.map(z=>[z.id,charName(z.f)]),loc,'Elige…')}</select></label></div><p class="row" style="margin-top:6px"><button class="btn pri" data-cn="pick4" data-k="${esc(k)}"${loc?'':' disabled'}>Escoger</button></p>`
@@ -3504,6 +3521,8 @@ function cnClick(b){ const a=b.dataset.cn, k=b.dataset.k||'';
   renderSheet(); }
 function cnChange(el){ const f=el.dataset.cnf, k=el.dataset.k||'', v=el.value; const p=k?cnPart(k):null;
   if(f==='cat'&&isMaster()){ cnWrite({cat:v,jz:[],jv:{}}); }
+  else if(f==='ini'&&isMaster()){ cnWrite({ini:Number(v)||1}); }
+  else if(f==='jz'&&isMaster()){ if(!v) return; const n=Number(el.dataset.k), jz=[...CN.jz]; jz[n]=Number(v); const jv={...CN.jv}; CN_JITEMS.forEach(it=>{ delete jv[`${n}:${it}`]; }); cnWrite({jz,jv}); }
   else if(f==='rango'&&isMaster()){ cnWrite({rango:v}); }
   else if(f.startsWith('m1.')&&isMaster()){ cnWrite({m1:{...CN.m1,[k]:{...(CN.m1[k]||{}),[f.slice(3)]:v}}}); }
   else if((f==='f1.rs'||f==='f2.rs')&&cnCan(p)){ cnWriteU(k,{[f.slice(0,2)]:{rs:{[el.dataset.rid]:el.checked}}}); return; }
