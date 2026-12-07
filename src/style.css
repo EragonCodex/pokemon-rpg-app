@@ -459,6 +459,12 @@ details.glosf>summary{justify-content:flex-start}details.glosf>summary>span{flex
 /* Imagen de quien usó el movimiento: Último ataque y registro de Efectos de Concurso */
 .atk-foto{float:left;width:56px;height:56px;object-fit:cover;border-radius:8px;margin:0 10px 6px 0}
 .cn-foto{width:28px;height:28px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px}
+.cnimg{width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none;background:var(--sunk);border:1px solid var(--line);margin-right:10px}
+.cnimg.big{width:150px;height:150px}
+.cnimgs{display:flex;gap:6px;flex:none;margin-right:10px}
+.cnimgs .cnimg{margin-right:0}
+.cnstage{display:flex;gap:14px;align-items:center;margin:0 0 10px}
+.cnstage .cnimg.big{width:180px;height:180px;margin-right:0}
 
 /* Lista de combatientes: imagen de la ficha (o placeholder) junto al nombre */
 .cb-foto{float:left;width:44px;height:44px;object-fit:cover;border-radius:8px;margin:0 10px 6px 0}
