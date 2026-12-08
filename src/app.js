@@ -17,6 +17,8 @@ const SPEEDS = Object.keys(D.speed);
 const dexById = new Map(D.dex.map(r=>[r[0],r]));
 const dexLabel = r => r[2] && r[2]!==r[1] ? `${r[1]} (${r[2]})` : r[1];
 const dexByLabel = new Map(D.dex.filter(r=>r[1]).map(r=>[dexLabel(r),r[0]]));
+/* El nombre solo (p. ej. «Ivysaur») también encuentra la forma base, aunque su etiqueta lleve región */
+for(const r of D.dex){ if(r[1]&&/_1$/.test(r[0])&&!dexByLabel.has(r[1])) dexByLabel.set(r[1],r[0]); }
 /* El catálogo completo de especies viene de Supabase según lo que cada jugador puede ver */
 let especiesTimer=null;
 function reloadEspecies(){ clearTimeout(especiesTimer); especiesTimer=setTimeout(loadEspecies,300); }
