@@ -993,7 +993,7 @@ function renderSheet(){
   let h='';
   const kind = isP?(S.open.src==='master'?(f.cat==='salvaje'?'Pokémon salvaje':'Pokémon de NPC'):'Pokémon'):(S.open.src==='master'?'Entrenador NPC':'Entrenador');
   const imgSrc = f.img || (isP?speciesImg(f):'');
-  const img = imgSrc?`<img src="${esc(imgSrc)}" alt="Imagen de ${esc(f.nombre||'la ficha')}" onerror="this.onerror=null;this.src=PH_UND">`:`<span>${S.ro?'Sin imagen':'Agrega una imagen'}</span>`;
+  const img = imgSrc?`<img src="${esc(imgSrc)}" alt="Imagen de ${esc(f.nombre||'la ficha')}" onerror="this.onerror=null;this.style.visibility='hidden'">`:`<span>${S.ro?'Sin imagen':'Agrega una imagen'}</span>`;
   h+=`<div class="card"><div class="head"><div><div class="portrait">${img}${S.ro?'':`<label for="imgIn">${f.img?'Cambiar':'Subir'} imagen</label><input type="file" id="imgIn" accept="image/*">`}</div>${S.ro?'':'<button class="btn sm restore" data-act="restore" title="Daño 0, intentos 0, IC, bonos y estados a 0, repeticiones reiniciadas">Restaurar Todo</button><span id="restoreConfirm"></span>'}${isP?'<div class="psub" data-c="psub"></div>':`<div class="pdest">P. Destino<b data-c="pdv">${num(f.pd)}/3</b>Quedan <input type="number" min="0" max="6" data-f="pd" value="${num(f.pd)}" ${S.ro?'disabled':''} aria-label="Puntos de Destino"></div>`}</div><div style="min-width:0">
     <div class="kind">${kind}${S.ro?' · solo lectura':''}${isLocked(f)?' · <span class="lockpill" title="El Master fijó esta ficha: Habilidad, Atributos (salvo el bonus), Talentos y Méritos y Defectos no se pueden cambiar, y para los jugadores la Experiencia no cambia y la Mochila solo deja usar, equipar o quitar objetos">🔒 Fijada</span>':''}</div><div class="headline">
     <span class="namewrap">${genderBtn(f)}<input class="name" data-f="nombre" value="${esc(f.nombre)}" placeholder="${isP?(dx?esc(dx[1]):'Apodo'):'Nombre'}" aria-label="Nombre" ${S.ro?'disabled':''}></span>
@@ -2252,7 +2252,7 @@ const PH_CHR='/character.png', PH_UND='/undefined.png';
 const POKES_BASE='/pokes/';
 const speciesImg=f=>{ const dx=f&&f.tipo==='P'?dexById.get(f.especie):null; return dx?`${POKES_BASE}${dx[0]}.png`:''; };
 const imgDe=f=>f&&f.tipo==='E'?(f.img||f.imgMini||PH_CHR):((f&&(f.img||f.imgMini))||speciesImg(f)||PH_UND);
-const cnImg=(f,big)=>`<img class="cnimg${big?' big':''}" src="${esc(imgDe(f))}" onerror="this.onerror=null;this.src=PH_UND" alt="">`;
+const cnImg=(f,big)=>`<img class="cnimg${big?' big':''}" src="${esc(imgDe(f))}" onerror="this.onerror=null;this.style.visibility='hidden'" alt="">`;
 const cnImgs=(p,s,big)=>`<div class="cnimgs">${[s.p1,s.p2].map(id=>{ const y=p.team.find(z=>z.id===id); return y?cnImg(y.f,big):''; }).join('')}</div>`;
 function fotoDeKey(k){ if(!k) return ''; const [src,uid,id]=k.split('|');
   return imgDe(src==='jug'?(S.fichas[uid]||{})[id]:(isMaster()?S.master[id]:(CB.snaps[k]||(CN.snaps[k]||{}).e))); }
