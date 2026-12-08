@@ -27,6 +27,10 @@ if (/^\s*import\s/m.test(app)) throw new Error('app.js tiene otros import: el sc
 app = app.replace(/<\/script/gi, '<\\/script');
 const PH_OLD = "const PH_CHR='/character.png', PH_UND='/undefined.png';";
 if (!app.includes(PH_OLD)) throw new Error('app.js ya no declara PH_CHR y PH_UND: revisa el script');
+// Imágenes de especie: en el Fichero van con URL absoluta (POKES_URL), porque el artefacto no las incrusta
+const POKES_OLD = "const POKES_BASE='/pokes/';";
+if (!app.includes(POKES_OLD)) throw new Error('app.js ya no declara POKES_BASE: revisa el script');
+app = app.replace(POKES_OLD, `const POKES_BASE='${process.env.POKES_URL || '/pokes/'}';`);
 app = app.replace(PH_OLD, `const PH_CHR='${b64('public/character.png')}', PH_UND='${b64('public/undefined.png')}';`);
 
 const html = rd('index.html');

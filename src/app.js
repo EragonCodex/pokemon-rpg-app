@@ -2247,7 +2247,8 @@ function miniatura(cv){ const sc=Math.min(1,96/Math.max(cv.width,cv.height)); co
 /* Imágenes predefinidas (sin imagen propia): Entrenadores → Character.png, Pokémon → Undefined.png (la versión de Claude las incrusta) */
 const PH_CHR='/character.png', PH_UND='/undefined.png';
 /* Imagen de la especie: public/pokes/<ID de la Pokédex>.png (p. ej. P0026_3.png) */
-const speciesImg=f=>{ const dx=f&&f.tipo==='P'?dexById.get(f.especie):null; return dx?`/pokes/${dx[0]}.png`:''; };
+const POKES_BASE='/pokes/';
+const speciesImg=f=>{ const dx=f&&f.tipo==='P'?dexById.get(f.especie):null; return dx?`${POKES_BASE}${dx[0]}.png`:''; };
 const imgDe=f=>f&&f.tipo==='E'?(f.img||f.imgMini||PH_CHR):((f&&(f.img||f.imgMini))||speciesImg(f)||PH_UND);
 const cnImg=(f,big)=>`<img class="cnimg${big?' big':''}" src="${esc(imgDe(f))}" onerror="this.onerror=null;this.src=PH_UND" alt="">`;
 const cnImgs=(p,s,big)=>`<div class="cnimgs">${[s.p1,s.p2].map(id=>{ const y=p.team.find(z=>z.id===id); return y?cnImg(y.f,big):''; }).join('')}</div>`;
