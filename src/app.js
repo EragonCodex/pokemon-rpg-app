@@ -523,12 +523,14 @@ function moveInfo(f,id,c){
 }
 /* movimientos que alcanzan a un tipo que sería inmune (Luz Devastadora alcanza a los tipo Hada) */
 const IGNORA_INMUNIDAD={M0832:['Hada']};
-function effectiveness(mtype, defTypes, mvId, extra){
+/* Cada relación de tipos de la tabla (+1/−1) suma o resta CD_POR_TIPO a la CD del daño */
+const CD_POR_TIPO=2;
+function effectiveness(mtype, defTypes, mvId, extra, porTipo=1){
   const row=D.chart[mtype]; if(!row) return {steps:0,immune:false};
   let s=0, imm=false; const ign=[...(IGNORA_INMUNIDAD[mvId]||[]),...(extra||[])];
   for(const t of defTypes){ const i=D.types.indexOf(t); if(i<0) continue; const v=row[i];
     if(v==='x0'){ if(!ign.includes(t)) imm=true; } else if(typeof v==='number') s+=v; }
-  return {steps:s, immune:imm};
+  return {steps:s*porTipo, immune:imm};
 }
 /* límites de Creación de Personaje */
 function checkSheet(f,c){
@@ -988,7 +990,8 @@ function renderSheet(){
   const isP=f.tipo==='P'; const dx=isP?dexById.get(f.especie):null;
   let h='';
   const kind = isP?(S.open.src==='master'?(f.cat==='salvaje'?'Pokémon salvaje':'Pokémon de NPC'):'Pokémon'):(S.open.src==='master'?'Entrenador NPC':'Entrenador');
-  const img = f.img?`<img src="${esc(f.img)}" alt="Imagen de ${esc(f.nombre||'la ficha')}">`:`<span>${S.ro?'Sin imagen':'Agrega una imagen'}</span>`;
+  const imgSrc = f.img || (isP?speciesImg(f):'');
+  const img = imgSrc?`<img src="${esc(imgSrc)}" alt="Imagen de ${esc(f.nombre||'la ficha')}" onerror="this.onerror=null;this.src=PH_UND">`:`<span>${S.ro?'Sin imagen':'Agrega una imagen'}</span>`;
   h+=`<div class="card"><div class="head"><div><div class="portrait">${img}${S.ro?'':`<label for="imgIn">${f.img?'Cambiar':'Subir'} imagen</label><input type="file" id="imgIn" accept="image/*">`}</div>${S.ro?'':'<button class="btn sm restore" data-act="restore" title="Daño 0, intentos 0, IC, bonos y estados a 0, repeticiones reiniciadas">Restaurar Todo</button><span id="restoreConfirm"></span>'}${isP?'<div class="psub" data-c="psub"></div>':`<div class="pdest">P. Destino<b data-c="pdv">${num(f.pd)}/3</b>Quedan <input type="number" min="0" max="6" data-f="pd" value="${num(f.pd)}" ${S.ro?'disabled':''} aria-label="Puntos de Destino"></div>`}</div><div style="min-width:0">
     <div class="kind">${kind}${S.ro?' · solo lectura':''}${isLocked(f)?' · <span class="lockpill" title="El Master fijó esta ficha: Habilidad, Atributos (salvo el bonus), Talentos y Méritos y Defectos no se pueden cambiar, y para los jugadores la Experiencia no cambia y la Mochila solo deja usar, equipar o quitar objetos">🔒 Fijada</span>':''}</div><div class="headline">
     <span class="namewrap">${genderBtn(f)}<input class="name" data-f="nombre" value="${esc(f.nombre)}" placeholder="${isP?(dx?esc(dx[1]):'Apodo'):'Nombre'}" aria-label="Nombre" ${S.ro?'disabled':''}></span>
@@ -1442,12 +1445,12 @@ const GLOS=[
 <p><b>Precisión del movimiento = 75 % + 5 % × (Precisión del movimiento + modificador)</b>, entre 30 % y 100 %. Un 100 en el dado siempre es fallo crítico; un 01 da +1 al Bono de Evasión.</p>
 ${tbl(['Penalización por repetición','Starter','Beginner','Amateur','Elite','Master','Legend'],[['Precisión','0','−10','−20','−30','−40','−40']])}
 ${tbl(['Índice de Crítico','{0}','{1}','{2}','{3}','{4}','{5}'],[['Ratio','1 %','20 %','40 %','60 %','80 %','99 %']])}
-<p><b>Daño = dado de la Clase de Daño + Atributo del movimiento − defensa del objetivo</b> (VIT contra Físico, SAB contra Especial). STAB +1 CD; cada relación de tipos ±1 CD (x0 = inmune); máximo CD 24. El crítico duplica el daño y aplica el estado del tipo del movimiento.</p>
+<p><b>Daño = dado de la Clase de Daño + Atributo del movimiento − defensa del objetivo</b> (VIT contra Físico, SAB contra Especial). STAB +1 CD; cada relación de tipos ±2 CD (x0 = inmune); máximo CD 24. El crítico duplica el daño y aplica el estado del tipo del movimiento.</p>
 ${ej('Un Pokémon de tipo Fuego usa un movimiento Especial de Fuego con Precisión +1 y Base 3, sin modificador: su Precisión es 80 %. Saca 12 en el d100: conecta (12 ≤ 80) y, si el Rango Extra es 20 %, también aplica el efecto secundario (12 ≤ 20). Con IC {0} (1 %) no es crítico. La CD es 3 + 1 por STAB = 4, o sea 2d4. Con ENE 3 contra un rival de SAB 2, el daño es 2d4 + 3 − 2.')}`},
-{id:'tipos',t:'Tabla de tipos',h:()=>`<p>Fila: tipo del <b>movimiento</b>. Columna: tipo del <b>defensor</b>. Cada <b>+1</b> sube un paso la Clase de Dado (súper eficaz), cada <b>−1</b> la baja (poco eficaz) y <b>x0</b> deja inmune. Con dos tipos, se suman.</p>
+{id:'tipos',t:'Tabla de tipos',h:()=>`<p>Fila: tipo del <b>movimiento</b>. Columna: tipo del <b>defensor</b>. Cada relación <b>+1</b> sube la Clase de Dado en <b>2</b> (súper eficaz), cada <b>−1</b> la baja en <b>2</b> (poco eficaz) y <b>x0</b> deja inmune. Con dos tipos, se suman.</p>
 <div class="tw"><table class="typet"><thead><tr><th class="corner">Mov. \\ Def.</th>${D.types.map(t=>`<th><span class="tcol" style="background:#${TYPE_BG[t]||'CCCCCC'};color:${inkOn(TYPE_BG[t]||'CCCCCC')}" title="${esc(t)}">${esc(TYPE_ABBR(t))}</span></th>`).join('')}</tr></thead>
 <tbody>${D.types.map(a=>`<tr><th>${chip(a)}</th>${(D.chart[a]||[]).map((v,i)=>{ const cls=v==='x0'?'x0':v>0?'up':v<0?'dn':''; const txt=v==='x0'?'x0':typeof v==='number'&&v!==0?(v>0?'+'+v:'−'+(-v)):''; return `<td class="${cls}" title="${esc(a)} contra ${esc(D.types[i])}">${txt}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
-${ej('Un movimiento de Agua contra un Pokémon Fuego/Roca: +1 (Fuego) +1 (Roca) = +2 pasos, así que una CD 4 (2d4) pasa a CD 6 (2d6).')}`},
+${ej('Un movimiento de Agua contra un Pokémon Fuego/Roca: +1 (Fuego) +1 (Roca) = +4 CD, así que una CD 4 (2d4) pasa a CD 8 (2d8).')}`},
 {id:'evasion',t:'Esquiva y Temple',h:()=>`<p>Esquivar es gratis y se decide justo después de ver la Precisión del atacante. <b>Esquiva</b> se usa contra movimientos Físicos, Especiales y trampas (atributo DES); <b>Temple</b> contra movimientos de Estado (atributo CAR).</p>
 <p><b>Evasión = 100 % − 15 % × intentos previos + 15 % × ⌊atributo ÷ 2⌋ + 15 % × Bono de Evasión</b>, entre 20 % y 100 %.</p>
 <p>Para esquivar, la tirada de 1d100 debe ser <b>menor o igual que la Evasión y también que la tirada de Precisión del atacante</b>. Por eso un crítico solo se esquiva con otro crítico.</p>
@@ -1702,7 +1705,7 @@ function toolDano(){
     if(rr){ const cc=calc(rr.f); [t1,t2]=[cc.tipos[0]||'',cc.tipos[1]||'']; vit=cc.A.VIT; sab=cc.A.SAB; }
     let eff='—', dmg='—';
     if(mi && (t1||t2||r.k||vit||sab)){
-      const e=effectiveness(mi.m[2],[t1,t2].filter(Boolean),mi.m[0]);
+      const e=effectiveness(mi.m[2],[t1,t2].filter(Boolean),mi.m[0],undefined,CD_POR_TIPO);
       const isNum=typeof mi.m[7]==='number'&&mi.m[7]>0;
       if(e.immune){ eff='<span class="ko">Inmune</span>'; dmg='0'; }
       else { eff = e.steps>0?`<span class="ok">Súper eficaz +${e.steps}</span>`:e.steps<0?`<span class="wa">Poco eficaz ${e.steps}</span>`:'Normal';
@@ -1727,7 +1730,7 @@ function doRoll(){
   const res=[];
   T.riv.forEach((r,i)=>{ const rr=refByKey(r.k); let types=[r.t1,r.t2].filter(Boolean), vit=r.vit, sab=r.sab;
     if(rr){ const cc=calc(rr.f); types=cc.tipos; vit=cc.A.VIT; sab=cc.A.SAB; }
-    const e=effectiveness(mi.m[2],types,mi.m[0]); const name=rr?charName(rr.f):`Rival ${i+1}`;
+    const e=effectiveness(mi.m[2],types,mi.m[0],undefined,CD_POR_TIPO); const name=rr?charName(rr.f):`Rival ${i+1}`;
     if(!hit) return;
     if(e.immune){ res.push({name,dmg:0,det:'Inmune'}); return; }
     if(!(typeof mi.m[7]==='number' && mi.m[7]>0)) return;
@@ -2148,7 +2151,7 @@ function toolGen(){
     <p class="note">Especies de Rango igual o menor al elegido (con «Todos», de cualquier Rango; el Pokémon sale con el Rango de su especie). Reparte ${g.rango?ATTR_PTS[ri(g.rango)]+' puntos de Atributo con techo '+esc(g.rango):'los puntos de Atributo de su Rango'}, elige naturaleza y habilidad al azar, y arma los movimientos con la distribución sugerida: el OverRanked es de su tipo (con STAB) y el resto son de tipos al azar.</p></div>`;
   if(T.gen?.error) h+=`<div class="card"><p class="ko">${esc(T.gen.error)}</p></div>`;
   else if(T.gen?.f){ const f=T.gen.f, c=calc(f), dx=dexById.get(f.especie), nat=natMap.get(f.nat);
-    h+=`<div class="card"><h2>${esc(dexLabel(dx))} <span class="row">${c.tipos.map(chip).join(' ')}<span class="pill">${esc(dx[18])}</span></span></h2>
+    h+=`<div class="card">${cnImg(f,true)}<h2>${esc(dexLabel(dx))} <span class="row">${c.tipos.map(chip).join(' ')}<span class="pill">${esc(dx[18])}</span></span></h2>
       <div class="stats"><div class="stat"><div class="k">Rango</div><div class="v">${rankChip(f.rango)}</div></div><div class="stat"><div class="k">PS</div><div class="v">${c.ps}</div></div><div class="stat"><div class="k">Iniciativa</div><div class="v">${c.ini}</div></div><div class="stat"><div class="k">Naturaleza</div><div class="v" style="font-size:16px">${esc(f.nat)}</div><div class="x">+${nat[2]} −${nat[3]} ${socialChip(nat[1])}</div></div><div class="stat"><div class="k">Habilidad</div><div class="v" style="font-size:16px">${esc(f.habilidad)}</div></div></div>
       <div class="tw" style="margin-top:10px"><table><thead><tr>${ATTR.map(k=>`<th>${k}</th>`).join('')}</tr></thead><tbody><tr>${ATTR.map(k=>`<td class="tot" style="text-align:left">${c.A[k]} <span class="note">${f.attr[k].r?CODE[f.attr[k].r]:''}</span></td>`).join('')}</tr></tbody></table></div>
       <div class="res" style="margin-top:10px">${f.moves.filter(Boolean).map(id=>{const mi=moveInfo(f,id,c); const m=mi.m; return `<div class="r"><div><b>${esc(m[1])}</b> ${chip(m[2])} ${claseChip(m[3])} ${rankChip(m[5])}${ri(m[5])===ri(f.rango)+1?' <span class="pill">OverRanked</span>':''}</div><span class="pill">${mi.dice==='-'?'—':mi.dice+' + '+mi.atr}</span></div>`}).join('')}</div>
@@ -2243,8 +2246,10 @@ function miniatura(cv){ const sc=Math.min(1,96/Math.max(cv.width,cv.height)); co
 /* Imagen de quien usa un movimiento: jugadores desde su ficha; Master desde la miniatura de la copia de combate o Concurso */
 /* Imágenes predefinidas (sin imagen propia): Entrenadores → Character.png, Pokémon → Undefined.png (la versión de Claude las incrusta) */
 const PH_CHR='/character.png', PH_UND='/undefined.png';
-const imgDe=f=>f&&f.tipo==='E'?(f.img||f.imgMini||PH_CHR):((f&&(f.img||f.imgMini))||PH_UND);
-const cnImg=(f,big)=>`<img class="cnimg${big?' big':''}" src="${esc(imgDe(f))}" alt="">`;
+/* Imagen de la especie: public/pokes/<ID de la Pokédex>.png (p. ej. P0026_3.png) */
+const speciesImg=f=>{ const dx=f&&f.tipo==='P'?dexById.get(f.especie):null; return dx?`/pokes/${dx[0]}.png`:''; };
+const imgDe=f=>f&&f.tipo==='E'?(f.img||f.imgMini||PH_CHR):((f&&(f.img||f.imgMini))||speciesImg(f)||PH_UND);
+const cnImg=(f,big)=>`<img class="cnimg${big?' big':''}" src="${esc(imgDe(f))}" onerror="this.onerror=null;this.src=PH_UND" alt="">`;
 const cnImgs=(p,s,big)=>`<div class="cnimgs">${[s.p1,s.p2].map(id=>{ const y=p.team.find(z=>z.id===id); return y?cnImg(y.f,big):''; }).join('')}</div>`;
 function fotoDeKey(k){ if(!k) return ''; const [src,uid,id]=k.split('|');
   return imgDe(src==='jug'?(S.fichas[uid]||{})[id]:(isMaster()?S.master[id]:(CB.snaps[k]||(CN.snaps[k]||{}).e))); }
@@ -2511,7 +2516,7 @@ function rsPanelHTML(x){ const R=CBU.rs; const dmg=R.m==='dmg'; const rk=R.r||x.
     ${R.msg?`<div class="note rsmsg">${esc(R.msg)}</div>`:''}</div>`; }
 function rsGo(){ const R=CBU.rs; if(!R) return; const x=combatant(R.k); if(!x||!canGlove(x)) return; const rk=R.r||x.f.rango||'Starter'; const dmg=R.m==='dmg';
   const c=calc(x.f); let idx=ri(rk)+2; const ex=[];
-  if(dmg&&R.t){ const e=effectiveness(R.t,c.tipos,'');
+  if(dmg&&R.t){ const e=effectiveness(R.t,c.tipos,'',undefined,CD_POR_TIPO);
     if(e.immune){ R.msg=`${charName(x.f)} es inmune al tipo ${R.t}: no recibe daño.`; logRoll(charName(x.f),`Daño residual ${R.t}: inmune`,0); renderSheet(); return; }
     if(e.steps){ idx+=e.steps; ex.push(e.steps>0?`súper eficaz +${e.steps}`:`poco eficaz ${e.steps}`); }
     const rv=num(c.em.cdRecv[R.t]); if(rv){ idx+=rv; ex.push(`${rv>0?'+':''}${rv} CD recibida`); }
@@ -2723,10 +2728,10 @@ function rollDamage(ai,target,crit,bonus){
     const ic=th.find(h=>h.k.startsWith('inmuneCat:')&&hasCat(m,h.k.slice(10))); if(ic) return {val:0,det:`Inmune (${ic.nm})`,immune:true};
     const ie=th.find(h=>h.k==='inmuneClase:Estado'); if(ie&&m[3]==='Estado') return {val:null,det:`Sin efecto (${ie.nm})`,immune:true};
     const sa=th.find(h=>h.k==='sinDañoAliados'); if(sa&&ai.x&&aliados(ai.x.key,target.key)) return {val:0,det:`Sin daño de aliados (${sa.nm})`,immune:true}; }
-  const e=effectiveness(T,tc.tipos,m[0],hm.golpea);
+  const e=effectiveness(T,tc.tipos,m[0],hm.golpea,CD_POR_TIPO);
   if(e.immune) return {val:0,det:'Inmune',immune:true};
   const sg2=th.find(h=>h.k==='soloSuper'); if(sg2&&!self&&e.steps<=0&&m[3]!=='Estado') return {val:0,det:`Inmune: solo le daña lo súper eficaz (${sg2.nm})`,immune:true};
-  const pe=th.find(h=>h.k==='pocoEficazRecv'); if(pe&&!self) e.steps=Math.min(e.steps,-1);
+  const pe=th.find(h=>h.k==='pocoEficazRecv'); if(pe&&!self) e.steps=Math.min(e.steps,-CD_POR_TIPO);
   const hx=[];
   const nc=th.find(h=>h.k==='noCritRecv'); if(crit&&nc){ crit=false; hx.push(`${nc.nm}: no recibe críticos`); }
   if(!crit&&ai.x&&habRowsOf(ai.f,['Siempre']).some(r=>r[5]==='critico'&&habCondOk(r[3],ai.f,ai.x.key,{blanco:target.f}))){ crit=true; hx.push(`${habOf(ai.f)}: siempre crítico`); }
