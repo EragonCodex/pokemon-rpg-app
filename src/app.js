@@ -2137,7 +2137,7 @@ function toolGenE(){
       <p class="note">Méritos (costo ${cost} de ${PTS_LIBRES+dP} puntos): ${(f.meritos||[]).filter(Boolean).map(n=>`<span class="pill">${esc(n)} ${sg(RASGOS.get(n)[3])}</span>`).join(' ')||'ninguno'}</p>
       <p class="note">Defectos: ${(f.defectos||[]).filter(Boolean).map(n=>`<span class="pill">${esc(n)} ${sg(RASGOS.get(n)[3])}</span>`).join(' ')||'ninguno'}</p>
       <div class="res" style="margin-top:10px">${f.moves.filter(Boolean).map(id=>{ const m=atkById.get(id); return m?`<div class="r"><div><b>${esc(m[1])}</b> ${chip(m[2])} ${claseChip(m[3])} ${rankChip(m[5])}</div></div>`:''; }).join('')||'<p class="note">Sin movimientos</p>'}</div>
-      <div class="row" style="margin-top:10px">${S.canWrite?`<button class="btn" data-act="geSave" data-to="suelto">Guardar en Fichas</button>`+(isMaster()?`<button class="btn pri" data-act="geSave" data-to="master">Guardar como NPC</button>`+(jugOpts?`<select id="ge-jug" aria-label="Jugador">${jugOpts}</select><button class="btn" data-act="geSave" data-to="jug">Dar a jugador</button>`:''):''):''}<button class="btn" id="ge-go2">Otro</button></div></div>`;
+      <div class="row" style="margin-top:10px">${S.canWrite?`<button class="btn" data-act="geSave" data-to="suelto">Guardar en Fichas</button>`+(isMaster()?`<button class="btn pri" data-act="geSave" data-to="master">Guardar como NPC</button>`+(jugOpts?`<select id="ge-jug" aria-label="Jugador">${jugOpts}</select><button class="btn" data-act="geSave" data-to="jug">Dar a jugador</button>`:''):''):''}<button class="btn" id="ge-go2">Regenerar</button></div></div>`;
   }
   return h;
 }
