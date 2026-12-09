@@ -1575,7 +1575,7 @@ function visibleRefs(){
 }
 const refName = r=>charName(r.f)+(r.src==='master'?' · Master':(S.players[r.uid]?' · '+S.players[r.uid].alias:''));
 const T = {vopen:{}, pq:'', useI:null, useT:'', useM:'', popen:'', pbuy:'', pbuyK:'', pbuyN:1, pfl:{e:null,g:'',min:'',max:'',rar:'',gas:'',ran:'',uso:''}, psort:{col:'',dir:0}, bfl:{e:'',g:'',rar:'',gas:''}, bsort:{col:'',dir:0}, hq:'', hfl:{g:'',a:'',d:''}, hsort:{col:'',dir:0}, rq:'', rfl:{t:'',c:'',a:'',v:''}, rsort:{col:'',dir:0}, atk:'', mv:'', ex:0, riv:[{k:'',t1:'',t2:'',vit:0,sab:0}], roll:null, ini:new Set(), tie:{}, q:'', fl:{niv:'',tipo:'',clase:'',atr:'',cat:'',con:''},
-  dq:'', dfl:{tipo:'',region:'',rango:'',estado:'',pest:'todos',hab:'',habitat:'',cron:'',comp:'',color:'',etapa:'',bmin:'',bmax:''}, msort:{col:'',dir:0}, dpage:0, dsel:'', g:{especie:'',rango:'Starter',attrMode:'max',movMode:'max',t1:'',t2:'',region:'',habitat:'',cron:'',comp:'',color:'',hab:'',etapa:''}, gSave:false, gDest:'', gen:null, ge:{rango:'',t1:'',t2:'',habMode:'',hab:'',attr:'max',tal:'max',ras:'max',mov:'max'}, genE:null, kit:'', kitTo:new Set(), kitDel:false};
+  dq:'', dfl:{tipo:'',region:'',rango:'',estado:'',pest:'todos',hab:'',habitat:'',cron:'',comp:'',color:'',etapa:'',bmin:'',bmax:''}, msort:{col:'',dir:0}, dpage:0, dsel:'', g:{especie:'',ent:'',rango:'',attrMode:'max',movMode:'max',t1:'',t2:'',region:'',habitat:'',cron:'',comp:'',color:'',hab:'',etapa:''}, gSave:false, gDest:'', gen:null, ge:{rango:'',t1:'',t2:'',habMode:'',hab:'',attr:'max',tal:'max',ras:'max',mov:'max'}, genE:null, kit:'', kitTo:new Set(), kitDel:false};
 /* ---------- Experiencia y Vínculo (Master): una fila por Entrenador En Mesa; el equipo se despliega entre filas ---------- */
 const EXP_COLS={exp:['Combate','Narración','Logro','Otros'],vin:['Interacción','Narración','Cuidado','Otros']};
 let EXP_TAB='exp', EXP_OPEN=new Set(), EXPD=null;
@@ -2056,7 +2056,7 @@ const gConForcejeo=ids=>{ const v=ids.filter(Boolean); if(v.includes('M0000')) r
 function generate(){
   T.gSave=false; T.gDest='';
   const pool=genPool(); if(!pool.length){ T.gen={error:'Ninguna especie cumple esos filtros'+(isMaster()?'.':' entre las desbloqueadas.')}; return; }
-  const sp=pick(pool); const R=(T.g.rango&&!T.g.especie)?ri(T.g.rango):ri(sp[6]); const types=dexTypes(sp);
+  const sp=pick(pool); const R=T.g.ent?ri(T.g.ent):((T.g.rango&&!T.g.especie)?ri(T.g.rango):ri(sp[6])); const types=dexTypes(sp);
   const attr=gAtributos(R,T.g.attrMode||'max');
   const taken=new Set(); const L=i=>RANGOS[i];
   const plan=[[['OR','FE'],[L(0),'FE'],[L(0),'Est']],[['OR','FE'],[L(1),'FE'],[L(0),'Est']],[['OR','FE'],[L(2),'FE'],[L(2),'Est'],[L(1),'FE']],
@@ -2147,14 +2147,13 @@ function toolGen(){
   /* Con Especie elegida, los demás filtros se desactivan (la especie los ignora) */
   const dis=g.especie?' disabled':'';
   const espTxt=g.espTxt!==undefined?g.espTxt:(g.especie&&dexById.get(g.especie)?dexLabel(dexById.get(g.especie)):'');
-  const espDL=D.dex.filter(r=>isMaster()||visFor(r[0])).slice().sort((a,b)=>dexLabel(a).localeCompare(dexLabel(b),'es')).map(r=>`<option value="${esc(dexLabel(r))}">`).join('');
   const cat=k=>{ const [kk,i,lb]=DEX_CAT.find(c=>c[0]===k); return `<label class="f">${lb}<select data-g="${kk}"${dis}>${opts(catOpts(i),g[kk],'Cualquiera')}</select></label>`; };
   const etapaOpts=Object.keys(ETAPA_LBL).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)).map(v=>`<option value="${v}"${v===g.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('');
   const bad=g.espTxt&&!g.especie?'<span class="ko">Especie no encontrada</span>':'';
-  let h=`<div class="card"><h2>Generador de Pokémon</h2><datalist id="dl-esp">${espDL}</datalist>
+  let h=`<div class="card"><h2>Generador de Pokémon</h2>
     <div class="grid g4">
-      <label class="f">Especie<input data-g="especie" list="dl-esp" value="${esc(espTxt)}" placeholder="Escribe o elige un Pokémon">${bad}</label>
-      <label class="f">Habilidad<input data-g="hab" list="dl-hab" value="${esc(g.hab)}" placeholder="Cualquiera"${dis}></label>
+      <label class="f">Especie<span class="ac"><input data-ac="esp" autocomplete="off" value="${esc(espTxt)}" placeholder="Escribe un Pokémon"><span class="sug"></span></span>${bad}</label>
+      <label class="f">Habilidad<span class="ac"><input data-ac="hab" autocomplete="off" value="${esc(g.hab)}" placeholder="Cualquiera"${dis}><span class="sug"></span></span></label>
       <label class="f">Tipo 1<select data-g="t1"${dis}>${opts(D.types,g.t1,'Cualquiera')}</select></label>
       <label class="f">Tipo 2<select data-g="t2"${dis}>${opts(D.types,g.t2,'Cualquiera')}</select></label>
     </div>
@@ -2170,6 +2169,7 @@ function toolGen(){
     <div class="grid g4" style="margin-top:8px">
       <label class="f">Atributos<select data-g="attrMode">${modoOpts(g.attrMode||'max')}</select></label>
       <label class="f">Movimientos<select data-g="movMode">${modoOpts(g.movMode||'max')}</select></label>
+      <label class="f">Entrenado<select data-g="ent">${opts(RANGOS,g.ent,'Predeterminado')}</select></label>
     </div>
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn pri" id="g-go">Generar</button></div>
     <p class="note" style="text-align:center">${g.especie?'Especie fija · ':''}${n} especie${n===1?'':'s'} posible${n===1?'':'s'}</p>
@@ -2219,6 +2219,22 @@ function bindTool(){
   document.querySelectorAll('[data-dfl]').forEach(el=>el.addEventListener('change',e=>{T.dfl[e.target.dataset.dfl]=e.target.value; T.dpage=0; renderSheet();}));
   document.querySelectorAll('[data-msort]').forEach(b=>b.addEventListener('click',()=>{ const c=b.dataset.msort; if(T.msort.col!==c) T.msort={col:c,dir:1}; else T.msort.dir=T.msort.dir===1?-1:T.msort.dir===-1?0:1; renderSheet(); }));
   document.querySelectorAll('[data-g]').forEach(el=>el.addEventListener('change',e=>{ const k=e.target.dataset.g, v=e.target.value; if(k==="especie"){ const t=v.trim(); T.g.espTxt=t; T.g.especie=t?(dexByLabel.get(t)||""):""; } else T.g[k]=v; renderSheet(); }));
+  /* Texto predictivo de Especie y Habilidad: las sugerencias cambian con cada letra */
+  document.querySelectorAll('input[data-ac]').forEach(inp=>{
+    const kind=inp.dataset.ac, box=inp.parentElement.querySelector('.sug'); let idx=0, items=[];
+    const items_=()=>kind==='esp'?D.dex.filter(r=>isMaster()||visFor(r[0])).map(r=>dexLabel(r)):D.hab.map(r=>r[0]);
+    const draw=()=>{ const q=deacc(inp.value.trim()).toLowerCase(); items=q?items_().filter(x=>deacc(x).toLowerCase().includes(q)).slice(0,8):[]; idx=0;
+      box.innerHTML=items.map((x,i)=>`<button type="button" data-pick="${esc(x)}"${i===0?' class="on"':''}>${esc(x)}</button>`).join(''); };
+    const pick=v=>{ box.innerHTML=''; if(kind==='hab') T.g.hab=v; else { T.g.espTxt=v; T.g.especie=dexByLabel.get(v)||''; } renderSheet(); };
+    inp.addEventListener('input',()=>{ if(kind==='hab') T.g.hab=inp.value; else T.g.espTxt=inp.value; draw(); });
+    inp.addEventListener('keydown',e=>{ const bs=[...box.querySelectorAll('button')];
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){ if(!bs.length) return; e.preventDefault(); idx=(idx+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length; bs.forEach((b,i)=>b.classList.toggle('on',i===idx)); }
+      else if(e.key==='Enter'){ e.preventDefault(); const b=bs[idx]; if(b) pick(b.dataset.pick); }
+      else if(e.key==='Escape') box.innerHTML=''; });
+    inp.addEventListener('blur',()=>{ setTimeout(()=>{ box.innerHTML=''; },150);
+      if(kind==='esp'){ const v=inp.value.trim(), id=v?(dexByLabel.get(v)||''):''; if(id!==T.g.especie||v!==T.g.espTxt){ T.g.espTxt=v; T.g.especie=id; renderSheet(); } } });
+    box.addEventListener('mousedown',e=>{ const b=e.target.closest('button[data-pick]'); if(b){ e.preventDefault(); pick(b.dataset.pick); } });
+  });
   on('g-go','click',()=>{generate();renderSheet();}); on('g-go2','click',()=>{generate();renderSheet();});
   document.querySelectorAll('[data-ge]').forEach(el=>el.addEventListener('change',e=>{ T.ge[e.target.dataset.ge]=e.target.value; renderSheet(); }));
   on('ge-go','click',()=>{generarEntrenador();renderSheet();}); on('ge-go2','click',()=>{generarEntrenador();renderSheet();});
