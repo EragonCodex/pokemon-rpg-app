@@ -1974,6 +1974,9 @@ function setVis(ids,on,uid){ if(!isMaster()||!S.canWrite) return;
 /* Generador */
 const ETAPA_LBL={Bebe:'Bebé',Basico:'Básico',Unica:'Única',Evolucion:'Evolución',Avanzada:'Avanzada',Mega:'Mega',Legendario:'Legendario'};
 const habsDe=r=>[r[15],r[16],r[17]].filter(x=>x&&x!=='-').map(x=>String(x).toLowerCase());
+/* Especies que coinciden con lo escrito: «Vulpix» da Vulpix (Kanto) y Vulpix (Alola); «Vulpix (Alola)» da una */
+const espCands=v=>{ const t=String(v||'').trim(); if(!t) return []; const d=deacc(t).toLowerCase();
+  return D.dex.filter(r=>r[1]&&(isMaster()||visFor(r[0]))&&(dexLabel(r)===t||deacc(r[1]).toLowerCase()===d)); };
 function genPool(){
   const g=T.g; const R=g.rango?ri(g.rango):Infinity;
   /* Especie fija: ignora todos los demás filtros */
@@ -2149,7 +2152,8 @@ function toolGen(){
   const espTxt=g.espTxt!==undefined?g.espTxt:(g.especie&&dexById.get(g.especie)?dexLabel(dexById.get(g.especie)):'');
   const cat=k=>{ const [kk,i,lb]=DEX_CAT.find(c=>c[0]===k); return `<label class="f">${lb}<select data-g="${kk}"${dis}>${opts(catOpts(i),g[kk],'Cualquiera')}</select></label>`; };
   const etapaOpts=Object.keys(ETAPA_LBL).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)).map(v=>`<option value="${v}"${v===g.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('');
-  const bad=g.espTxt&&!g.especie?'<span class="ko">Especie no encontrada</span>':'';
+  const nC=g.espTxt&&!g.especie?espCands(g.espTxt).length:0;
+  const bad=nC>1?'<span class="note">Hay varias formas: elige una de la lista</span>':(g.espTxt&&!g.especie?'<span class="ko">Especie no encontrada</span>':'');
   let h=`<div class="card"><h2>Generador de Pokémon</h2>
     <div class="grid g4">
       <label class="f">Especie<span class="ac"><input data-ac="esp" autocomplete="off" value="${esc(espTxt)}" placeholder="Escribe un Pokémon"><span class="sug"></span></span>${bad}</label>
@@ -2225,14 +2229,14 @@ function bindTool(){
     const items_=()=>kind==='esp'?D.dex.filter(r=>isMaster()||visFor(r[0])).map(r=>dexLabel(r)):D.hab.map(r=>r[0]);
     const draw=()=>{ const q=deacc(inp.value.trim()).toLowerCase(); items=q?items_().filter(x=>deacc(x).toLowerCase().includes(q)).slice(0,8):[]; idx=0;
       box.innerHTML=items.map((x,i)=>`<button type="button" data-pick="${esc(x)}"${i===0?' class="on"':''}>${esc(x)}</button>`).join(''); };
-    const pick=v=>{ box.innerHTML=''; if(kind==='hab') T.g.hab=v; else { T.g.espTxt=v; T.g.especie=dexByLabel.get(v)||''; } renderSheet(); };
+    const pick=v=>{ box.innerHTML=''; if(kind==='hab') T.g.hab=v; else { const c=espCands(v); T.g.espTxt=v; T.g.especie=c.length===1?c[0][0]:(dexByLabel.get(v)||''); } renderSheet(); };
     inp.addEventListener('input',()=>{ if(kind==='hab') T.g.hab=inp.value; else T.g.espTxt=inp.value; draw(); });
     inp.addEventListener('keydown',e=>{ const bs=[...box.querySelectorAll('button')];
       if(e.key==='ArrowDown'||e.key==='ArrowUp'){ if(!bs.length) return; e.preventDefault(); idx=(idx+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length; bs.forEach((b,i)=>b.classList.toggle('on',i===idx)); }
-      else if(e.key==='Enter'){ e.preventDefault(); const b=bs[idx]; if(b) pick(b.dataset.pick); }
+      else if(e.key==='Enter'){ e.preventDefault(); const b=bs[idx]; if(b) pick(b.dataset.pick); else if(kind==='esp'&&espCands(inp.value).length===1) pick(dexLabel(espCands(inp.value)[0])); }
       else if(e.key==='Escape') box.innerHTML=''; });
     inp.addEventListener('blur',()=>{ setTimeout(()=>{ box.innerHTML=''; },150);
-      if(kind==='esp'){ const v=inp.value.trim(), id=v?(dexByLabel.get(v)||''):''; if(id!==T.g.especie||v!==T.g.espTxt){ T.g.espTxt=v; T.g.especie=id; renderSheet(); } } });
+      if(kind==='esp'){ const v=inp.value.trim(), c=espCands(v), id=c.length===1?c[0][0]:''; if(id!==T.g.especie||v!==T.g.espTxt){ T.g.espTxt=v; T.g.especie=id; renderSheet(); } } });
     box.addEventListener('mousedown',e=>{ const b=e.target.closest('button[data-pick]'); if(b){ e.preventDefault(); pick(b.dataset.pick); } });
   });
   on('g-go','click',()=>{generate();renderSheet();}); on('g-go2','click',()=>{generate();renderSheet();});
