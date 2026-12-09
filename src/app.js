@@ -2067,7 +2067,7 @@ function generate(){
     : gMovs(R,types,modoMv);
   const movesF=gConForcejeo(moves);
   const hab=[...new Set([sp[15],sp[16],sp[17]].filter(x=>x&&x!=='-'))];
-  T.gen={f:newPokemon({especie:sp[0],genero:Math.random()<.5?'M':'F',rango:RANGOS[R],nat:pick(D.nat)[0],attr,moves:movesF,habilidad:pick(hab)||''})};
+  T.gen={f:newPokemon({especie:sp[0],genero:Math.random()<.5?'M':'F',rango:RANGOS[R],nat:pick(D.nat)[0],attr,moves:movesF,habilidad:(T.g.hab&&hab.find(h=>h.toLowerCase()===T.g.hab.trim().toLowerCase()))||pick(hab)||''})};
 }
 /* Destinos para guardar un Pokémon: 'npc' = entrenadores NPC de la pestaña Master (solo Master);
    'jug' = entrenadores de jugadores (solo Master) y los propios */
@@ -2146,19 +2146,33 @@ function toolGen(){
   const g=T.g; const n=genPool().length;
   /* Con Especie elegida, los demás filtros se desactivan (la especie los ignora) */
   const dis=g.especie?' disabled':'';
-  const espOpts=D.dex.filter(r=>isMaster()||visFor(r[0])).slice().sort((a,b)=>dexLabel(a).localeCompare(dexLabel(b),'es')).map(r=>`<option value="${esc(r[0])}"${r[0]===g.especie?' selected':''}>${esc(dexLabel(r))}</option>`).join('');
-  let h=`<div class="card"><h2>Generador de Pokémon</h2><div class="grid g4">
-    <label class="f">Especie<select data-g="especie"><option value="">Ninguna (usar filtros)</option>${espOpts}</select></label>
-    <label class="f">Rango<select data-g="rango"${dis}>${opts(RANGOS,g.rango,'Todos')}</select></label>
-    <label class="f">Tipo 1<select data-g="t1"${dis}>${opts(D.types,g.t1,'Cualquiera')}</select></label>
-    <label class="f">Tipo 2<select data-g="t2"${dis}>${opts(D.types,g.t2,'Cualquiera')}</select></label>
-    <label class="f">Región<select data-g="region"${dis}>${opts(D.regions,g.region,'Todas')}</select></label>
-    ${DEX_CAT.map(([k,i,n])=>`<label class="f">${n}<select data-g="${k}"${dis}>${opts(catOpts(i),g[k],'Cualquiera')}</select></label>`).join('')}
-    <label class="f">Habilidad<input data-g="hab" list="dl-hab" value="${esc(g.hab)}" placeholder="Cualquiera"${dis}></label>
-    <label class="f">Etapa<select data-g="etapa"${dis}><option value="">Cualquiera</option>${Object.keys(ETAPA_LBL).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)).map(v=>`<option value="${v}"${v===g.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('')}</select></label>
-    <label class="f">Atributos<select data-g="attrMode">${modoOpts(g.attrMode||'max')}</select></label>
-    <label class="f">Movimientos<select data-g="movMode">${modoOpts(g.movMode||'max')}</select></label></div>
-    <div class="row" style="margin-top:10px"><button class="btn pri" id="g-go">Generar</button><span class="note">${g.especie?'Especie fija: los demás filtros no aplican. Naturaleza, habilidad, género y reparto salen al azar según los modos de Atributos y Movimientos.':`${n} especies posibles${isMaster()?'':' (solo las desbloqueadas)'}. Con un tipo, sirve como primario o secundario; con dos, debe tener ambos; si Tipo 1 y Tipo 2 son el mismo, la especie debe ser solo de ese tipo.`}</span></div>
+  const espTxt=g.espTxt!==undefined?g.espTxt:(g.especie&&dexById.get(g.especie)?dexLabel(dexById.get(g.especie)):'');
+  const espDL=D.dex.filter(r=>isMaster()||visFor(r[0])).slice().sort((a,b)=>dexLabel(a).localeCompare(dexLabel(b),'es')).map(r=>`<option value="${esc(dexLabel(r))}">`).join('');
+  const cat=k=>{ const [kk,i,lb]=DEX_CAT.find(c=>c[0]===k); return `<label class="f">${lb}<select data-g="${kk}"${dis}>${opts(catOpts(i),g[kk],'Cualquiera')}</select></label>`; };
+  const etapaOpts=Object.keys(ETAPA_LBL).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)).map(v=>`<option value="${v}"${v===g.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('');
+  const bad=g.espTxt&&!g.especie?'<span class="ko">Especie no encontrada</span>':'';
+  let h=`<div class="card"><h2>Generador de Pokémon</h2><datalist id="dl-esp">${espDL}</datalist>
+    <div class="grid g4">
+      <label class="f">Especie<input data-g="especie" list="dl-esp" value="${esc(espTxt)}" placeholder="Escribe o elige un Pokémon">${bad}</label>
+      <label class="f">Habilidad<input data-g="hab" list="dl-hab" value="${esc(g.hab)}" placeholder="Cualquiera"${dis}></label>
+      <label class="f">Tipo 1<select data-g="t1"${dis}>${opts(D.types,g.t1,'Cualquiera')}</select></label>
+      <label class="f">Tipo 2<select data-g="t2"${dis}>${opts(D.types,g.t2,'Cualquiera')}</select></label>
+    </div>
+    <div class="grid g4" style="margin-top:8px">
+      <label class="f">Región<select data-g="region"${dis}>${opts(D.regions,g.region,'Todas')}</select></label>
+      ${cat('habitat')}${cat('cron')}${cat('comp')}
+    </div>
+    <div class="grid g4" style="margin-top:8px">
+      <label class="f">Rango<select data-g="rango"${dis}>${opts(RANGOS,g.rango,'Todos')}</select></label>
+      <label class="f">Etapa<select data-g="etapa"${dis}><option value="">Cualquiera</option>${etapaOpts}</select></label>
+      ${cat('color')}
+    </div>
+    <div class="grid g4" style="margin-top:8px">
+      <label class="f">Atributos<select data-g="attrMode">${modoOpts(g.attrMode||'max')}</select></label>
+      <label class="f">Movimientos<select data-g="movMode">${modoOpts(g.movMode||'max')}</select></label>
+    </div>
+    <div class="row" style="justify-content:center;margin-top:12px"><button class="btn pri" id="g-go">Generar</button></div>
+    <p class="note" style="text-align:center">${g.especie?'Especie fija · ':''}${n} especie${n===1?'':'s'} posible${n===1?'':'s'}</p>
     <p class="note">Especies de Rango igual o menor al elegido (con «Todos», de cualquier Rango; el Pokémon sale con el Rango de su especie). Reparte ${g.rango?ATTR_PTS[ri(g.rango)]+' puntos de Atributo con techo '+esc(g.rango):'los puntos de Atributo de su Rango'}, elige naturaleza y habilidad al azar, y arma los movimientos con la distribución sugerida: el OverRanked es de su tipo (con STAB) y el resto son de tipos al azar.</p></div>`;
   if(T.gen?.error) h+=`<div class="card"><p class="ko">${esc(T.gen.error)}</p></div>`;
   else if(T.gen?.f){ const f=T.gen.f, c=calc(f), dx=dexById.get(f.especie), nat=natMap.get(f.nat);
@@ -2204,7 +2218,7 @@ function bindTool(){
   document.querySelectorAll('[data-fl]').forEach(el=>el.addEventListener('change',e=>{T.fl[e.target.dataset.fl]=e.target.value; renderSheet();}));
   document.querySelectorAll('[data-dfl]').forEach(el=>el.addEventListener('change',e=>{T.dfl[e.target.dataset.dfl]=e.target.value; T.dpage=0; renderSheet();}));
   document.querySelectorAll('[data-msort]').forEach(b=>b.addEventListener('click',()=>{ const c=b.dataset.msort; if(T.msort.col!==c) T.msort={col:c,dir:1}; else T.msort.dir=T.msort.dir===1?-1:T.msort.dir===-1?0:1; renderSheet(); }));
-  document.querySelectorAll('[data-g]').forEach(el=>el.addEventListener('change',e=>{T.g[e.target.dataset.g]=e.target.value; renderSheet();}));
+  document.querySelectorAll('[data-g]').forEach(el=>el.addEventListener('change',e=>{ const k=e.target.dataset.g, v=e.target.value; if(k==="especie"){ const t=v.trim(); T.g.espTxt=t; T.g.especie=t?(dexByLabel.get(t)||""):""; } else T.g[k]=v; renderSheet(); }));
   on('g-go','click',()=>{generate();renderSheet();}); on('g-go2','click',()=>{generate();renderSheet();});
   document.querySelectorAll('[data-ge]').forEach(el=>el.addEventListener('change',e=>{ T.ge[e.target.dataset.ge]=e.target.value; renderSheet(); }));
   on('ge-go','click',()=>{generarEntrenador();renderSheet();}); on('ge-go2','click',()=>{generarEntrenador();renderSheet();});
