@@ -1575,7 +1575,7 @@ function visibleRefs(){
 }
 const refName = r=>charName(r.f)+(r.src==='master'?' · Master':(S.players[r.uid]?' · '+S.players[r.uid].alias:''));
 const T = {vopen:{}, pq:'', useI:null, useT:'', useM:'', popen:'', pbuy:'', pbuyK:'', pbuyN:1, pfl:{e:null,g:'',min:'',max:'',rar:'',gas:'',ran:'',uso:''}, psort:{col:'',dir:0}, bfl:{e:'',g:'',rar:'',gas:''}, bsort:{col:'',dir:0}, hq:'', hfl:{g:'',a:'',d:''}, hsort:{col:'',dir:0}, rq:'', rfl:{t:'',c:'',a:'',v:''}, rsort:{col:'',dir:0}, atk:'', mv:'', ex:0, riv:[{k:'',t1:'',t2:'',vit:0,sab:0}], roll:null, ini:new Set(), tie:{}, q:'', fl:{niv:'',tipo:'',clase:'',atr:'',cat:'',con:''},
-  dq:'', dfl:{tipo:'',region:'',rango:'',estado:'',pest:'todos',hab:'',habitat:'',cron:'',comp:'',color:'',etapa:'',bmin:'',bmax:''}, msort:{col:'',dir:0}, dpage:0, dsel:'', g:{rango:'Starter',attrMode:'max',movMode:'max',t1:'',t2:'',region:'',habitat:'',cron:'',comp:'',color:'',hab:'',etapa:''}, gen:null, ge:{rango:'',t1:'',t2:'',habMode:'',hab:'',attr:'max',tal:'max',ras:'max',mov:'max'}, genE:null, kit:'', kitTo:new Set(), kitDel:false};
+  dq:'', dfl:{tipo:'',region:'',rango:'',estado:'',pest:'todos',hab:'',habitat:'',cron:'',comp:'',color:'',etapa:'',bmin:'',bmax:''}, msort:{col:'',dir:0}, dpage:0, dsel:'', g:{especie:'',rango:'Starter',attrMode:'max',movMode:'max',t1:'',t2:'',region:'',habitat:'',cron:'',comp:'',color:'',hab:'',etapa:''}, gSave:false, gDest:'', gen:null, ge:{rango:'',t1:'',t2:'',habMode:'',hab:'',attr:'max',tal:'max',ras:'max',mov:'max'}, genE:null, kit:'', kitTo:new Set(), kitDel:false};
 /* ---------- Experiencia y Vínculo (Master): una fila por Entrenador En Mesa; el equipo se despliega entre filas ---------- */
 const EXP_COLS={exp:['Combate','Narración','Logro','Otros'],vin:['Interacción','Narración','Cuidado','Otros']};
 let EXP_TAB='exp', EXP_OPEN=new Set(), EXPD=null;
@@ -1976,6 +1976,8 @@ const ETAPA_LBL={Bebe:'Bebé',Basico:'Básico',Unica:'Única',Evolucion:'Evoluci
 const habsDe=r=>[r[15],r[16],r[17]].filter(x=>x&&x!=='-').map(x=>String(x).toLowerCase());
 function genPool(){
   const g=T.g; const R=g.rango?ri(g.rango):Infinity;
+  /* Especie fija: ignora todos los demás filtros */
+  if(g.especie) return D.dex.filter(r=>r[0]===g.especie&&(isMaster()||visFor(r[0])));
   return D.dex.filter(r=>{ if(!(isMaster()||visFor(r[0]))) return false; if(ri(r[6])>R) return false;
     const ts=dexTypes(r);
     if(g.t1&&g.t2){ if(!(ts.includes(g.t1)&&ts.includes(g.t2))) return false; }
@@ -2052,8 +2054,9 @@ const gConForcejeo=ids=>{ const v=ids.filter(Boolean); if(v.includes('M0000')) r
 
 /* ---------- Pokémon ---------- */
 function generate(){
+  T.gSave=false; T.gDest='';
   const pool=genPool(); if(!pool.length){ T.gen={error:'Ninguna especie cumple esos filtros'+(isMaster()?'.':' entre las desbloqueadas.')}; return; }
-  const sp=pick(pool); const R=T.g.rango?ri(T.g.rango):ri(sp[6]); const types=dexTypes(sp);
+  const sp=pick(pool); const R=(T.g.rango&&!T.g.especie)?ri(T.g.rango):ri(sp[6]); const types=dexTypes(sp);
   const attr=gAtributos(R,T.g.attrMode||'max');
   const taken=new Set(); const L=i=>RANGOS[i];
   const plan=[[['OR','FE'],[L(0),'FE'],[L(0),'Est']],[['OR','FE'],[L(1),'FE'],[L(0),'Est']],[['OR','FE'],[L(2),'FE'],[L(2),'Est'],[L(1),'FE']],
@@ -2066,17 +2069,19 @@ function generate(){
   const hab=[...new Set([sp[15],sp[16],sp[17]].filter(x=>x&&x!=='-'))];
   T.gen={f:newPokemon({especie:sp[0],genero:Math.random()<.5?'M':'F',rango:RANGOS[R],nat:pick(D.nat)[0],attr,moves:movesF,habilidad:pick(hab)||''})};
 }
-/* Destinos para asignar un Pokémon: NPC del Master, entrenadores de jugadores (solo Master) y los propios */
-function gDestinos(){
+/* Destinos para guardar un Pokémon: 'npc' = entrenadores NPC de la pestaña Master (solo Master);
+   'jug' = entrenadores de jugadores (solo Master) y los propios */
+function gDestinos(kind){
   const grp=(label,list,pre)=>list.length?`<optgroup label="${esc(label)}">${list.map(x=>`<option value="${esc(pre(x))}">${esc(charName(x.f))}</option>`).join('')}</optgroup>`:'';
   let h='<option value="">Elige un entrenador…</option>';
-  if(isMaster()){ h+=grp('NPC (Master)',poolOf('master').filter(x=>x.f.tipo==='E'),x=>'master|'+x.id);
-    Object.keys(S.players).filter(u=>u!==S.uid).forEach(u=>{ h+=grp('Jugador: '+(S.players[u].alias||'Jugador'),poolOf('jug',u).filter(x=>x.f.tipo==='E'),x=>'jug|'+u+'|'+x.id); }); }
+  if(kind==='npc'){ if(isMaster()) h+=grp('NPC (Master)',poolOf('master').filter(x=>x.f.tipo==='E'),x=>'master|'+x.id); return h; }
+  if(isMaster()) Object.keys(S.players).filter(u=>u!==S.uid).forEach(u=>{ h+=grp('Jugador: '+(S.players[u].alias||'Jugador'),poolOf('jug',u).filter(x=>x.f.tipo==='E'),x=>'jug|'+u+'|'+x.id); });
   h+=grp('Mis entrenadores',poolOf('jug',S.uid).filter(x=>x.f.tipo==='E'),x=>'own|'+x.id);
   return h;
 }
 function genAsignar(){
   const v=document.getElementById('gen-asig')?.value; if(!v||!T.gen?.f) return;
+  T.gSave=false; T.gDest='';
   const [kind,a,b]=v.split('|'); const f=structuredClone(T.gen.f); delete f.cat; delete f.carpeta;
   const dest=kind==='jug'?{src:'jug',uid:a,id:b}:kind==='master'?{src:'master',uid:null,id:a}:{src:'jug',uid:S.uid,id:a};
   if(!getF(dest)) return;
@@ -2139,17 +2144,21 @@ function toolGenE(){
 
 function toolGen(){
   const g=T.g; const n=genPool().length;
+  /* Con Especie elegida, los demás filtros se desactivan (la especie los ignora) */
+  const dis=g.especie?' disabled':'';
+  const espOpts=D.dex.filter(r=>isMaster()||visFor(r[0])).slice().sort((a,b)=>dexLabel(a).localeCompare(dexLabel(b),'es')).map(r=>`<option value="${esc(r[0])}"${r[0]===g.especie?' selected':''}>${esc(dexLabel(r))}</option>`).join('');
   let h=`<div class="card"><h2>Generador de Pokémon</h2><div class="grid g4">
-    <label class="f">Rango<select data-g="rango">${opts(RANGOS,g.rango,'Todos')}</select></label>
-    <label class="f">Tipo 1<select data-g="t1">${opts(D.types,g.t1,'Cualquiera')}</select></label>
-    <label class="f">Tipo 2<select data-g="t2">${opts(D.types,g.t2,'Cualquiera')}</select></label>
-    <label class="f">Región<select data-g="region">${opts(D.regions,g.region,'Todas')}</select></label>
-    ${DEX_CAT.map(([k,i,n])=>`<label class="f">${n}<select data-g="${k}">${opts(catOpts(i),g[k],'Cualquiera')}</select></label>`).join('')}
-    <label class="f">Habilidad<input data-g="hab" list="dl-hab" value="${esc(g.hab)}" placeholder="Cualquiera"></label>
-    <label class="f">Etapa<select data-g="etapa"><option value="">Cualquiera</option>${Object.keys(ETAPA_LBL).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)).map(v=>`<option value="${v}"${v===g.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('')}</select></label>
+    <label class="f">Especie<select data-g="especie"><option value="">Ninguna (usar filtros)</option>${espOpts}</select></label>
+    <label class="f">Rango<select data-g="rango"${dis}>${opts(RANGOS,g.rango,'Todos')}</select></label>
+    <label class="f">Tipo 1<select data-g="t1"${dis}>${opts(D.types,g.t1,'Cualquiera')}</select></label>
+    <label class="f">Tipo 2<select data-g="t2"${dis}>${opts(D.types,g.t2,'Cualquiera')}</select></label>
+    <label class="f">Región<select data-g="region"${dis}>${opts(D.regions,g.region,'Todas')}</select></label>
+    ${DEX_CAT.map(([k,i,n])=>`<label class="f">${n}<select data-g="${k}"${dis}>${opts(catOpts(i),g[k],'Cualquiera')}</select></label>`).join('')}
+    <label class="f">Habilidad<input data-g="hab" list="dl-hab" value="${esc(g.hab)}" placeholder="Cualquiera"${dis}></label>
+    <label class="f">Etapa<select data-g="etapa"${dis}><option value="">Cualquiera</option>${Object.keys(ETAPA_LBL).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)).map(v=>`<option value="${v}"${v===g.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('')}</select></label>
     <label class="f">Atributos<select data-g="attrMode">${modoOpts(g.attrMode||'max')}</select></label>
     <label class="f">Movimientos<select data-g="movMode">${modoOpts(g.movMode||'max')}</select></label></div>
-    <div class="row" style="margin-top:10px"><button class="btn pri" id="g-go">Generar</button><span class="note">${n} especies posibles${isMaster()?'':' (solo las desbloqueadas)'}. Con un tipo, sirve como primario o secundario; con dos, debe tener ambos; si Tipo 1 y Tipo 2 son el mismo, la especie debe ser solo de ese tipo.</span></div>
+    <div class="row" style="margin-top:10px"><button class="btn pri" id="g-go">Generar</button><span class="note">${g.especie?'Especie fija: los demás filtros no aplican. Naturaleza, habilidad, género y reparto salen al azar según los modos de Atributos y Movimientos.':`${n} especies posibles${isMaster()?'':' (solo las desbloqueadas)'}. Con un tipo, sirve como primario o secundario; con dos, debe tener ambos; si Tipo 1 y Tipo 2 son el mismo, la especie debe ser solo de ese tipo.`}</span></div>
     <p class="note">Especies de Rango igual o menor al elegido (con «Todos», de cualquier Rango; el Pokémon sale con el Rango de su especie). Reparte ${g.rango?ATTR_PTS[ri(g.rango)]+' puntos de Atributo con techo '+esc(g.rango):'los puntos de Atributo de su Rango'}, elige naturaleza y habilidad al azar, y arma los movimientos con la distribución sugerida: el OverRanked es de su tipo (con STAB) y el resto son de tipos al azar.</p></div>`;
   if(T.gen?.error) h+=`<div class="card"><p class="ko">${esc(T.gen.error)}</p></div>`;
   else if(T.gen?.f){ const f=T.gen.f, c=calc(f), dx=dexById.get(f.especie), nat=natMap.get(f.nat);
@@ -2157,8 +2166,9 @@ function toolGen(){
       <div class="stats"><div class="stat"><div class="k">Rango</div><div class="v">${rankChip(f.rango)}</div></div><div class="stat"><div class="k">PS</div><div class="v">${c.ps}</div></div><div class="stat"><div class="k">Iniciativa</div><div class="v">${c.ini}</div></div><div class="stat"><div class="k">Naturaleza</div><div class="v" style="font-size:16px">${esc(f.nat)}</div><div class="x">+${nat[2]} −${nat[3]} ${socialChip(nat[1])}</div></div><div class="stat"><div class="k">Habilidad</div><div class="v" style="font-size:16px">${esc(f.habilidad)}</div></div></div>
       <div class="tw" style="margin-top:10px"><table><thead><tr>${ATTR.map(k=>`<th>${k}</th>`).join('')}</tr></thead><tbody><tr>${ATTR.map(k=>`<td class="tot" style="text-align:left">${c.A[k]} <span class="note">${f.attr[k].r?CODE[f.attr[k].r]:''}</span></td>`).join('')}</tr></tbody></table></div>
       <div class="res" style="margin-top:10px">${f.moves.filter(Boolean).map(id=>{const mi=moveInfo(f,id,c); const m=mi.m; return `<div class="r"><div><b>${esc(m[1])}</b> ${chip(m[2])} ${claseChip(m[3])} ${rankChip(m[5])}${ri(m[5])===ri(f.rango)+1?' <span class="pill">OverRanked</span>':''}</div><span class="pill">${mi.dice==='-'?'—':mi.dice+' + '+mi.atr}</span></div>`}).join('')}</div>
-      <div class="row" style="margin-top:10px">${S.canWrite?(isMaster()?'<button class="btn pri" data-act="genSave" data-to="salvaje">Guardar como salvaje</button>':'')+'<button class="btn" data-act="genSave" data-to="suelto">Guardar en Fichas</button>':''}<button class="btn" id="g-go2">Otro</button></div>
-      ${S.canWrite?`<div class="row" style="margin-top:8px"><select id="gen-asig" aria-label="Entrenador al que asignar">${gDestinos()}</select><button class="btn" data-act="genAsig">Asignar a entrenador</button></div>`:''}</div>`; }
+      <div class="row" style="margin-top:10px">${S.canWrite?'<button class="btn pri" data-act="gOpen">Guardar</button>':''}<button class="btn" id="g-go2">Regenerar</button></div>
+      ${S.canWrite&&T.gSave?`<div class="row" style="margin-top:8px"><span class="note">Guardar en:</span><button class="btn" data-act="genSave" data-to="suelto">Mis Fichas</button><button class="btn${T.gDest==='jug'?' pri':''}" data-act="gDest" data-to="jug">En Entrenador</button>${isMaster()?`<button class="btn${T.gDest==='npc'?' pri':''}" data-act="gDest" data-to="npc">En NPC</button><button class="btn" data-act="genSave" data-to="salvaje">Pokémon Salvaje</button>`:''}</div>`:''}
+      ${S.canWrite&&T.gSave&&T.gDest?`<div class="row" style="margin-top:8px"><select id="gen-asig" aria-label="Entrenador donde guardar">${gDestinos(T.gDest)}</select><button class="btn pri" data-act="genAsig">Guardar aquí</button></div>`:''}</div>`; }
   return h;
 }
 /* Modo incógnito (Master): todas las tiradas de Dados salen en secreto y la página se pone morada */
@@ -3639,7 +3649,9 @@ document.addEventListener('click',async e=>{
   else if(act==='newFolderNpc'){ const n=$('#newFolder').value.trim(); if(!n){ $('#newFolder').focus(); return; } createDoc('master',newTrainer({nombre:'Nuevo NPC',cat:'npc',carpeta:n})); }
   else if(act==='newWild') createDoc('master',newPokemon({cat:'salvaje',nat:pick(D.nat)[0],carpeta:folder}));
   else if(act==='addTeam'){ const team=teamOf(S.open).filter(p=>p.f.lugar!=='caja'); createDoc(S.open.src,newPokemon(Object.assign({entrenador:S.open.id,lugar:team.length>=6?'caja':''},S.open.src==='master'?{cat:'npc'}:{}))); }
-  else if(act==='genSave'&&T.gen?.f){ const f=structuredClone(T.gen.f); if(a.dataset.to==='salvaje'){ f.cat='salvaje'; f.carpeta=''; S.view='master'; createDoc('master',f);} else { S.view='mis'; createDoc('jug',f);} }
+  else if(act==='genSave'&&T.gen?.f){ const f=structuredClone(T.gen.f); T.gSave=false; T.gDest=''; if(a.dataset.to==='salvaje'){ f.cat='salvaje'; f.carpeta=''; S.view='master'; createDoc('master',f);} else { S.view='mis'; createDoc('jug',f);} }
+  else if(act==='gOpen'&&T.gen?.f){ T.gSave=!T.gSave; T.gDest=''; renderSheet(); }
+  else if(act==='gDest'&&T.gen?.f){ T.gDest=a.dataset.to; renderSheet(); }
   else if(act==='genAsig') genAsignar();
   else if(act==='geSave'&&T.genE?.f){ const f=structuredClone(T.genE.f); const to=a.dataset.to;
     if(to==='master'){ f.cat='npc'; f.carpeta=''; S.view='master'; createDoc('master',f); }
