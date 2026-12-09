@@ -1975,12 +1975,13 @@ function setVis(ids,on,uid){ if(!isMaster()||!S.canWrite) return;
 const ETAPA_LBL={Bebe:'Bebé',Basico:'Básico',Unica:'Única',Evolucion:'Evolución',Avanzada:'Avanzada',Mega:'Mega',Legendario:'Legendario'};
 const habsDe=r=>[r[15],r[16],r[17]].filter(x=>x&&x!=='-').map(x=>String(x).toLowerCase());
 /* Especies que coinciden con lo escrito: «Vulpix» da Vulpix (Kanto) y Vulpix (Alola); «Vulpix (Alola)» da una */
+const espSel=()=>{ const t=String(T.g.espTxt||'').trim(); return t?espCands(t).map(r=>r[0]):null; };
 const espCands=v=>{ const t=String(v||'').trim(); if(!t) return []; const d=deacc(t).toLowerCase();
   return D.dex.filter(r=>r[1]&&(isMaster()||visFor(r[0]))&&(dexLabel(r)===t||deacc(r[1]).toLowerCase()===d)); };
 function genPool(){
   const g=T.g; const R=g.rango?ri(g.rango):Infinity;
   /* Especie fija: ignora todos los demás filtros */
-  if(g.especie) return D.dex.filter(r=>r[0]===g.especie&&(isMaster()||visFor(r[0])));
+  const E=espSel(); if(E) return D.dex.filter(r=>E.includes(r[0]));
   return D.dex.filter(r=>{ if(!(isMaster()||visFor(r[0]))) return false; if(ri(r[6])>R) return false;
     const ts=dexTypes(r);
     if(g.t1&&g.t2){ if(!(ts.includes(g.t1)&&ts.includes(g.t2))) return false; }
@@ -2059,7 +2060,7 @@ const gConForcejeo=ids=>{ const v=ids.filter(Boolean); if(v.includes('M0000')) r
 function generate(){
   T.gSave=false; T.gDest='';
   const pool=genPool(); if(!pool.length){ T.gen={error:'Ninguna especie cumple esos filtros'+(isMaster()?'.':' entre las desbloqueadas.')}; return; }
-  const sp=pick(pool); const R=T.g.ent?ri(T.g.ent):((T.g.rango&&!T.g.especie)?ri(T.g.rango):ri(sp[6])); const types=dexTypes(sp);
+  const sp=pick(pool); const R=T.g.ent?ri(T.g.ent):((T.g.rango&&!espSel())?ri(T.g.rango):ri(sp[6])); const types=dexTypes(sp);
   const attr=gAtributos(R,T.g.attrMode||'max');
   const taken=new Set(); const L=i=>RANGOS[i];
   const plan=[[['OR','FE'],[L(0),'FE'],[L(0),'Est']],[['OR','FE'],[L(1),'FE'],[L(0),'Est']],[['OR','FE'],[L(2),'FE'],[L(2),'Est'],[L(1),'FE']],
@@ -2148,12 +2149,11 @@ function toolGenE(){
 function toolGen(){
   const g=T.g; const n=genPool().length;
   /* Con Especie elegida, los demás filtros se desactivan (la especie los ignora) */
-  const dis=g.especie?' disabled':'';
+  const esp=espSel(), dis=esp?' disabled':'';
   const espTxt=g.espTxt!==undefined?g.espTxt:(g.especie&&dexById.get(g.especie)?dexLabel(dexById.get(g.especie)):'');
   const cat=k=>{ const [kk,i,lb]=DEX_CAT.find(c=>c[0]===k); return `<label class="f">${lb}<select data-g="${kk}"${dis}>${opts(catOpts(i),g[kk],'Cualquiera')}</select></label>`; };
   const etapaOpts=Object.keys(ETAPA_LBL).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)).map(v=>`<option value="${v}"${v===g.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('');
-  const nC=g.espTxt&&!g.especie?espCands(g.espTxt).length:0;
-  const bad=nC>1?'<span class="note">Hay varias formas: elige una de la lista</span>':(g.espTxt&&!g.especie?'<span class="ko">Especie no encontrada</span>':'');
+  const bad=esp&&!esp.length?'<span class="ko">Especie no encontrada</span>':'';
   let h=`<div class="card"><h2>Generador de Pokémon</h2>
     <div class="grid g4">
       <label class="f">Especie<span class="ac"><input data-ac="esp" autocomplete="off" value="${esc(espTxt)}" placeholder="Escribe un Pokémon"><span class="sug"></span></span>${bad}</label>
@@ -2176,7 +2176,7 @@ function toolGen(){
       <label class="f">Entrenado<select data-g="ent">${opts(RANGOS,g.ent,'Predeterminado')}</select></label>
     </div>
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn pri" id="g-go">Generar</button></div>
-    <p class="note" style="text-align:center">${g.especie?'Especie fija · ':''}${n} especie${n===1?'':'s'} posible${n===1?'':'s'}</p>
+    <p class="note" style="text-align:center">${n} especie${n===1?'':'s'} posible${n===1?'':'s'}</p>
     <p class="note">Especies de Rango igual o menor al elegido (con «Todos», de cualquier Rango; el Pokémon sale con el Rango de su especie). Reparte ${g.rango?ATTR_PTS[ri(g.rango)]+' puntos de Atributo con techo '+esc(g.rango):'los puntos de Atributo de su Rango'}, elige naturaleza y habilidad al azar, y arma los movimientos con la distribución sugerida: el OverRanked es de su tipo (con STAB) y el resto son de tipos al azar.</p></div>`;
   if(T.gen?.error) h+=`<div class="card"><p class="ko">${esc(T.gen.error)}</p></div>`;
   else if(T.gen?.f){ const f=T.gen.f, c=calc(f), dx=dexById.get(f.especie), nat=natMap.get(f.nat);
@@ -2229,15 +2229,16 @@ function bindTool(){
     const items_=()=>kind==='esp'?D.dex.filter(r=>isMaster()||visFor(r[0])).map(r=>dexLabel(r)):D.hab.map(r=>r[0]);
     const draw=()=>{ const q=deacc(inp.value.trim()).toLowerCase(); items=q?items_().filter(x=>deacc(x).toLowerCase().includes(q)).slice(0,8):[]; idx=0;
       box.innerHTML=items.map((x,i)=>`<button type="button" data-pick="${esc(x)}"${i===0?' class="on"':''}>${esc(x)}</button>`).join(''); };
-    const pick=v=>{ box.innerHTML=''; if(kind==='hab') T.g.hab=v; else { const c=espCands(v); T.g.espTxt=v; T.g.especie=c.length===1?c[0][0]:(dexByLabel.get(v)||''); } renderSheet(); };
+    const pick=v=>{ box.innerHTML=''; inp.dataset.done='1'; if(kind==='hab') T.g.hab=v; else T.g.espTxt=v; renderSheet(); };
     inp.addEventListener('input',()=>{ if(kind==='hab') T.g.hab=inp.value; else T.g.espTxt=inp.value; draw(); });
     inp.addEventListener('keydown',e=>{ const bs=[...box.querySelectorAll('button')];
       if(e.key==='ArrowDown'||e.key==='ArrowUp'){ if(!bs.length) return; e.preventDefault(); idx=(idx+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length; bs.forEach((b,i)=>b.classList.toggle('on',i===idx)); }
       else if(e.key==='Enter'){ e.preventDefault(); const b=bs[idx]; if(b) pick(b.dataset.pick); else if(kind==='esp'&&espCands(inp.value).length===1) pick(dexLabel(espCands(inp.value)[0])); }
       else if(e.key==='Escape') box.innerHTML=''; });
     inp.addEventListener('blur',()=>{ setTimeout(()=>{ box.innerHTML=''; },150);
-      if(kind==='esp'){ const v=inp.value.trim(), c=espCands(v), id=c.length===1?c[0][0]:''; if(id!==T.g.especie||v!==T.g.espTxt){ T.g.espTxt=v; T.g.especie=id; renderSheet(); } } });
-    box.addEventListener('mousedown',e=>{ const b=e.target.closest('button[data-pick]'); if(b){ e.preventDefault(); pick(b.dataset.pick); } });
+      if(kind==='esp'&&inp.isConnected&&!inp.dataset.done){ const v=inp.value.trim(); if(v!==(T.g.espTxt||'').trim()){ T.g.espTxt=v; renderSheet(); } } });
+    box.addEventListener('mousedown',e=>{ if(e.target.closest('button[data-pick]')) e.preventDefault(); });
+    box.addEventListener('click',e=>{ const b=e.target.closest('button[data-pick]'); if(b) pick(b.dataset.pick); });
   });
   on('g-go','click',()=>{generate();renderSheet();}); on('g-go2','click',()=>{generate();renderSheet();});
   document.querySelectorAll('[data-ge]').forEach(el=>el.addEventListener('change',e=>{ T.ge[e.target.dataset.ge]=e.target.value; renderSheet(); }));
