@@ -48,7 +48,7 @@ function parse(path) {
   let M = 1; let m;
   if ((m = /^jug\/([^/]+)\/(fichas|notas)_m(\d+)(?:\/(.+))?$/.exec(path))) return { kind: m[2], uid: m[1], id: m[4], mesa: +m[3] };
   if ((m = /^(master|bitacora|tiradas)\/m(\d+)\/(?:fichas|notas|log)(?:\/(.+))?$/.exec(path))) { const k = m[1]; M = +m[2]; return k === 'tiradas' ? { kind: k, uid: m[3], mesa: M } : { kind: k, id: m[3], mesa: M }; }
-  if ((m = /^(combate\/actual|concurso\/actual|pokedex\/visibles|config\/vistas|config\/mesa)_m(\d+)$/.exec(path))) { const r = parse(m[1]); r.mesa = +m[2]; return r; }
+  if ((m = /^(combate\/actual|concurso\/actual|exp\/actual|pokedex\/visibles|config\/vistas|config\/mesa)_m(\d+)$/.exec(path))) { const r = parse(m[1]); r.mesa = +m[2]; return r; }
   if (path === 'config/mesas') return { kind: 'mesas' };
   if ((m = /^lectura(?:\/m(\d+))?(?:\/(.+))?$/.exec(path))) return m[2] === undefined ? { kind: 'lectura', mesa: m[1] ? +m[1] : 1 } : { kind: 'lectura', id: m[2], mesa: m[1] ? +m[1] : 1 };
   const r = parse1(path); r.mesa = 1; return r;
@@ -68,6 +68,7 @@ function parse1(path) {
   if (path === 'config/kits') return { kind: 'kits' };
   if (path === 'combate/actual') return { kind: 'combate' };
   if (path === 'concurso/actual') return { kind: 'concurso' };
+  if (path === 'exp/actual') return { kind: 'exp' };
   throw new Error('Ruta no soportada: ' + path);
 }
 
@@ -178,6 +179,10 @@ async function readDoc(r) {
     const { data, error } = await sb.from('combate').select('data').eq('id', r.mesa).maybeSingle(); fail(error);
     return data ? data.data : undefined;
   }
+  if (r.kind === 'exp') {
+    const { data, error } = await sb.from('experiencia').select('data').eq('mesa_id', r.mesa).maybeSingle(); fail(error);
+    return data ? data.data : undefined;
+  }
   if (r.kind === 'concurso') {
     const { data, error } = await sb.from('concurso').select('data').eq('id', r.mesa).maybeSingle(); fail(error);
     return data && Object.keys(data.data || {}).length ? data.data : undefined;
@@ -192,7 +197,7 @@ async function readDoc(r) {
 }
 const TABLES = {
   jugadores: ['jugadores'], jugador: ['jugadores'], fichas: ['fichas'], master: ['fichas'], notas: ['notas'],
-  bitacora: ['bitacora'], lectura: ['lectura'], tiradas: ['tiradas'], masters: ['masters'], pokedex: ['pokedex_visible', 'config'], vistas: ['config'], kits: ['config'], mesas: ['config'], combate: ['combate'], concurso: ['concurso']
+  bitacora: ['bitacora'], lectura: ['lectura'], tiradas: ['tiradas'], masters: ['masters'], pokedex: ['pokedex_visible', 'config'], vistas: ['config'], kits: ['config'], mesas: ['config'], combate: ['combate'], concurso: ['concurso'], exp: ['experiencia']
 };
 
 /* ---------- escrituras ---------- */
@@ -210,6 +215,7 @@ async function writeDoc(r, data, uidActual) {
       const { error } = await sb.from('notas').upsert({ id: r.id, owner: r.uid, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
     case 'lectura': { const { error } = await sb.from('lectura').upsert({ id: r.id, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
     case 'bitacora': { const { error } = await sb.from('bitacora').upsert({ id: r.id, mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
+    case 'exp': { const { error } = await sb.from('experiencia').upsert({ mesa_id: r.mesa, data, actualizado: new Date().toISOString() }); return fail(error); }
     case 'combate': {
       const { data: up, error } = await sb.from('combate').update({ data }).eq('id', r.mesa).select('id'); fail(error);
       if (!up || !up.length) fail((await sb.from('combate').insert({ id: r.mesa, data })).error); /* primera vez en una mesa nueva (solo un Master) */
