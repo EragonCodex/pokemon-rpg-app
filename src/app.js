@@ -1577,18 +1577,35 @@ const refName = r=>charName(r.f)+(r.src==='master'?' · Master':(S.players[r.uid
 const T = {vopen:{}, pq:'', useI:null, useT:'', useM:'', popen:'', pbuy:'', pbuyK:'', pbuyN:1, pfl:{e:null,g:'',min:'',max:'',rar:'',gas:'',ran:'',uso:''}, psort:{col:'',dir:0}, bfl:{e:'',g:'',rar:'',gas:''}, bsort:{col:'',dir:0}, hq:'', hfl:{g:'',a:'',d:''}, hsort:{col:'',dir:0}, rq:'', rfl:{t:'',c:'',a:'',v:''}, rsort:{col:'',dir:0}, atk:'', mv:'', ex:0, riv:[{k:'',t1:'',t2:'',vit:0,sab:0}], roll:null, ini:new Set(), tie:{}, q:'', fl:{niv:'',tipo:'',clase:'',atr:'',cat:'',con:''},
   dq:'', dfl:{tipo:'',region:'',rango:'',estado:'',pest:'todos',hab:'',habitat:'',cron:'',comp:'',color:'',etapa:'',bmin:'',bmax:''}, msort:{col:'',dir:0}, dpage:0, dsel:'', g:{especie:'',ent:'',rango:'',attrMode:'max',movMode:'max',t1:'',t2:'',region:'',habitat:'',cron:'',comp:'',color:'',hab:'',etapa:''}, gSave:false, gDest:'', gen:null, ge:{rango:'',t1:'',t2:'',habMode:'',hab:'',attr:'max',tal:'max',ras:'max',mov:'max'}, genE:null, kit:'', kitTo:new Set(), kitDel:false};
 /* ---------- Experiencia y Vínculo (Master): una fila por Entrenador En Mesa; el equipo se despliega entre filas ---------- */
-const EXP_COLS={exp:['Combate','Narración','Logro','Otros'],vin:['Interacción','Narración','Cuidado','Otros']};
+const EXP_DEF={exp:['Combate','Narración','Logro','Otros'],vin:['Interacción','Narración','Cuidado','Otros']};
 let EXP_TAB='exp', EXP_OPEN=new Set(), EXPD=null;
-const EXP_LS=()=>`pkrpg.exp.m${MESA}`;
-function expData(){ if(!EXPD){ try{ EXPD=JSON.parse(localStorage.getItem(EXP_LS())||'{}')||{}; }catch(_){ EXPD={}; } } return EXPD; }
-function expSet(tab,k,c,v){ const D=expData(); ((D[tab] ||= {})[k] ||= {})[c]=num(v); try{ localStorage.setItem(EXP_LS(),JSON.stringify(D)); }catch(_){} }
-function expClear(){ EXPD={}; try{ localStorage.setItem(EXP_LS(),'{}'); }catch(_){} }
-function expSum(tab,k){ const D=expData()[tab]||{}; return EXP_COLS[tab].reduce((a,c)=>a+num((D[k]||{})[c]),0); }
+/* Estado compartido de la mesa: documento exp/actual (los Masters lo ven al mismo tiempo) */
+function expNorm(d){ d=d&&typeof d==='object'?d:{}; const cols={}, vals={};
+  for(const k of ['exp','vin']){ cols[k]=Array.isArray(d.cols&&d.cols[k])&&d.cols[k].length?d.cols[k].slice():EXP_DEF[k].slice(); vals[k]=(d.vals&&d.vals[k])||{}; }
+  return {cols,vals}; }
+function expData(){ if(!EXPD) EXPD=expNorm(null); return EXPD; }
+function expCols(tab){ return expData().cols[tab]; }
+function expVals(tab){ return expData().vals[tab]; }
+function expSave(){ if(!S.db) return; S.db.doc('exp/actual').set(expData()).then(()=>setStatus('Guardado')).catch(onWriteError); }
+function expSet(tab,k,c,v){ const V=expVals(tab); (V[k] ||= {})[c]=num(v); expSave(); }
+function expClear(){ EXPD=expNorm({cols:expData().cols}); expSave(); }
+function expAdd(tab,name){ name=String(name||'').trim(); const cols=expCols(tab);
+  if(!name){ showBanner('Escribe el nombre de la columna.'); return false; }
+  if(cols.includes(name)){ showBanner('Ya existe una columna con ese nombre.'); return false; }
+  cols.push(name); expSave(); return true; }
+function expRen(tab,i,name){ name=String(name||'').trim(); const cols=expCols(tab), old=cols[i];
+  if(old===undefined||name===old) return;
+  if(!name||cols.includes(name)){ showBanner(name?'Ya existe una columna con ese nombre.':'El nombre no puede quedar vacío.'); return; }
+  cols[i]=name; const V=expVals(tab); for(const k of Object.keys(V)){ if(old in V[k]){ V[k][name]=V[k][old]; delete V[k][old]; } }
+  expSave(); }
+function expDel(tab,i){ const cols=expCols(tab); if(cols.length<=1){ showBanner('Debe quedar al menos una columna.'); return; }
+  const [old]=cols.splice(i,1); const V=expVals(tab); for(const k of Object.keys(V)) delete V[k][old]; expSave(); }
+function expSum(tab,k){ const D=expVals(tab); return expCols(tab).reduce((a,c)=>a+num((D[k]||{})[c]),0); }
 function expTrainers(){ const out=[]; Object.keys(S.players||{}).forEach(u=>{ if(!enMesa(u)) return; poolOf('jug',u).forEach(x=>{ if(x.f.tipo==='E'&&enMesaOn(x)) out.push(x); }); }); return out; }
 function expTeam(x){ return poolOf('jug',x.uid).filter(p=>p.f.tipo==='P'&&p.f.entrenador===x.id); }
 function toolExp(){
   if(!isMaster()) return '<div class="card"><p class="note">Solo el Master.</p></div>';
-  const tab=EXP_TAB, cols=EXP_COLS[tab], D=expData()[tab]||{};
+  const tab=EXP_TAB, cols=expCols(tab), D=expVals(tab);
   const cellIn=k=>cols.map(c=>`<td><input type="number" class="expin" data-expkey="${esc(k)}" data-expcol="${esc(c)}" value="${num((D[k]||{})[c])}"></td>`).join('');
   const body=expTrainers().map(x=>{ const k=refKey(x), team=expTeam(x), open=EXP_OPEN.has(k);
     const tr=`<tr class="exp-tr"><th><button class="btn sm" data-expopen="${esc(k)}" aria-expanded="${open}">${open?'▾':'▸'} ${esc(charName(x.f))}${team.length?` (${team.length})`:''}</button></th>${tab==='exp'?cellIn(k):`<td colspan="${cols.length}" class="note">Solo Pokémon: despliega el equipo</td>`}<td class="exp-sub"><b>${tab==='exp'?expSum(tab,k):'—'}</b></td></tr>`;
@@ -1596,10 +1613,10 @@ function toolExp(){
     return tr+ps; }).join('');
   return `<div class="card" id="expRoot"><h2>Experiencia</h2>
     <div class="row" style="gap:6px;margin-bottom:8px"><button class="btn${tab==='exp'?' pri':''}" data-exptab="exp" aria-pressed="${tab==='exp'}">Experiencia</button><button class="btn${tab==='vin'?' pri':''}" data-exptab="vin" aria-pressed="${tab==='vin'}">Exp. Vínculo</button></div>
-    <div class="tw"><table class="mtable"><thead><tr><th>Personaje</th>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>Subtotal</th></tr></thead><tbody>${body||'<tr><td colspan="99" class="note">No hay personajes En Mesa.</td></tr>'}</tbody></table></div>
-    <div class="row" style="gap:8px;margin-top:10px;justify-content:flex-end"><button class="btn" data-expact="reset">Resetear</button><button class="btn pri" data-expact="apply">Aplicar</button></div>
+    <div class="tw"><table class="mtable"><thead><tr><th>Personaje</th>${cols.map((c,i)=>`<th><input class="expname" data-expren="${i}" value="${esc(c)}" aria-label="Nombre de la columna" title="Cambia el nombre y sale del campo para guardar"><button class="btn sm" data-expdel="${i}" title="Quitar esta columna" aria-label="Quitar la columna ${esc(c)}">×</button></th>`).join('')}<th>Subtotal</th></tr></thead><tbody>${body||'<tr><td colspan="99" class="note">No hay personajes En Mesa.</td></tr>'}</tbody></table></div>
+    <div class="row" style="gap:8px;margin-top:10px;justify-content:flex-end;flex-wrap:wrap"><input id="expNewCol" placeholder="Nombre de la nueva columna" aria-label="Nombre de la nueva columna"><button class="btn sm" data-expact="addcol">+ Columna</button><button class="btn" data-expact="reset">Resetear</button><button class="btn pri" data-expact="apply">Aplicar</button></div>
     <p class="note">Las dos tablas se conservan al cambiar entre ellas. Aplicar suma los subtotales a cada personaje (Experiencia a Entrenadores y Pokémon; Exp. Vínculo solo a Pokémon) y guarda un registro en la Bitácora. Resetear limpia las dos tablas.</p></div>`; }
-function expDetalle(tab,k){ const D=expData()[tab]||{}; const parts=EXP_COLS[tab].filter(c=>num((D[k]||{})[c])!==0).map(c=>`${c} ${sg(num((D[k]||{})[c]))}`); if(!parts.length) return '—'; return `${parts.join(' + ')} = ${sg(expSum(tab,k))}`; }
+function expDetalle(tab,k){ const D=expVals(tab); const parts=expCols(tab).filter(c=>num((D[k]||{})[c])!==0).map(c=>`${c} ${sg(num((D[k]||{})[c]))}`); if(!parts.length) return '—'; return `${parts.join(' + ')} = ${sg(expSum(tab,k))}`; }
 function expApply(){ const lines=[], hoy=new Date().toISOString().slice(0,10); let n=0;
   for(const x of expTrainers()){ const se=expSum('exp',refKey(x));
     if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; saveFicha(x,f2); lines.push(`${charName(x.f)}:`,`   • Experiencia: ${expDetalle('exp',refKey(x))}`); n++; }
@@ -2260,12 +2277,14 @@ function bindTool(){
   document.querySelectorAll('[data-dice]').forEach(b=>b.addEventListener('click',()=>{const r=rollExpr(b.dataset.dice); logRoll(quien(),r.txt,r.tot,rollSec(false));}));
   on('droll','click',()=>{const v=$('#dexpr').value; const r=rollExpr(v); if(!r){ $('#dexpr').setCustomValidity('Usa el formato 2d6+3'); $('#dexpr').reportValidity(); return;} logRoll(quien(),r.txt,r.tot,rollSec(false));});
   on('dincog','click',()=>setIncog(!(INCOG&&isMaster())));
-  on('expRoot','click',e=>{ const t=e.target.closest('[data-exptab],[data-expopen],[data-expact]'); if(!t) return;
+  on('expRoot','click',e=>{ const t=e.target.closest('[data-exptab],[data-expopen],[data-expact],[data-expdel]'); if(!t) return;
     if(t.dataset.exptab){ EXP_TAB=t.dataset.exptab; render(); return; }
     if(t.dataset.expopen){ const k=t.dataset.expopen; EXP_OPEN.has(k)?EXP_OPEN.delete(k):EXP_OPEN.add(k); render(); return; }
+    if(t.dataset.expdel!==undefined){ expDel(EXP_TAB,num(t.dataset.expdel)); render(); return; }
+    if(t.dataset.expact==='addcol'){ const i=document.getElementById('expNewCol'); if(expAdd(EXP_TAB,i&&i.value)) render(); return; }
     if(t.dataset.expact==='reset'){ expClear(); render(); return; }
     if(t.dataset.expact==='apply'){ expApply(); } });
-  on('expRoot','change',e=>{ const i=e.target; if(!i.dataset||!i.dataset.expkey) return; expSet(EXP_TAB,i.dataset.expkey,i.dataset.expcol,i.value); render(); });
+  on('expRoot','change',e=>{ const i=e.target; if(i.dataset&&i.dataset.expren!==undefined){ expRen(EXP_TAB,num(i.dataset.expren),i.value); render(); return; } if(!i.dataset||!i.dataset.expkey) return; expSet(EXP_TAB,i.dataset.expkey,i.dataset.expcol,i.value); render(); });
   applyIncog();
   document.querySelectorAll('[data-asig-kind]').forEach(b=>b.addEventListener('click',()=>openAsig(b.dataset.asigKind,b.dataset.asigId)));
   on('ddmg','input',e=>{$('#ddmgout').textContent=e.target.value===''?'—':dice(clamp(num(e.target.value),1,24));});
@@ -2371,6 +2390,7 @@ function targetMode(m){ const b=m[9], dist=String(m[10]);
   if(b==='Usuario'||dist==='Propio') return 'none';
   if(m[3]==='Estado'&&condDeMov(m)) return 'none'; /* crea un clima, campo o entorno */
   if(['Area','Oponentes','Equipo','Campo','Aliados'].includes(b)) return 'multi';
+  if(/^(cono|l[ií]nea)/i.test(dist)) return 'multi'; /* Cono y Línea: se eligen varios objetivos, como Área */
   return 'single'; }
 const hasCat=(m,c)=>String(m[13]||'').split(/[;,]\s*/).map(x=>x.trim().toLowerCase()).includes(c.toLowerCase());
 /* Movimientos de tramo: Bis (2–3 usos), Recurrente (4–5), Multiple (más de 5). La primera vez no gasta la Acción */
@@ -3809,6 +3829,7 @@ function subPlayer(u){
   S.subs['n'+u]=S.db.collection(`jug/${u}/notas`).onSnapshot(snap=>{ S.notas[u]=keepPending(`jug/${u}/notas/`,S.notas[u],snapMap(snap)); onRemote(); },err=>console.warn(err));
 }
 function subMaster(){ if(S.subs.__m) return;
+  S.subs.__exp=S.db.doc('exp/actual').onSnapshot(s=>{ EXPD=expNorm(s.exists?s.data():null); onRemote(); },e=>console.warn(e));
   S.subs.__m=S.db.collection('master').onSnapshot(snap=>{ S.master=keepPending('master/',S.master,sinMesas(snapMap(snap))); buildFolderList(); onRemote(); },e=>console.warn(e));
 }
 async function boot(){
