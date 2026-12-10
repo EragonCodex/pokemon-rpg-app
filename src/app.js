@@ -2301,7 +2301,7 @@ function cbWrite(fields,full){
   for(const [k,v] of Object.entries(fields)){ if(!full&&['snaps','ties','lastFx','cond','eq'].includes(k)) CB[k]={...(CB[k]||{}),...v}; else CB[k]=v; }
   cbChain=cbChain.then(async()=>{ try{
       const ref=S.db.doc('combate/actual');
-      if(full||!CB.exists){ await ref.set({parts:CB.parts,snaps:CB.snaps,ties:CB.ties,last:CB.last,lastFx:CB.lastFx,ronda:num(CB.ronda),rondaLog:CB.rondaLog||null,cond:CB.cond||{},voto:CB.voto||null,eq:CB.eq||{},acted:CB.acted||null,tn:CB.tn||null}); CB.exists=true; }
+      if(full||!CB.exists){ await ref.set({parts:CB.parts,snaps:CB.snaps,ties:CB.ties,last:CB.last,lastFx:CB.lastFx,ronda:num(CB.ronda),rondaLog:CB.rondaLog||null,cond:CB.cond||{},voto:CB.voto||null,eq:CB.eq||{},acted:CB.acted||null,tn:CB.tn||null,react:CB.react||{}}); CB.exists=true; }
       else { const up={...fields}; for(const k of ['cond','eq']) if(k in up) up[k]=CB[k]; await ref.update(up); } /* condición y equipos se mandan completos */
       setStatus('Guardado');
     }catch(e){ onWriteError(e); } });
@@ -2385,7 +2385,22 @@ function aturdir(k,f){ if(!k||!inCombat(k)) return ''; const cur=num(CB.ronda); 
   else { const t=TN(); const pres=t.prest.includes(k); t.debt[k]=num(t.debt[k])+1; cbWrite({tn:t}); hasta=cur+(pres?2:1); msg=pres?'ya tenía prestada la Acción siguiente: queda Aturdido una ronda más y pierde la Acción de la ronda que sigue':'ya usó su Acción: empieza la ronda siguiente sin Acción'; }
   f.estFx={...(f.estFx||{}),M:{...((f.estFx||{}).M||{}),hasta}}; return msg; }
 const iAmIn=()=> isMaster() || CB.parts.some(k=>k.startsWith(`jug|${S.uid}|`));
-function cbOrder(){ return combatants().map(x=>{ const c=calc(x.f), b=cnIniBono(x); return {x,c:b?{...c,ini:c.ini+b}:c,cnb:b}; }).sort((a,b)=>b.c.ini-a.c.ini||(CB.ties[b.x.key]||0)-(CB.ties[a.x.key]||0)); }
+/* Reacción: una miniacción por ronda (sin gastar la Acción). Se pide con «Reacción» en el Orden de iniciativa (solo Master).
+   Bloquea su uso la ronda en que se pide y la siguiente (hasta = ronda + 1). Expira al terminar la ronda si no se usó. */
+const reactOf=k=>{ const r=(CB.react||{})[k]; return r&&typeof r==='object'&&r.mv?r:(r&&typeof r==='object'?{hasta:r.hasta}:null); };
+const reactActive=k=>{ const r=reactOf(k); return !!(r&&r.mv&&num(r.r)===num(CB.ronda)); };
+const reactLocked=k=>{ const r=reactOf(k); return !!(r&&r.hasta!=null&&num(CB.ronda)<=num(r.hasta)); };
+const reactPrio=mv=>num((atkById.get(mv)||[])[8]);
+function reactMoves(x){ return (x.f.moves||[]).filter(Boolean).map(id=>atkById.get(id)).filter(m=>m&&num(m[8])!==0); }
+function canReact(x){ return !!(x&&isMaster()&&inCombat(x.key)&&!reactActive(x.key)&&!reactLocked(x.key)&&reactMoves(x).length); }
+function reactUsada(k){ const r=reactOf(k); cbWrite({react:{...(CB.react||{}),[k]:{hasta:r?r.hasta:num(CB.ronda)}}},true); }
+function cbOrder(){ const base=combatants().map(x=>{ const c=calc(x.f), b=cnIniBono(x); return {x,c:b?{...c,ini:c.ini+b}:c,cnb:b}; }).sort((a,b)=>b.c.ini-a.c.ini||(CB.ties[b.x.key]||0)-(CB.ties[a.x.key]||0));
+  const act=base.filter(a=>reactActive(a.x.key)); if(!act.length) return base;
+  const rest=base.filter(a=>!reactActive(a.x.key));
+  /* prioridad positiva arriba y negativa al final; entre varias, la de mayor valor primero y, en empate, quien se posicionó antes */
+  const byVal=(p,q)=>reactPrio(reactOf(q.x.key).mv)-reactPrio(reactOf(p.x.key).mv)||num(reactOf(p.x.key).seq)-num(reactOf(q.x.key).seq);
+  const tops=act.filter(a=>reactPrio(reactOf(a.x.key).mv)>0).sort(byVal), bots=act.filter(a=>reactPrio(reactOf(a.x.key).mv)<0).sort(byVal);
+  return [...tops,...rest,...bots]; }
 function targetMode(m){ const b=m[9], dist=String(m[10]);
   if(b==='Usuario'||dist==='Propio') return 'none';
   if(m[3]==='Estado'&&condDeMov(m)) return 'none'; /* crea un clima, campo o entorno */
@@ -2396,9 +2411,9 @@ const hasCat=(m,c)=>String(m[13]||'').split(/[;,]\s*/).map(x=>x.trim().toLowerCa
 /* Movimientos de tramo: Bis (2–3 usos), Recurrente (4–5), Multiple (más de 5). La primera vez no gasta la Acción */
 const recTier=m=>hasCat(m,'Bis')||hasCat(m,'Recurrente')||hasCat(m,'Multiple');
 function repOf(f,mv){ return f.rep&&f.rep.mv===mv?num(f.rep.n):0; }
-function attackInfo(x,mv){
+function attackInfo(x,mv,reac){
   const f=x.f, c=calc(f), mi=moveInfo(f,mv,c); if(!mi) return null;
-  const n=repOf(f,mv), rec=hasCat(mi.m,'Multiple')||mv==='M0000'; /* Forcejeo no se penaliza por repetición */
+  const n=reac?num(f.rep&&f.rep.n):repOf(f,mv), rec=hasCat(mi.m,'Multiple')||mv==='M0000'; /* reacción: contador más alto de sus movimientos, sin cambiarlo */ /* Forcejeo no se penaliza por repetición */
   const sinRep=hkOf(c.em,/^sinRepeticion$/), menos=hkOf(c.em,/^repMenos$/).reduce((a,h)=>a+(hval(h.v)||1),0); /* Encadenado: no penaliza; Vistalince: penaliza como un movimiento de 1 Rango menos (mínimo Starter) */
   const mr=(f.movRep||{})[mv], libre=(f.repLibre&&n>0)||(f.sinRepHasta!=null&&num(f.sinRepHasta)>=num(CB.ronda)); /* Éter Máximo, Elixir y PP Más/Máximos */
   const RK=Object.keys(PEN), nivPen=RK[Math.max(0,RK.indexOf(mi.m[5])-menos-(mr==='menos'?1:0))]||mi.m[5];
@@ -2532,6 +2547,12 @@ function applyOps(f,ops,role,ctx){
 function critEstado(m){ return D.estados.find(e=>e[1]===m[2])?.[0]||''; }
 
 /* ---------- orden de iniciativa y rondas ---------- */
+function reacBlockHTML(x){ const k=x.key; let h='';
+  if(reactActive(k)){ const m=atkById.get(reactOf(k).mv); h+=`<div class="note cond-cn">Reacción: ${esc(m?m[1]:'')} (${reactPrio(reactOf(k).mv)>0?'arriba':'al final'}) · sin gastar la Acción</div>`; }
+  else if(reactLocked(k)) h+=`<div class="note">Reacción bloqueada hasta la ronda ${num(reactOf(k).hasta)}</div>`;
+  if(canReact(x)) h+=`<div><button class="btn sm" data-cb="reacOpen" data-k="${esc(k)}">Reacción</button></div>`;
+  if(isMaster()&&CBU.reacFor===k&&canReact(x)) h+=`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${reactMoves(x).map(m=>`<button class="btn sm" data-cb="reacPick" data-k="${esc(k)}" data-mv="${esc(m[0])}">${esc(m[1])} (${m[8]>0?'+':''}${m[8]})</button>`).join('')}<button class="btn sm" data-cb="reacClose">Cancelar</button></div>`;
+  return h; }
 function cbOrderHTML(){
   const ord=cbOrder(); const tied=ord.filter(a=>ord.some(b=>b!==a&&b.c.ini===a.c.ini));
   let h=`<div class="card"><h2><span>Orden de iniciativa <span class="ronda">Ronda ${num(CB.ronda)}</span></span><span class="row">${tied.length?'<button class="btn sm" data-cb="tie">Desempatar con 1d20</button>':''}${isMaster()&&CB.parts.length?'<button class="btn sm danger" data-cb="end">Terminar combate</button><span id="endConfirm"></span>':''}${CB.parts.length&&S.canWrite&&iAmIn()?'<button class="btn sm pri" data-cb="round">Finalizar Ronda</button><span id="roundConfirm"></span>':''}</span></h2>`;
@@ -2539,9 +2560,9 @@ function cbOrderHTML(){
   if(!ord.length) return h+`<p class="note">${isMaster()?'Agrega combatientes con el guante 🥊 junto a cada personaje en Mesa o en Master.':'Nadie entró al combate todavía. Usa el guante 🥊 junto a tus personajes (en Fichas o en Mesa) para entrar.'}</p></div>`;
   h+=`<div class="res">`+ord.map(({x,c,cnb},i)=>{ const r=c.ps?clamp(c.act/c.ps,0,1):0; const ests=[x.f.estF,x.f.estM].filter(Boolean).map(e=>{const er=estMap.get(e); const cls=er&&er[2]==='Fisico'?'F':'M'; const fx=(x.f.estFx||{})[cls]; return er?badge(e+(fx&&num(fx.n)?` ·${fx.n}`:''),TYPE_BG[er[1]]||'CCCCCC'):''}).join(' ');
     const rsOn=CBU.rs&&CBU.rs.k===x.key;
-    return `<div class="r cbrow${canGlove(x)?' rsable':''}${actedKeys().includes(x.key)?' acted':''}"${actedKeys().includes(x.key)?' title="Ya usó su Acción esta ronda"':''}${x.src==='jug'&&colorDe(x.uid)?` style="border-left:4px solid ${esc(colorDe(x.uid))}"`:''}>${canGlove(x)?`<div class="rsbtns"><button class="btn sm" data-cb="rs" data-k="${esc(x.key)}" data-m="heal" aria-pressed="${rsOn&&CBU.rs.m==='heal'}">Curar</button><button class="btn sm" data-cb="rs" data-k="${esc(x.key)}" data-m="dmg" aria-pressed="${rsOn&&CBU.rs.m==='dmg'}">Dañar</button></div>`:''}<div style="min-width:0"><img class="cb-foto" src="${esc(fotoDeKey(x.key))}" alt=""><b>${i+1}. ${esc(charName(x.f))}</b> <span class="note">${esc(ownerLabel(x))}</span> ${c.tipos.map(chip).join(' ')} ${ests}${ocBadge(x.f)}
+    return `<div class="r cbrow${canGlove(x)?' rsable':''}${actedKeys().includes(x.key)?' acted':''}${reactActive(x.key)?' reacting':''}"${actedKeys().includes(x.key)?' title="Ya usó su Acción esta ronda"':''}${x.src==='jug'&&colorDe(x.uid)?` style="border-left:4px solid ${esc(colorDe(x.uid))}"`:''}>${canGlove(x)?`<div class="rsbtns"><button class="btn sm" data-cb="rs" data-k="${esc(x.key)}" data-m="heal" aria-pressed="${rsOn&&CBU.rs.m==='heal'}">Curar</button><button class="btn sm" data-cb="rs" data-k="${esc(x.key)}" data-m="dmg" aria-pressed="${rsOn&&CBU.rs.m==='dmg'}">Dañar</button></div>`:''}<div style="min-width:0"><img class="cb-foto" src="${esc(fotoDeKey(x.key))}" alt=""><b>${i+1}. ${esc(charName(x.f))}</b> <span class="note">${esc(ownerLabel(x))}</span> ${c.tipos.map(chip).join(' ')} ${ests}${ocBadge(x.f)}
       <div class="psbar" style="max-width:260px"><i style="width:${r*100}%;background:${vidaColor(r)}"></i></div>
-      <div class="note">PS ${c.act}/${c.ps} · Esquiva ${pct(c.esq)} (${num(x.f.cEsq)}) · Temple ${pct(c.tem)} (${num(x.f.cTem)}) · Vel ${c.vel} ft</div>${c.em.cn.length?`<div class="note cond-cn">${esc(c.em.cn.join(' · '))}</div>`:''}${x.f.orden?`<div class="note cond-cn">Orden ${esc(x.f.orden.n)} de ${esc(x.f.orden.by)}: ${esc(ORDEN_TXT(x.f.orden))} en su siguiente movimiento</div>`:''}</div>
+      <div class="note">PS ${c.act}/${c.ps} · Esquiva ${pct(c.esq)} (${num(x.f.cEsq)}) · Temple ${pct(c.tem)} (${num(x.f.cTem)}) · Vel ${c.vel} ft</div>${c.em.cn.length?`<div class="note cond-cn">${esc(c.em.cn.join(' · '))}</div>`:''}${x.f.orden?`<div class="note cond-cn">Orden ${esc(x.f.orden.n)} de ${esc(x.f.orden.by)}: ${esc(ORDEN_TXT(x.f.orden))} en su siguiente movimiento</div>`:''}${reacBlockHTML(x)}</div>
       <div style="text-align:right"><div class="row" style="justify-content:flex-end;align-items:center;gap:8px;flex-wrap:nowrap">${canGlove(x)?`<select class="eqsel" data-cbeq="${esc(x.key)}" aria-label="Equipo de ${esc(charName(x.f))}">${[0,1,2,3,4].map(n=>`<option value="${n}"${eqOf(x.key)===n?' selected':''}>${n?'Equipo '+n:'Sin Equipo'}</option>`).join('')}</select>`:(eqOf(x.key)?`<span class="pill">Equipo ${eqOf(x.key)}</span>`:'')}<span class="big">${Number.isInteger(c.ini)?c.ini:c.ini.toFixed(1)}</span></div>${cnb?`<div><span class="pill sel" title="Fue quien más Clamor le quitó al rival en la ronda anterior">+${cnb} Concurso</span></div>`:''}${tied.some(t=>t.x===x)?`<div><span class="pill">${CB.ties[x.key]?'d20: '+CB.ties[x.key]:'empate'}</span></div>`:''}${canGlove(x)?`<div><button class="btn sm" data-glove="${esc(x.key)}">Quitar</button></div>`:''}</div>${rsOn?rsPanelHTML(x):''}</div>`; }).join('')+`</div>
     <p class="note">Iniciativa = Velocidad ÷ 5 + DES + SAB (+ Talento del Entrenador). Los empates se definen con 1d20. «Finalizar Ronda» aplica el daño residual, tira las Salvaciones, quita los estados superados y descuenta las rondas del clima, el campo y el entorno. El Master los elige a mano; los jugadores los crean con un movimiento o una Habilidad.</p>`;
   const RL=CB.rondaLog; if(RL&&RL.lines) h+=`<details class="rlog" open><summary>Fin de la ronda ${num(RL.n)-1}</summary><div class="steps-res">${RL.lines.map((l,i)=>`<div class="${l.k||''}${i===RL.lines.length-1?' final':''}">${stepTxt(l.t)}</div>`).join('')||'<div>Nadie tenía estados alterados.</div>'}</div></details>`;
@@ -2655,18 +2676,19 @@ function cbAttackHTML(){
   let h=`<div class="card"><h2>Atacar</h2>`;
   if(!mine.length) return h+`<p class="note">No controlas a ningún combatiente.</p></div>`;
   if(!mine.some(x=>x.key===CBU.atk)){ CBU.atk=mine[0].key; CBU.mv=''; CBU.picking=false; }
-  const x=combatant(CBU.atk); const mvs=(x.f.moves||[]).filter(Boolean);
+  const x=combatant(CBU.atk); let mvs=(x.f.moves||[]).filter(Boolean);
   if(x.key!==CBU.cmdFor){ CBU.cmdFor=x.key; CBU.cmdOpen=false; }
   const hb=x.f.habilidad||'';
   h+=`<div class="grid g3"><label class="f">Personaje<select data-cbf="atk">${mine.map(y=>`<option value="${esc(y.key)}"${y.key===CBU.atk?' selected':''}>${esc(charName(y.f))} · ${esc(ownerLabel(y))}</option>`).join('')}</select></label>${hb?`<div class="f habact"><span>Habilidad</span><button class="btn" data-cb="hab" title="${esc(habMap.get(hb)||'')}">✦ ${esc(habNombre(hb))}</button></div>`:''}</div>`;
   if(hb&&CBU.habMsg&&CBU.habMsg.k===x.key) h+=`<div class="steps-res" style="margin-top:8px">${CBU.habMsg.lines.map(t=>`<div class="ok">${esc(t)}</div>`).join('')}</div>`;
   if(x.f.tipo==='E'&&!mvs.includes('M0000')) mvs.unshift('M0000'); /* Forcejeo: movimiento estándar de todo Entrenador */
+  if(reactActive(x.key)){ mvs=mvs.filter(id=>id===reactOf(x.key).mv); h+=`<p class="note">Reacción: solo puede usar ${esc((atkById.get(reactOf(x.key).mv)||[])[1]||'su movimiento')} y no gasta la Acción.</p>`; }
   if(!mvs.length) return h+`<p class="note">Este personaje no tiene movimientos.</p></div>`;
   h+=`<div class="mvlist">`;
   if(x.f.tipo==='E') h+=`<div class="mvrow cmdrow${CBU.cmdOpen?' on':''}"><div class="mvhead"><button class="mvname" data-cb="cmdopen" aria-expanded="${!!CBU.cmdOpen}" title="Ver las acciones de Entrenador">Comandar</button></div>
       <div class="mvdata">${badge('Sin Tipo','DDDDDD')} <span class="pill">Acción de Entrenador</span></div>
       <div class="mvfx">Toma una acción de entrenador.</div>${CBU.cmdOpen?cmdHTML(x):''}</div>`;
-  for(const id of mvs){ const ai=attackInfo(x,id); if(!ai) continue; const m=ai.mi.m; const on=CBU.picking&&CBU.mv===id; const mode=targetMode(m);
+  for(const id of mvs){ const ai=attackInfo(x,id,reactActive(x.key)&&reactOf(x.key).mv===id); if(!ai) continue; const m=ai.mi.m; const on=CBU.picking&&CBU.mv===id; const mode=targetMode(m);
     h+=`<div class="mvrow${on?' on':''}"><div class="mvhead"><button class="mvname" data-cb="pick" data-mv="${id}" title="Atacar con ${esc(m[1])}">${esc(m[1])}</button>
         <label class="mini" title="Bonus a la Clase de Dado">CD <input type="number" data-cbf="bonus" data-mv="${id}" value="${num(CBU.bon[id])}" aria-label="Bonus CD de ${esc(m[1])}"></label>
         <label class="mini" title="Repeticiones seguidas">Rep. <input type="number" min="0" data-cbf="rep" data-mv="${id}" value="${ai.n}" aria-label="Repeticiones de ${esc(m[1])}"></label></div>
@@ -2824,7 +2846,7 @@ function rollDamage(ai,target,crit,bonus){
   return {val:v,crit,det:`${dd} [${rl.r.join(', ')}] + ${ai.mi.atr} ${ai.mi.ak}${def?' − '+def+(m[3]==='Fisico'?' VIT':' SAB'):''}${crit?' × 2 (crítico)':''}${cm.x2?' × 2':''}${ex?' · '+ex:''}`};
 }
 function doAttack(){
-  const x=combatant(CBU.atk); if(!x||!canEditRef(x)) return; const mvId=CBU.mv; const ai=attackInfo(x,mvId); if(!ai) return; const m=ai.mi.m;
+  const x=combatant(CBU.atk); if(!x||!canEditRef(x)) return; const mvId=CBU.mv; const reac=reactActive(x.key)&&reactOf(x.key).mv===mvId; const ai=attackInfo(x,mvId,reac); if(!ai) return; const m=ai.mi.m;
   const mode=targetMode(m); let tkeys=mode==='none'?[]:CBU.targets.slice();
   const bonus=num(CBU.bon[mvId]);
   /* Movimientos con ronda de preparación o de carga (Excavar, Buceo, Vuelo, Golpe Umbrío, Rayo Solar…): la primera Acción prepara */
@@ -2834,7 +2856,7 @@ function doAttack(){
       const txt=pr.l==='carga'?`${m[1]}: usa esta Acción para cargar y lo lanza con su próxima Acción.`:`${m[1]}: queda ${LUGAR[pr.l].toLowerCase()} y ataca con su próxima Acción. Mientras tanto ${pr.l==='sombra'?'nadie puede golpearlo':'solo lo alcanzan '+ALCANZA[pr.l].join(', ')}.`;
       const last={ts:Date.now(),by:charName(x.f),byKey:x.key,mv:m[1],mvId,tipo:ai.mi.tipo,cls:m[3],rank:m[5],d100:0,prec:ai.prec,hit:false,crit:false,re:false,go:false,steps:[{k:'ok',t:txt}],res:[],selfDone:true};
       CBU.picking=false; CBU.targets=[]; cbWrite({last}); markActed(x.key); logRoll(charName(x.f),`${m[1]}: prepara (${LUGAR[pr.l]})`,null); renderSheet(); return; } }
-  const r=d(100); const steps=[]; const ts=Date.now();
+  const r=d(100); const steps=[]; const ts=Date.now(); if(reac) steps.push({k:'wa',t:'Reacción: no gasta la Acción y el contador de repeticiones no cambia.'});
   const indf=indefensoEnCombate()||(ai.mi.hm.siempre?x:null), siempre=!!indf; /* Indefenso de cualquiera en combate: todo golpea, nadie esquiva */
   const pT=k=>{ const t=combatant(k); return t&&k!==x.key?clamp(ai.prec+condBlanco(m,x.f,t.f).prec,0,100):ai.prec; };
   const best=tkeys.length?Math.max(ai.prec,...tkeys.map(pT)):ai.prec;
@@ -2852,7 +2874,7 @@ function doAttack(){
         if(cn.kind==='causante') steps.push({k:'wa',t:`${cn.est}: la tirada (${r}) supera ${cn.thr}, no puede atacar a quien se lo causó.`}); }
       else steps.push({k:'',t:`${cn.est}: la tirada (${r}) no supera ${cn.thr}, actúa con normalidad.`}); } }
   const res=[];
-  const nf=structuredClone(x.f); CKEY.set(nf,x.key); nf.rep={mv:mvId,n:ai.n+1}; if(nf.repLibre&&ai.n>0) delete nf.repLibre; if(nf.oculto) delete nf.oculto; /* al actuar sale de bajo tierra, del agua o del aire */
+  const nf=structuredClone(x.f); CKEY.set(nf,x.key); if(!reac){ nf.rep={mv:mvId,n:ai.n+1}; if(nf.repLibre&&ai.n>0) delete nf.repLibre; } if(nf.oculto) delete nf.oculto; /* al actuar sale de bajo tierra, del agua o del aire */
   const tx=String(m[11]||''); let recarga=false;
   if(nf.orden&&nf.orden.k!=='esquiva'){ steps.splice(1,0,{k:'ok',t:`Orden ${nf.orden.n} de ${nf.orden.by}: ${ORDEN_TXT(nf.orden)} (se usa en este movimiento).`}); delete nf.orden; }
   let selfNow=false;
@@ -2895,7 +2917,7 @@ function doAttack(){
   const last={ts,by:charName(x.f),byKey:x.key,mv:m[1],mvId,tipo:ai.mi.tipo,cls:m[3],rank:m[5],d100:r,prec:ai.prec,hit,crit,re,go,steps,res,selfDone:selfNow};
   CBU.picking=false; CBU.targets=[]; CBU.colFor='';
   if(dmgMoves(x.f).includes(mvId)){ CL.am=mvId; CL.ca=crit; }
-  cbWrite({last}); if(!(recTier(m)&&ai.n===0)) markActed(x.key);
+  cbWrite({last}); if(reac) reactUsada(x.key); else if(!(recTier(m)&&ai.n===0)) markActed(x.key);
   if(recarga){ const t=TN(); t.debt[x.key]=num(t.debt[x.key])+1; cbWrite({tn:t}); }
   logRoll(charName(x.f),`${m[1]}: d100 [${r}] vs ${ai.prec}% · ${!hit?'falla':!go?'pierde la acción':crit?'crítico':'conecta'}${res.length?' · '+res.map(z=>`${z.name} ${z.heal?'+':''}${z.val??'—'}`).join(' · '):''}`,r);
   renderSheet();
@@ -3089,6 +3111,12 @@ function cbClick(b){
   else if(act==='round'){ document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=true); $('#endConfirm')&&($('#endConfirm').innerHTML=''); $('#roundConfirm').innerHTML=`<button class="btn sm pri" data-cb="roundYes">Sí, terminar la ronda ${num(CB.ronda)}</button> <button class="btn sm" data-cb="roundNo">Cancelar</button>`; }
   else if(act==='roundNo'){ $('#roundConfirm').innerHTML=''; document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=false); }
   else if(act==='roundYes'){ b.disabled=true; endRound(); }
+  else if(act==='reacOpen'){ CBU.reacFor=b.dataset.k; renderSheet(); }
+  else if(act==='reacClose'){ CBU.reacFor=''; renderSheet(); }
+  else if(act==='reacPick'){ const k=b.dataset.k, mv=b.dataset.mv; const x=combatant(k); if(!x||!canReact(x)||!reactMoves(x).some(m=>m[0]===mv)) return;
+    const pos=reactPrio(mv)>0?'arriba':'al final';
+    cbWrite({react:{...(CB.react||{}),[k]:{hasta:num(CB.ronda)+1,mv,r:num(CB.ronda),seq:Date.now()}}},true); CBU.reacFor='';
+    logRoll(charName(x.f),`Reacción: ${(atkById.get(mv)||[])[1]} (${pos}) · bloqueada hasta la ronda ${num(CB.ronda)+1}`,null); renderSheet(); }
   else if(act==='pick'){ const mv=b.dataset.mv; const x=combatant(CBU.atk); const m=atkById.get(mv); if(!x||!m) return; CBU.mv=mv; CBU.targets=[];
     /* movimientos a aliados: se marcan los del mismo Equipo, pero se pueden quitar (distancias en el mapa) */
     const al=combatants().filter(y=>y.key!==x.key&&aliados(y.key,x.key)).map(y=>y.key);
@@ -3849,7 +3877,7 @@ async function boot(){
     if(S.uid&&!S.owner&&!enMesa(S.uid)){ const otra=misMesas()[0]; if(otra&&num(otra.id)!==MESA) cambiarMesa(num(otra.id)); else showBanner('Aún no participas en ninguna mesa. Pide al Master que te agregue.'); }
     renderWho(); onRemote(); },e=>console.warn(e));
   S.db.doc('config/mesa').onSnapshot(s=>{ S.masters=(s.exists&&s.data().masters)||[]; aplicarMiembros(); buildDexList(); $('#tabMaster').hidden=!isMaster(); onRemote(); if(isMaster()) subMaster(); },e=>console.warn(e));
-  S.db.doc('combate/actual').onSnapshot(s=>{ const dd=s.exists?s.data():{}; CB.exists=s.exists; CB.parts=dd.parts||[]; CB.snaps=dd.snaps||{}; CB.ties=dd.ties||{}; CB.last=dd.last||null; CB.lastFx=dd.lastFx||{}; CB.ronda=num(dd.ronda)||1; /* el combate empieza en la Ronda 1 */ CB.rondaLog=dd.rondaLog||null; CB.cond=dd.cond||{}; CB.voto=dd.voto||null; CB.eq=dd.eq||{}; CB.acted=dd.acted||null; CB.tn=dd.tn||null;
+  S.db.doc('combate/actual').onSnapshot(s=>{ const dd=s.exists?s.data():{}; CB.exists=s.exists; CB.parts=dd.parts||[]; CB.snaps=dd.snaps||{}; CB.ties=dd.ties||{}; CB.last=dd.last||null; CB.lastFx=dd.lastFx||{}; CB.ronda=num(dd.ronda)||1; /* el combate empieza en la Ronda 1 */ CB.rondaLog=dd.rondaLog||null; CB.cond=dd.cond||{}; CB.voto=dd.voto||null; CB.eq=dd.eq||{}; CB.acted=dd.acted||null; CB.tn=dd.tn||null; CB.react=dd.react||{};
     if(missingSpecies()) reloadEspecies(); /* las copias de los Pokémon del Master traen especies que aún no se cargaron */
     if(S.view==='combate'){ renderList(); safeSheet(); } else if(S.view==='mesa'||S.view==='master') renderList(); },e=>console.warn(e));
   try{ S.db.doc('concurso/actual').onSnapshot(s=>{ CN.exists=s.exists; cnRemote(s.exists?s.data():{});
