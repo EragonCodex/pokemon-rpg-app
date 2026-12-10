@@ -995,7 +995,7 @@ function renderSheet(){
   const imgSrc = f.img || (isP?speciesImg(f):'');
   const img = imgSrc?`<img src="${esc(imgSrc)}" alt="Imagen de ${esc(f.nombre||'la ficha')}" onerror="this.onerror=null;this.style.visibility='hidden'">`:`<span>${S.ro?'Sin imagen':'Agrega una imagen'}</span>`;
   h+=`<div class="card"><div class="head"><div><div class="portrait">${img}${S.ro?'':`<label for="imgIn">${f.img?'Cambiar':'Subir'} imagen</label><input type="file" id="imgIn" accept="image/*">`}</div>${S.ro?'':'<button class="btn sm restore" data-act="restore" title="Daño 0, intentos 0, IC, bonos y estados a 0, repeticiones reiniciadas">Restaurar Todo</button><span id="restoreConfirm"></span>'}${isP?'<div class="psub" data-c="psub"></div>':`<div class="pdest">P. Destino<b data-c="pdv">${num(f.pd)}/3</b>Quedan <input type="number" min="0" max="6" data-f="pd" value="${num(f.pd)}" ${S.ro?'disabled':''} aria-label="Puntos de Destino"></div>`}</div><div style="min-width:0">
-    <div class="kind">${kind}${S.ro?' · solo lectura':''}${isLocked(f)?' · <span class="lockpill" title="El Master fijó esta ficha: Habilidad, Atributos (salvo el bonus), Talentos y Méritos y Defectos no se pueden cambiar, y para los jugadores la Experiencia no cambia y la Mochila solo deja usar, equipar o quitar objetos">🔒 Fijada</span>':''}</div><div class="headline">
+    <div class="kind">${kind}${S.ro?' · solo lectura':''}${isLocked(f)?' · <span class="lockpill" title="El Master fijó esta ficha: Habilidad, Atributos (salvo el bonus), Talentos, Movimientos y Méritos y Defectos no se pueden cambiar, y para los jugadores la Experiencia no cambia y la Mochila solo deja usar, equipar o quitar objetos">🔒 Fijada</span>':''}</div><div class="headline">
     <span class="namewrap">${genderBtn(f)}<input class="name" data-f="nombre" value="${esc(f.nombre)}" placeholder="${isP?(dx?esc(dx[1]):'Apodo'):'Nombre'}" aria-label="Nombre" ${S.ro?'disabled':''}></span>
     <span data-c="tipos"></span>${f.img&&!S.ro?'<button class="btn sm" data-act="rmImg">Quitar imagen</button>':''}</div>
     <div class="grid ${isP?'g3':'g4'}" style="margin-top:12px">`;
@@ -1616,14 +1616,14 @@ function renderTool(){
 const LOCK_SVG=on=>on?'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>'
   :'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7"/></svg>';
 const isLocked=f=>!!(f&&f.bloq);
-const LOCK_RX=/^(habilidad|attr\.[A-Z]{3}\.r|tal\.|meritos\.|defectos\.|rasgoOp\.)/;
+const LOCK_RX=/^(habilidad|attr\.[A-Z]{3}\.r|tal\.|meritos\.|defectos\.|rasgoOp\.|moves\.)/;
 /* Mochila, Vínculo y Experiencia: con la ficha fijada se bloquean solo para jugadores, nunca para los Masters */
 const LOCK_JUG_RX=/^(mochila\.\d+\.(obj|peso|precio|efecto))$/;
 const lockJug=f=>isLocked(f)&&!isMaster();
 function lockBtn(x){ const on=isLocked(x.f); return `<button class="lockbtn${on?' on':''}" data-lock="${esc(refKey(x))}" aria-pressed="${on}" title="${on?'Desbloquear':'Fijar'} la ficha de ${esc(charName(x.f))}" aria-label="${on?'Desbloquear':'Fijar'} la ficha de ${esc(charName(x.f))}">${LOCK_SVG(on)}</button>`; }
 function toolBloq(){
   const row=(x,sub)=>`<div class="lkrow${sub?' sub':''}${isLocked(x.f)?' on':''}"><span class="n">${esc(charName(x.f))}</span><span class="note">${x.f.tipo==='E'?'Entrenador':'Pokémon'}${x.f.lugar==='caja'?' · caja':''}</span>${lockBtn(x)}</div>`;
-  let h=`<div class="card"><h2>Bloquear Fichas</h2><p class="note">Una ficha fijada ya no deja cambiar su <b>Habilidad</b>, sus <b>Atributos</b> (el bonus sí), sus <b>Talentos</b> ni sus <b>Méritos y Defectos</b>, y su <b>Mochila</b> solo deja usar (bajar la cantidad), equipar o quitar objetos: lo nuevo se compra en la Tienda. Vale para todos, Masters incluidos: para editarla, desbloquéala aquí.</p></div>`;
+  let h=`<div class="card"><h2>Bloquear Fichas</h2><p class="note">Una ficha fijada ya no deja cambiar su <b>Habilidad</b>, sus <b>Atributos</b> (el bonus sí), sus <b>Talentos</b>, sus <b>Movimientos</b> ni sus <b>Méritos y Defectos</b>, y su <b>Mochila</b> solo deja usar (bajar la cantidad), equipar o quitar objetos: lo nuevo se compra en la Tienda. Vale para todos, Masters incluidos: para editarla, desbloquéala aquí.</p></div>`;
   const uids=Object.keys(S.players).sort((a,b)=>String(S.players[a].alias).localeCompare(String(S.players[b].alias)));
   for(const u of uids){ const pool=poolOf('jug',u); if(!pool.length) continue;
     const tr=pool.filter(x=>x.f.tipo==='E'); const ids=new Set(tr.map(t=>t.id)); const loose=pool.filter(x=>x.f.tipo==='P'&&!ids.has(x.f.entrenador));
@@ -1787,11 +1787,11 @@ const uniq=(i)=>[...new Set(D.atk.map(a=>a[i]).filter(x=>x&&x!=='-'))].sort();
 const CATS=[...new Set(D.atk.flatMap(a=>String(a[13]||'').split(/[,;]\s*/)).map(s=>s.trim()).filter(x=>x&&x!=='-'))].sort();
 function toolMov(){
   const fl=T.fl; const q=T.q.toLowerCase();
-  const res=D.atk.filter(a=>vistaVe('mov',a[0])&&(!q||a[1].toLowerCase().includes(q)||String(a[11]).toLowerCase().includes(q))&&(!fl.niv||a[5]===fl.niv)&&(!fl.tipo||a[2]===fl.tipo)&&(!fl.clase||a[3]===fl.clase)&&(!fl.atr||a[4]===fl.atr)&&(!fl.cat||String(a[13]).includes(fl.cat))&&(!fl.con||a[14]===fl.con));
+  const res=D.atk.filter(a=>vistaVe('mov',a[0])&&(!q||a[1].toLowerCase().includes(q)||String(a[11]).toLowerCase().includes(q))&&(!fl.niv||a[5]===fl.niv)&&(!fl.tipo||a[2]===fl.tipo)&&(!fl.clase||a[3]===fl.clase)&&(!fl.atr||a[4]===fl.atr)&&(!fl.cat||String(a[13]).includes(fl.cat))&&(!fl.con||a[14]===fl.con)&&(!fl.dist||a[10]===fl.dist));
   const sel=(k,lbl,list)=>`<label class="f">${lbl}<select data-fl="${k}">${opts(list,fl[k],'Todos')}</select></label>`;
   let h=`<div class="card"><h2>Buscador de movimientos</h2><div class="grid g4">
     <label class="f">Nombre o efecto<input id="mq" value="${esc(T.q)}" placeholder="p. ej. Quemado"></label>
-    ${sel('niv','Nivel',RANGOS)}${sel('tipo','Tipo',uniq(2))}${sel('clase','Clase',uniq(3))}${sel('atr','Atributo',uniq(4))}${sel('cat','Categoría',CATS)}${sel('con','Concurso',uniq(14))}
+    ${sel('niv','Nivel',RANGOS)}${sel('tipo','Tipo',uniq(2))}${sel('clase','Clase',uniq(3))}${sel('atr','Atributo',uniq(4))}${sel('cat','Categoría',CATS)}${sel('con','Concurso',uniq(14))}${sel('dist','Distancia',uniq(10))}
     <div class="f" style="justify-content:end"><span class="pill">${res.length} movimientos</span></div></div>${(VLAST.mov=res.map(a=>a[0]),vistaBar('mov',VLAST.mov,'los movimientos'))}</div>
     <div class="card"><div class="tw"><table class="mtable"><thead><tr><th></th>${MCOLS.map(([lbl,i])=>{ const on=T.msort.col===i&&T.msort.dir; return `<th><button class="sortbtn" data-msort="${i}" aria-sort="${on?(T.msort.dir>0?'ascending':'descending'):'none'}">${lbl}<span class="arw">${on?(T.msort.dir>0?' ▲':' ▼'):''}</span></button></th>`; }).join('')}</tr></thead><tbody>`;
   if(T.msort.col!==''&&T.msort.dir){ const i=num(T.msort.col), dir=T.msort.dir; const key=a=>{ const v=i===5?ri(a[5]):a[i]; return v===''||v==='-'||v==null?null:v; };
