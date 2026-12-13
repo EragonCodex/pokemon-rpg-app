@@ -924,9 +924,9 @@ function renderList(){
   } else if(S.view==='mesa'){
     h+=`<div class="grp"><h3>Mesa</h3><div class="items"><button class="item" data-hist="1" aria-current="${S.open?.src==='hist'}"><span class="n">Historial de dados</span><span class="pill">${allRolls().length}</span></button></div></div>`;
     const bitMesa=Object.entries(S.bit).filter(([,f])=>bitVisible(f)).map(([id,f])=>({src:'bit',uid:null,id,f})).sort((a,b)=>(b.f.fecha||'').localeCompare(a.f.fecha||'')||(b.f.creado||'').localeCompare(a.f.creado||''));
-    h+=`<div class="grp"><h3>Bitácora</h3><div class="items">${bitMesa.map(noteItem).join('')||'<p class="note">Sin registros todavía.</p>'}</div></div>`;
-    const uids=sortByOrder(Object.keys(S.players).sort((a,b)=>(a===S.uid)-(b===S.uid)||String(S.players[a].alias).localeCompare(String(S.players[b].alias))),'mesa',u=>u);
     const catOpen=k=>S.folders['cat|'+k]!==false;
+    h+=`<details class="fold cat" data-fold="cat|bitacora" ${catOpen('bitacora')?'open':''}><summary><span>Bitácora</span> <span class="pill">${bitMesa.length}</span></summary><div class="items">${bitMesa.map(noteItem).join('')||'<p class="note">Sin registros todavía.</p>'}</div></details>`;
+    const uids=sortByOrder(Object.keys(S.players).sort((a,b)=>(a===S.uid)-(b===S.uid)||String(S.players[a].alias).localeCompare(String(S.players[b].alias))),'mesa',u=>u);
     h+=`<details class="fold cat" data-fold="cat|fichas" ${catOpen('fichas')?'open':''}><summary><span>Fichas</span></summary><div class="dlist" data-scope="mesa">`;
     for(const u of uids){ const g=groupHTML(poolOf('jug',u).filter(x=>x.f.enMesa!==false),'mesa.'+u);
       h+=`<div class="grp ditem" data-drag="${esc(u)}"><h3><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="grip" data-grip title="Arrastra para ordenar" aria-label="Arrastrar a ${esc(S.players[u].alias||'Jugador')}">⋮⋮</span>${puntoDe(u)}${fotoDe(u)?`<img class="av" src="${esc(fotoDe(u))}" alt="">`:''}<span${colorDe(u)?` style="color:${esc(colorDe(u))}"`:''}>${esc(S.players[u].alias||'Jugador')}</span>${u===S.uid?' (tú)':''}${S.masters.includes(u)?' · Master':''}</span></h3><div class="items">${(g.h+g.loose)||'<p class="note">Sin fichas.</p>'}</div></div>`; }
@@ -1617,14 +1617,20 @@ function toolExp(){
     <div class="row" style="gap:8px;margin-top:10px;justify-content:flex-end;flex-wrap:wrap"><input id="expNewCol" placeholder="Nombre de la nueva columna" aria-label="Nombre de la nueva columna"><button class="btn sm" data-expact="addcol">+ Columna</button><button class="btn" data-expact="reset">Resetear</button><button class="btn pri" data-expact="apply">Aplicar</button></div>
     <p class="note">Las dos tablas se conservan al cambiar entre ellas. Aplicar suma los subtotales a cada personaje (Experiencia a Entrenadores y Pokémon; Exp. Vínculo solo a Pokémon) y guarda un registro en la Bitácora. Resetear limpia las dos tablas.</p></div>`; }
 function expDetalle(tab,k){ const D=expVals(tab); const parts=expCols(tab).filter(c=>num((D[k]||{})[c])!==0).map(c=>`${c} ${sg(num((D[k]||{})[c]))}`); if(!parts.length) return '—'; return `${parts.join(' + ')} = ${sg(expSum(tab,k))}`; }
-function expApply(){ const lines=[], hoy=new Date().toISOString().slice(0,10); let n=0;
-  for(const x of expTrainers()){ const se=expSum('exp',refKey(x));
-    if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; saveFicha(x,f2); lines.push(`${charName(x.f)}:`,`   • Experiencia: ${expDetalle('exp',refKey(x))}`); n++; }
-    for(const p of expTeam(x)){ const pk=refKey(p), sE=expSum('exp',pk), sV=expSum('vin',pk); if(!sE&&!sV) continue;
+function expApply(){ const bloques=[], hoy=new Date().toISOString().slice(0,10); let n=0;
+  /* texto de la Bitácora: nombre del Entrenador en negrita con su total, equipo sangrado (3 espacios) con su total y detalle debajo */
+  for(const x of expTrainers()){ const se=expSum('exp',refKey(x)); const equipo=[]; const team=expTeam(x);
+    if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; saveFicha(x,f2); n++; }
+    team.forEach((p,i)=>{ const pk=refKey(p), sE=expSum('exp',pk), sV=expSum('vin',pk); if(!sE&&!sV) return;
       const f3=structuredClone(p.f); if(sE) f3.exp=num(f3.exp)+sE; if(sV){ syncVinc(f3); f3.expVinc=num(f3.expVinc)+sV; syncVinc(f3); }
-      saveFicha(p,f3); lines.push(`${charName(p.f)}:`,`   • Experiencia: ${expDetalle('exp',pk)}`,`   • Vínculo: ${expDetalle('vin',pk)}`); n++; } }
+      saveFicha(p,f3); n++;
+      const tot=[sE?`+${sE} EXP`:'',sV?`+${sV} Vínculo`:''].filter(Boolean).join(' ; ');
+      equipo.push(`   **${i+1}. ${charName(p.f)}:** **${tot}**`,`   Experiencia: ${expDetalle('exp',pk)}`,`   Vínculo: ${expDetalle('vin',pk)}`); });
+    if(!se&&!equipo.length) continue;
+    const cab=se?`**${charName(x.f)}: +${se} EXP**`:`**${charName(x.f)}:**`;
+    bloques.push([cab,...(se?[`Experiencia: ${expDetalle('exp',refKey(x))}`]:[]),...equipo].join('\n')); }
   if(!n){ setStatus('No hay subtotales para aplicar'); return; }
-  createDoc('bit',{autor:S.uid,vis:'todos',titulo:`Experiencia · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:lines.join('\n'),creado:new Date().toISOString()});
+  createDoc('bit',{autor:S.uid,vis:'todos',titulo:`Experiencia · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:bloques.join('\n\n'),creado:new Date().toISOString()});
   expClear(); render(); }
 function renderTool(){
   return ({mov:toolMov,hab:toolHab,pre:toolPre,ras:toolRas,dex:toolDex,gen:toolGen,genE:toolGenE,dados:toolDados,exp:isMaster()?toolExp:toolDex,bloq:isMaster()?toolBloq:toolDex,kits:isMaster()?toolKits:toolDex}[S.tool]||toolDex)();
