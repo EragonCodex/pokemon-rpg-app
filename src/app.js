@@ -1618,16 +1618,16 @@ function toolExp(){
     <p class="note">Las dos tablas se conservan al cambiar entre ellas. Aplicar suma los subtotales a cada personaje (Experiencia a Entrenadores y Pokémon; Exp. Vínculo solo a Pokémon) y guarda un registro en la Bitácora. Resetear limpia las dos tablas.</p></div>`; }
 function expDetalle(tab,k){ const D=expVals(tab); const parts=expCols(tab).filter(c=>num((D[k]||{})[c])!==0).map(c=>`${c} ${sg(num((D[k]||{})[c]))}`); if(!parts.length) return '—'; return `${parts.join(' + ')} = ${sg(expSum(tab,k))}`; }
 function expApply(){ const bloques=[], hoy=new Date().toISOString().slice(0,10); let n=0;
-  /* texto de la Bitácora: nombre del Entrenador en negrita con su total, equipo sangrado (3 espacios) con su total y detalle debajo */
+  /* texto de la Bitácora: 👤 Entrenador con su total, 🔰 Pokémon sangrado (3 espacios) con su total y detalle debajo */
   for(const x of expTrainers()){ const se=expSum('exp',refKey(x)); const equipo=[]; const team=expTeam(x);
     if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; saveFicha(x,f2); n++; }
     team.forEach((p,i)=>{ const pk=refKey(p), sE=expSum('exp',pk), sV=expSum('vin',pk); if(!sE&&!sV) return;
       const f3=structuredClone(p.f); if(sE) f3.exp=num(f3.exp)+sE; if(sV){ syncVinc(f3); f3.expVinc=num(f3.expVinc)+sV; syncVinc(f3); }
       saveFicha(p,f3); n++;
       const tot=[sE?`+${sE} EXP`:'',sV?`+${sV} Vínculo`:''].filter(Boolean).join(' ; ');
-      equipo.push(`   **${i+1}. ${charName(p.f)}:** **${tot}**`,`   Experiencia: ${expDetalle('exp',pk)}`,`   Vínculo: ${expDetalle('vin',pk)}`); });
+      equipo.push(`   🔰 ${i+1}. ${charName(p.f)}: ${tot}`,`   Experiencia: ${expDetalle('exp',pk)}`,`   Vínculo: ${expDetalle('vin',pk)}`); });
     if(!se&&!equipo.length) continue;
-    const cab=se?`**${charName(x.f)}: +${se} EXP**`:`**${charName(x.f)}:**`;
+    const cab=se?`👤 ${charName(x.f)}: +${se} EXP`:`👤 ${charName(x.f)}:`;
     bloques.push([cab,...(se?[`Experiencia: ${expDetalle('exp',refKey(x))}`]:[]),...equipo].join('\n')); }
   if(!n){ setStatus('No hay subtotales para aplicar'); return; }
   createDoc('bit',{autor:S.uid,vis:'todos',titulo:`Experiencia · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:bloques.join('\n\n'),creado:new Date().toISOString()});
