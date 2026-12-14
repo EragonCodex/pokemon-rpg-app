@@ -1168,7 +1168,7 @@ function fillComputed(){
   const f=S.cur; if(!f||f.tipo===undefined) return; const c=calc(f); const isP=f.tipo==='P'; const dx=isP?dexById.get(f.especie):null;
   const set=(k,v)=>document.querySelectorAll(`[data-c="${k}"]`).forEach(e=>e.innerHTML=v);
   set('tipos',c.tipos.map(chip).join(' '));
-  set('sub', isP? (dx?'':'Elige una especie para calcular la ficha.') : `${rankChip(f.rango)} · bonus de rango +${rb(f.rango)}`);
+  set('sub', isP? (dx?'':'Elige una especie para calcular la ficha.') : `${rankChip(f.rango)} · bonus de rango +${rb(f.rango)}<br>Experiencia ganada histórica: <b>${num(f.expHist)}</b>`);
   if(isP){ set('psub', dx?`<div><span>Etapa</span> ${esc(dx[5])}</div><div><span>Nivel</span> ${rankChip(dx[6])}</div><div><span>Región</span> ${esc(dx[18])}</div>`:''); set('tmov', dx?`<b>Movimiento:</b> ${esc(dx[7])} (${dx[8]} ft)`:''); }
   set('ps',`${c.act}<span class="note"> / ${c.ps}</span>`);
   const r=c.ps?clamp(c.act/c.ps,0,1):0; const pb=document.querySelector('[data-c="psbar"]'); if(pb){pb.style.width=(r*100)+'%';pb.style.background=vidaColor(r);}
@@ -1619,8 +1619,8 @@ function toolExp(){
 function expDetalle(tab,k){ const D=expVals(tab); const parts=expCols(tab).filter(c=>num((D[k]||{})[c])!==0).map(c=>`${c} ${sg(num((D[k]||{})[c]))}`); if(!parts.length) return '—'; return `${parts.join(' + ')} = ${sg(expSum(tab,k))}`; }
 function expApply(){ const bloques=[], hoy=new Date().toISOString().slice(0,10); let n=0;
   /* texto de la Bitácora: 👤 Entrenador con su total, 🔰 Pokémon sangrado (3 espacios) con su total y detalle debajo */
-  for(const x of expTrainers()){ const se=expSum('exp',refKey(x)); const equipo=[]; const team=expTeam(x);
-    if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; saveFicha(x,f2); n++; }
+  for(const x of expTrainers()){ const se=expSum('exp',refKey(x)); const equipo=[]; const team=expTeam(x); let hist=null;
+    if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; f2.expHist=num(f2.expHist)+se; hist=f2.expHist; saveFicha(x,f2); n++; }
     team.forEach((p,i)=>{ const pk=refKey(p), sE=expSum('exp',pk), sV=expSum('vin',pk); if(!sE&&!sV) return;
       const f3=structuredClone(p.f); if(sE) f3.exp=num(f3.exp)+sE; if(sV){ syncVinc(f3); f3.expVinc=num(f3.expVinc)+sV; syncVinc(f3); }
       saveFicha(p,f3); n++;
@@ -1628,7 +1628,7 @@ function expApply(){ const bloques=[], hoy=new Date().toISOString().slice(0,10);
       equipo.push(`   🔰 ${i+1}. ${charName(p.f)}: ${tot}`,`   Experiencia: ${expDetalle('exp',pk)}`,`   Vínculo: ${expDetalle('vin',pk)}`); });
     if(!se&&!equipo.length) continue;
     const cab=se?`👤 ${charName(x.f)}: +${se} EXP`:`👤 ${charName(x.f)}:`;
-    bloques.push([cab,...(se?[`Experiencia: ${expDetalle('exp',refKey(x))}`]:[]),...equipo].join('\n')); }
+    bloques.push([cab,...(se?[`Experiencia: ${expDetalle('exp',refKey(x))}`,`Experiencia ganada histórica: ${hist}`]:[]),...equipo].join('\n')); }
   if(!n){ setStatus('No hay subtotales para aplicar'); return; }
   createDoc('bit',{autor:S.uid,vis:'todos',titulo:`Experiencia · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:bloques.join('\n\n'),creado:new Date().toISOString()});
   expClear(); render(); }
