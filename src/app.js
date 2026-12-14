@@ -923,7 +923,7 @@ function renderList(){
           h+=`<details class="fold cat" data-fold="${esc('lazy|'+u)}" ${S.folders['lazy|'+u]===true?'open':''}><summary>${head}</summary><div class="items">${gu?((gu.h+gu.loose)||'<p class="note">Sin fichas.</p>'):'<p class="note">Abre esta sección para cargar sus fichas.</p>'}</div></details>`; } } }
   } else if(S.view==='mesa'){
     h+=`<div class="grp"><h3>Mesa</h3><div class="items"><button class="item" data-hist="1" aria-current="${S.open?.src==='hist'}"><span class="n">Historial de dados</span><span class="pill">${allRolls().length}</span></button></div></div>`;
-    const bitMesa=Object.entries(S.bit).filter(([,f])=>bitVisible(f)).map(([id,f])=>({src:'bit',uid:null,id,f})).sort((a,b)=>(b.f.fecha||'').localeCompare(a.f.fecha||'')||(b.f.creado||'').localeCompare(a.f.creado||''));
+    const bitMesa=Object.entries(S.bit).filter(([,f])=>bitVis(f)==='todos').map(([id,f])=>({src:'bit',uid:null,id,f})).sort((a,b)=>(b.f.fecha||'').localeCompare(a.f.fecha||'')||(b.f.creado||'').localeCompare(a.f.creado||''));
     const catOpen=k=>S.folders['cat|'+k]!==false;
     h+=`<details class="fold cat" data-fold="cat|bitacora" ${catOpen('bitacora')?'open':''}><summary><span>Bitácora</span> <span class="pill">${bitMesa.length}</span></summary><div class="items">${bitMesa.map(noteItem).join('')||'<p class="note">Sin registros todavía.</p>'}</div></details>`;
     const uids=sortByOrder(Object.keys(S.players).sort((a,b)=>(a===S.uid)-(b===S.uid)||String(S.players[a].alias).localeCompare(String(S.players[b].alias))),'mesa',u=>u);
@@ -1617,7 +1617,7 @@ function toolExp(){
     <div class="row" style="gap:8px;margin-top:10px;justify-content:flex-end;flex-wrap:wrap"><input id="expNewCol" placeholder="Nombre de la nueva columna" aria-label="Nombre de la nueva columna"><button class="btn sm" data-expact="addcol">+ Columna</button><button class="btn" data-expact="reset">Resetear</button><button class="btn pri" data-expact="apply">Aplicar</button></div>
     <p class="note">Las dos tablas se conservan al cambiar entre ellas. Aplicar suma los subtotales a cada personaje (Experiencia a Entrenadores y Pokémon; Exp. Vínculo solo a Pokémon) y guarda un registro en la Bitácora. Resetear limpia las dos tablas.</p></div>`; }
 function expDetalle(tab,k){ const D=expVals(tab); const parts=expCols(tab).filter(c=>num((D[k]||{})[c])!==0).map(c=>`${c} ${sg(num((D[k]||{})[c]))}`); if(!parts.length) return '—'; return `${parts.join(' + ')} = ${sg(expSum(tab,k))}`; }
-function expApply(){ const bloques=[], hoy=new Date().toISOString().slice(0,10); let n=0;
+function expApply(){ const det=(t,k)=>expDetalle(t,k).replace(/ = \S+$/,''); const bloques=[], hoy=new Date().toISOString().slice(0,10); let n=0;
   /* texto de la Bitácora: 👤 Entrenador con su total, 🔰 Pokémon sangrado (3 espacios) con su total y detalle debajo */
   for(const x of expTrainers()){ const se=expSum('exp',refKey(x)); const equipo=[]; const team=expTeam(x); let hist=null;
     if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; f2.expHist=num(f2.expHist)+se; hist=f2.expHist; saveFicha(x,f2); n++; }
@@ -1625,10 +1625,10 @@ function expApply(){ const bloques=[], hoy=new Date().toISOString().slice(0,10);
       const f3=structuredClone(p.f); if(sE) f3.exp=num(f3.exp)+sE; if(sV){ syncVinc(f3); f3.expVinc=num(f3.expVinc)+sV; syncVinc(f3); }
       saveFicha(p,f3); n++;
       const tot=[sE?`+${sE} EXP`:'',sV?`+${sV} Vínculo`:''].filter(Boolean).join(' ; ');
-      equipo.push(`   🔰 ${i+1}. ${charName(p.f)}: ${tot}`,`   Experiencia: ${expDetalle('exp',pk)}`,`   Vínculo: ${expDetalle('vin',pk)}`); });
+      equipo.push(`   🔰 ${i+1}. ${charName(p.f)}: ${tot}`,`   Experiencia: ${det('exp',pk)}`,`   Vínculo: ${det('vin',pk)}`); });
     if(!se&&!equipo.length) continue;
     const cab=se?`👤 ${charName(x.f)}: +${se} EXP`:`👤 ${charName(x.f)}:`;
-    bloques.push([cab,...(se?[`Experiencia: ${expDetalle('exp',refKey(x))}`,`Experiencia ganada histórica: ${hist}`]:[]),...equipo].join('\n')); }
+    bloques.push([cab,...(se?[`Experiencia: ${det('exp',refKey(x))}`,`Experiencia ganada histórica: ${hist}`]:[]),...equipo].join('\n')); }
   if(!n){ setStatus('No hay subtotales para aplicar'); return; }
   createDoc('bit',{autor:S.uid,vis:'todos',titulo:`Experiencia · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:bloques.join('\n\n'),creado:new Date().toISOString()});
   expClear(); render(); }
