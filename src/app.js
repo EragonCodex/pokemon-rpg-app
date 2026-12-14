@@ -943,7 +943,7 @@ function renderList(){
       /* un Pokémon con Entrenador va en el equipo de ese Entrenador, nunca también en Salvajes */
     const npcs=pool.filter(x=>x.f.cat!=='salvaje'||!!x.f.entrenador); const wild=pool.filter(x=>x.f.cat==='salvaje'&&!x.f.entrenador);
     const bits=Object.entries(S.bit).filter(([,f])=>bitVisible(f)).map(([id,f])=>({src:'bit',uid:null,id,f})).sort((a,b)=>(b.f.fecha||'').localeCompare(a.f.fecha||'')||(b.f.creado||'').localeCompare(a.f.creado||''));
-    h+=`<div class="grp"><h3>Bitácora y notas ${S.canWrite?'<button class="btn sm" data-act="newBit">+ Entrada</button>':''}</h3><div class="items">${notesBlock('__bit',bits,'Resúmenes de sesión y notas de los Masters. Cada entrada puede quedar solo para ti.')}</div></div>`;
+    h+=`<div class="grp"><h3>Bitácora y notas ${S.canWrite?'<button class="btn sm" data-act="newBit">+ Entrada</button>':''}</h3><div class="items">${notesBlock('__bit',bits,'Resúmenes de sesión y notas de los Masters. Cada entrada puede quedar solo para ti.',true)}</div></div>`;
     h+=`<div class="grp"><h3>NPC ${S.canWrite?'<button class="btn sm" data-act="newNpc" data-folder="">+ NPC</button>':''}</h3>
       ${S.canWrite?`<div class="row" style="margin-bottom:6px"><input id="newFolder" class="btn" style="flex:1;min-width:0;text-align:left" placeholder="Nueva carpeta (p. ej. Gimnasio Plateada)" aria-label="Nombre de la carpeta"><button class="btn sm" data-act="newFolderNpc">Crear</button></div>`:''}
       ${folderHTML(npcs,'newNpc')||'<p class="note">Entrenadores y Pokémon de NPC, ordenados por carpeta.</p>'}</div>`;
@@ -1155,7 +1155,7 @@ function noteHTML(f){
   const isBit=S.open.src==='bit'; mkDL('dl-nfold',carpetasNotas(isBit?'__bit':S.open.uid));
   return `<div class="card"><div class="kind">${isBit?'Bitácora del Master':'Nota de '+esc(S.players[S.open.uid]?.alias||'jugador')}${S.ro?' · solo lectura':''}</div>
     <div class="headline"><input class="name" data-f="titulo" value="${esc(f.titulo||'')}" placeholder="Título" aria-label="Título" ${S.ro?'disabled':''}>${!isBit&&!S.ro?'<button class="btn sm" data-act="avisar" title="Resalta la nota en la lista de los jugadores que elijas hasta que la abran">🔔 Avisar</button>':''}</div>
-    <div class="grid g3" style="margin-top:12px">${field('Fecha','fecha',f.fecha||'','date')}${isBit?field('Tipo','clase',opts(['Sesión','Nota','Trama','Lugar','Personaje'],f.clase||'Sesión'),'sel'):`<label class="f">Carpeta<input data-f="carpeta" list="dl-nfold" value="${esc(f.carpeta||'')}" placeholder="Sin carpeta" ${S.ro?'disabled':''} title="Agrupa la nota en esa carpeta dentro de Mesa; vacío la deja suelta"></label>`}</div>
+    <div class="grid g3" style="margin-top:12px">${field('Fecha','fecha',f.fecha||'','date')}${isBit?field('Tipo','clase',opts(['Sesión','Nota','Trama','Lugar','Personaje'],f.clase||'Sesión'),'sel'):''}<label class="f">Carpeta<input data-f="carpeta" list="dl-nfold" value="${esc(f.carpeta||'')}" placeholder="Sin carpeta" ${S.ro?'disabled':''} title="Agrupa la entrada en esa carpeta; vacío la deja suelta"></label></div>
     <div style="margin-top:10px">${field('Texto','texto',f.texto||'','area',16)}</div>
     ${visHTML(f,isBit)}</div>
     ${S.ro||(!isBit&&S.open.uid!==S.uid&&!isMaster())?'':`<div class="row"><button class="btn danger" data-act="del">Borrar</button><span id="delConfirm"></span></div>`}`;
