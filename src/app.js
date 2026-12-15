@@ -1971,7 +1971,7 @@ const ETAPA_LBL={Bebe:'Bebé',Basico:'Básico',Unica:'Única',Evolucion:'Evoluci
 const habsDe=r=>[r[15],r[16],r[17]].filter(x=>x&&x!=='-').map(x=>String(x).toLowerCase());
 function genPool(){
   const g=T.g; const R=g.rango?ri(g.rango):Infinity;
-  return D.dex.filter(r=>{ if(!(isMaster()||visFor(r[0]))) return false; if(ri(r[6])>R) return false;
+  return D.dex.filter(r=>{ if(!(isMaster()||visFor(r[0]))) return false; if(R!==Infinity&&ri(r[6])!==R) return false; /* Rango exacto de la BBDD */
     const ts=dexTypes(r);
     if(g.t1&&g.t2){ if(!(ts.includes(g.t1)&&ts.includes(g.t2))) return false; }
     else if(g.t1||g.t2){ if(!ts.includes(g.t1||g.t2)) return false; }
