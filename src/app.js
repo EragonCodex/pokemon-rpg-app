@@ -2005,7 +2005,7 @@ function genPool(){
   const g=T.g; const R=g.rango?ri(g.rango):Infinity;
   /* Especie fija: ignora todos los demás filtros */
   const E=espSel(); if(E) return D.dex.filter(r=>E.includes(r[0]));
-  return D.dex.filter(r=>{ if(!(isMaster()||visFor(r[0]))) return false; if(ri(r[6])>R) return false;
+  return D.dex.filter(r=>{ if(!(isMaster()||visFor(r[0]))) return false; if(R!==Infinity&&ri(r[6])!==R) return false; /* Rango exacto de la BBDD */
     const ts=dexTypes(r);
     if(g.t1&&g.t2){ if(!(ts.includes(g.t1)&&ts.includes(g.t2))) return false; }
     else if(g.t1||g.t2){ if(!ts.includes(g.t1||g.t2)) return false; }
