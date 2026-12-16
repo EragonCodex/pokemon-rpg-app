@@ -2080,6 +2080,36 @@ const gConForcejeo=ids=>{ const v=ids.filter(Boolean); if(v.includes('M0000')) r
   return danino?gRellena(v,6):gRellena([...v,'M0000'],6); };
 
 /* ---------- Pokémon ---------- */
+/* Movimientos del generador de Pokémon (reglas de Gonzalo, 2026-12-15) */
+const gDmg=a=>a[3]==='Fisico'||a[3]==='Especial';
+const gClaseStat=attr=>{ const lv=k=>attr&&attr[k]&&attr[k].r?ri(attr[k].r)+1:0; const f=lv('FUE'), e=lv('ENE'); return f>e?'Fisico':e>f?'Especial':(Math.random()<.5?'Fisico':'Especial'); };
+/* Maxeado: OverRanked con STAB, libre de daño del Rango con STAB, libre de estado del Rango con STAB, y el resto de Rango igual o menor, tipo libre y clase según FUE/ENE */
+function gMovsPokeMax(R,types,attr,N){
+  const taken=new Set(), out=[]; const add=id=>{ if(id) out.push(id); }; const stab=a=>types.length?types.includes(a[2]):true; const cls=gClaseStat(attr);
+  if(R<5&&types.length) add(gMvElegir(a=>gDmg(a)&&ri(a[5])===R+1&&stab(a),taken));
+  add(gMvElegir(a=>gDmg(a)&&ri(a[5])===R&&stab(a),taken));
+  add(gMvElegir(a=>a[3]==='Estado'&&ri(a[5])===R&&stab(a),taken)||gMvElegir(a=>a[3]==='Estado'&&ri(a[5])===R,taken)); /* sin estado con STAB en ese Rango: cualquier tipo */
+  while(out.length<N){ const id=gMvElegir(a=>a[3]===cls&&ri(a[5])>=0&&ri(a[5])<=R,taken); if(!id) break; out.push(id); }
+  return out;
+}
+/* Entrenado: 1 OverRanked de daño, 1 de estado del Rango (tipo libre), 1 libre del Rango anterior con STAB (en Starter, del mismo Rango) y el resto de Rangos menores */
+function gMovsPokeEnt(R,types,N){
+  const taken=new Set(), out=[]; const add=id=>{ if(id) out.push(id); }; const stab=a=>types.length?types.includes(a[2]):true;
+  if(R<5) add(gMvElegir(a=>gDmg(a)&&ri(a[5])===R+1,taken));
+  add(gMvElegir(a=>a[3]==='Estado'&&ri(a[5])===R,taken));
+  const rAnt=R>0?R-1:R; add(gMvElegir(a=>ri(a[5])===rAnt&&stab(a),taken));
+  while(out.length<N){ const id=gMvElegir(a=>ri(a[5])>=0&&ri(a[5])<R,taken); if(!id) break; out.push(id); }
+  return out;
+}
+/* Sin entrenar: 2 movimientos del Rango con STAB (al menos 1 de daño) y Forcejeo */
+function gMovsPokeSin(R,types){
+  const taken=new Set(), out=[]; const stab=a=>types.length?types.includes(a[2]):true;
+  const d=gMvElegir(a=>gDmg(a)&&ri(a[5])===R&&stab(a),taken)||gMvElegir(a=>gDmg(a)&&ri(a[5])===R,taken);
+  if(d) out.push(d);
+  const o=gMvElegir(a=>ri(a[5])===R&&stab(a),taken); if(o) out.push(o);
+  out.push('M0000'); return out;
+}
+
 function generate(){
   T.gSave=false; T.gDest='';
   const pool=genPool(); if(!pool.length){ T.gen={error:'Ninguna especie cumple esos filtros'+(isMaster()?'.':' entre las desbloqueadas.')}; return; }
@@ -2090,8 +2120,8 @@ function generate(){
     [['OR','FE'],[L(3),'FE'],[L(3),'FE'],[L(3),'Est'],[L(2),'Est']],[['OR','FE'],[L(4),'FE'],[L(4),'FE'],[L(4),'Est'],[L(4),'Est'],[L(2),'FE']],
     [[L(5),'FE'],[L(5),'FE'],[L(5),'FE'],[L(5),'FE'],[L(5),'Est'],[L(5),'Est']]][R];
   const modoMv=T.g.movMode||'max';
-  const moves = modoMv==='max' ? plan.map(([lvl,cls])=> lvl==='OR'? pickMove(L(R+1),'FE',types,taken,true) : pickMove(lvl,cls,types,taken,false)).filter(Boolean)
-    : gMovs(R,types,modoMv);
+  const moves = modoMv==='max' ? gMovsPokeMax(R,types,attr,plan.length)
+    : modoMv==='ent' ? gMovsPokeEnt(R,types,gNMov(R)) : gMovsPokeSin(R,types);
   const movesF=gConForcejeo(moves);
   const hab=[...new Set([sp[15],sp[16],sp[17]].filter(x=>x&&x!=='-'))];
   T.gen={f:newPokemon({especie:sp[0],genero:Math.random()<.5?'M':'F',rango:RANGOS[R],nat:pick(D.nat)[0],attr,moves:movesF,habilidad:(T.g.hab&&hab.find(h=>h.toLowerCase()===T.g.hab.trim().toLowerCase()))||pick(hab)||''})};
@@ -2200,7 +2230,7 @@ function toolGen(){
     </div>
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn pri" id="g-go">Generar</button></div>
     <p class="note" style="text-align:center">${n} especie${n===1?'':'s'} posible${n===1?'':'s'}</p>
-    <p class="note">Especies de Rango igual o menor al elegido (con «Todos», de cualquier Rango; el Pokémon sale con el Rango de su especie). Reparte ${g.rango?ATTR_PTS[ri(g.rango)]+' puntos de Atributo con techo '+esc(g.rango):'los puntos de Atributo de su Rango'}, elige naturaleza y habilidad al azar, y arma los movimientos con la distribución sugerida: el OverRanked es de su tipo (con STAB) y el resto son de tipos al azar.</p></div>`;
+    <p class="note">Rango: especies de ese Rango en la BBDD (con «Todos», de cualquier Rango). Entrenado: Rango con el que sale la ficha, aunque la especie sea de otro. Movimientos: <b>Maxeado</b> = OverRanked con STAB, libre de daño con STAB, libre de estado con STAB y el resto de Rango igual o menor, tipo libre y clase según FUE/ENE; <b>Entrenado</b> = OverRanked de daño, estado del Rango, libre del Rango anterior con STAB y el resto de Rangos menores; <b>Sin entrenar</b> = 2 del Rango con STAB (al menos 1 de daño) y Forcejeo.</p></div>`;
   if(T.gen?.error) h+=`<div class="card"><p class="ko">${esc(T.gen.error)}</p></div>`;
   else if(T.gen?.f){ const f=T.gen.f, c=calc(f), dx=dexById.get(f.especie), nat=natMap.get(f.nat);
     h+=`<div class="card">${cnImg(f,true)}<h2>${esc(dexLabel(dx))} <span class="row">${c.tipos.map(chip).join(' ')}<span class="pill">${esc(dx[18])}</span></span></h2>
