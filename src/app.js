@@ -280,7 +280,7 @@ const bestAttr=f=>{ const A=attrs(f)||{}; return ATTR.reduce((a,z)=>num(A[z])>nu
 function habAplica(o,f,key){
   o.hk=[]; o.inmEst=new Map(); o.salvMul={}; o.residMod={};
   for(const r of habPasivas(f,key)){ const k=r[5], v=r[6], nm=r[0]; let m;
-    const at=(a,val)=>{ o.attr[a]=(o.attr[a]||0)+val; (o.src[a] ||= []).push(nm); o.cn.push(`${nm} ${sg(val)} ${a}`); };
+    const at=(a,val)=>{ if(!key&&(D.hab.find(h=>h[0]===nm)||[])[3]!=='Ficha (automático)') return; /* 2026-12-17: un bono de combate solo existe en combate */ o.attr[a]=(o.attr[a]||0)+val; (o.src[a] ||= []).push(nm); o.cn.push(`${nm} ${sg(val)} ${a}`); };
     if((m=/^attr:(FUE|VIT|ENE|SAB|DES|CAR)$/.exec(k))) at(m[1],hval(v));
     else if(k==='attr:max') at(bestAttr(f),hval(v));
     else if(k==='evasion'){ o.esq+=hval(v)/100; o.tem+=hval(v)/100; o.cn.push(`${nm} ${sg(hval(v))} % Evasión`); }
@@ -1183,7 +1183,7 @@ function fillComputed(){
   const ap=[...Object.entries(c.em.attr).map(([k,v])=>`${v} ${k}`), c.em.prec?`${c.em.prec}% Precisión`:'', c.em.esq?`${Math.round(c.em.esq*100)}% Esquiva`:'', c.em.tem?`${Math.round(c.em.tem*100)}% Temple`:'', c.em.noCrit?'Crítico 0%':''].filter(Boolean);
   set('estfx',ef+(ap.length?`<p class="note">Ya aplicado en la ficha: ${ap.join(' · ')}.</p>`:'')+(imm.length?`<p class="note">Inmune por su tipo: ${imm.join(', ')}.</p>`:''));
   const nat=natMap.get(f.nat);
-  ATTR.forEach((k,i)=>{ set('at'+k, attrs(f)?c.A[k]:'—'); set('tmp'+k, (()=>{ const L=[...(c.em.attr[k]?[{n:(c.em.src[k]||[]).join(', '),v:c.em.attr[k]}]:[]), ...((f.tmpAttr&&f.tmpAttr[k])||[])]; return L.map(x=>`<span class="${x.v>0?'ok':'ko'}" style="font-size:12px" title="${esc(x.n)}">${sg(x.v)} ${esc(x.n)}</span>`).join(' '); })()); set('rk'+k,'+'+rb(f.rango));
+  ATTR.forEach((k,i)=>{ set('at'+k, attrs(f)?c.A[k]:'—'); set('tmp'+k, (()=>{ const L=[...(c.em.attr[k]?[{n:(c.em.src[k]||[]).join(', '),v:c.em.attr[k]}]:[]), ...((f.tmpAttr&&f.tmpAttr[k])||[])]; return L.map(x=>`<span class="${x.v>0?'ok':'ko'}" style="font-size:12px" title="${esc(x.n)}">${sg(x.v)}</span>`).join(' '); })()); set('rk'+k,'+'+rb(f.rango));
     if(isP){ set('sp'+k, dx?dx[9+i]:'—'); set('nt'+k, nat?(nat[2]===k?'<span class="ok">+1</span>':nat[3]===k?'<span class="ko">−1</span>':'0'):'0'); }});
   set('habfx', (f.tipo==='P'&&f.estM==='Mareado'?`<b>Mareado: reemplazada por Tumbos mientras dure.</b> ${esc(habMap.get('Tumbos')||'')}<br><span class="note">${f.habilidad?esc(f.habilidad)+' vuelve al terminar Mareado.':''}</span>`:'')||(f.habilidad? esc(habMap.get(f.habilidad)||'Habilidad fuera de la lista.') : '<span class="note">Sin habilidad elegida.</span>'));
   if(isP){ const fb=document.querySelector('[data-c="formaBtn"]'); if(fb){ const ok=formaLista(f,c,dx); fb.classList.toggle('pri',ok); set('formaHint',ok?'Se cumple la condición para cambiar de forma.':''); } }
