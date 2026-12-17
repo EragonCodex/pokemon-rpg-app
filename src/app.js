@@ -2412,7 +2412,7 @@ function indefensoEnCombate(){ return combatants().find(t=>habRowsOf(t.f,['Siemp
 /* Quién ya usó su Acción en la ronda (se reinicia sola al cambiar de ronda) */
 const actedKeys=()=>CB.acted&&num(CB.acted.r)===num(CB.ronda)?(CB.acted.k||[]):[];
 /* tn: {r, prest:[quien tomó prestada la Acción de la ronda siguiente], extra:[quien puede atacar otra vez], debt:{clave: rondas que empezará sin Acción}} */
-function TN(){ const t=CB.tn||{}; const same=num(t.r)===num(CB.ronda); return {r:num(CB.ronda),prest:same?[...(t.prest||[])]:[],extra:same?[...(t.extra||[])]:[],debt:{...(t.debt||{})}}; }
+function TN(){ const t=CB.tn||{}; const same=num(t.r)===num(CB.ronda); return {r:num(CB.ronda),prest:same?[...(t.prest||[])]:[],extra:same?[...(t.extra||[])]:[],colLibre:same?[...(t.colLibre||[])]:[],debt:{...(t.debt||{})}}; }
 function markActed(k){ if(!k) return; const t=TN(); if(t.extra.includes(k)){ t.extra=t.extra.filter(x=>x!==k); cbWrite({tn:t}); return; } /* Esquiva crítica: este ataque no gasta la Acción */
   const ks=actedKeys(); if(!ks.includes(k)) cbWrite({acted:{r:num(CB.ronda),k:[...ks,k]}}); }
 function esquivaCritica(k){ if(!inCombat(k)) return 'Esquiva crítica.'; if(actedKeys().includes(k)){ unAct(k); return 'Esquiva crítica: recupera su Acción y puede atacar otra vez esta ronda.'; }
@@ -3185,7 +3185,7 @@ function cbClick(b){
       if(ev.ok){ fx.ev=true; fx.done=true; }
       else { connectHit(L,z,'no logró evadir').forEach(o=>log.push({k:'',t:o})); fx.done=true; } }
     else if(act==='apply'){ const out=connectHit(L,z,''); log.push({k:'ok',t:(z.heal?'Curación aplicada':'Recibido')+(out.length?': '+out.join(' · '):'')}); fx.done=true; }
-    else if(act==='colmv'){ const mvC=D.atk.find(a=>a[0]===b.dataset.mv); const sinAcc=!!mvC&&(hasCat(mvC,'Recurrente')||hasCat(mvC,'Multiple')); const pa=sinAcc?'':accionColision(z.key); if(pa) log.push({k:'wa',t:pa}); log.push(...doCollide(L,z,b.dataset.mv)); fx.done=true; CBU.colFor=''; }
+    else if(act==='colmv'){ const mvC=D.atk.find(a=>a[0]===b.dataset.mv); const libreCl=!!mvC&&/Permite Clashear con él sin usar acción una vez/.test(String(mvC[11])); /* Paliza: colisión sin Acción, solo una vez por ronda */ let sinAcc=!!mvC&&(hasCat(mvC,'Recurrente')||hasCat(mvC,'Multiple')); if(libreCl){ const tl=TN(); sinAcc=!tl.colLibre.includes(z.key); if(sinAcc){ tl.colLibre=[...tl.colLibre,z.key]; cbWrite({tn:tl}); } } const pa=sinAcc?'':accionColision(z.key); if(pa) log.push({k:'wa',t:pa}); log.push(...doCollide(L,z,b.dataset.mv)); fx.done=true; CBU.colFor=''; }
     fx.log=log; cbWrite({lastFx:{[fk]:fx}}); renderSheet(); }
 }
 function cbChange(el){
