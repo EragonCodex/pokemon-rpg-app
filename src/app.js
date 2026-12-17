@@ -280,7 +280,7 @@ const bestAttr=f=>{ const A=attrs(f)||{}; return ATTR.reduce((a,z)=>num(A[z])>nu
 function habAplica(o,f,key){
   o.hk=[]; o.inmEst=new Map(); o.salvMul={}; o.residMod={};
   for(const r of habPasivas(f,key)){ const k=r[5], v=r[6], nm=r[0]; let m;
-    const at=(a,val)=>{ o.attr[a]=(o.attr[a]||0)+val; (o.src[a] ||= []).push(nm); o.cn.push(`${nm} ${sg(val)} ${a}`); };
+    const at=(a,val)=>{ if(!key&&(D.hab.find(h=>h[0]===nm)||[])[3]!=='Ficha (automático)') return; /* 2026-12-17: un bono de combate solo existe en combate */ o.attr[a]=(o.attr[a]||0)+val; (o.src[a] ||= []).push(nm); o.cn.push(`${nm} ${sg(val)} ${a}`); };
     if((m=/^attr:(FUE|VIT|ENE|SAB|DES|CAR)$/.exec(k))) at(m[1],hval(v));
     else if(k==='attr:max') at(bestAttr(f),hval(v));
     else if(k==='evasion'){ o.esq+=hval(v)/100; o.tem+=hval(v)/100; o.cn.push(`${nm} ${sg(hval(v))} % Evasión`); }
@@ -316,6 +316,11 @@ function habMov(m,em){
 const noBaja=(rows,k)=>rows.some(r=>r[5]==='noBajaAttr:todos'||r[5]==='noBajaAttr:atributos'||r[5]==='noBajaAttr:'+k);
 const reflejaBaja=rows=>rows.find(r=>r[5]==='reflejaBaja');
 function bumpAttr(f,k,v){ f.attr ||= blankAttr(); f.attr[k] ||= {r:'',b:0}; const b0=num(f.attr[k].b), b1=clamp(b0+v,-6,6); f.attr[k].b=b1; return b1-b0; }
+/* 2026-12-16: un bono de combate de una Habilidad (Herbívoro, Colector, Tenacidad…) no es permanente: queda en f.tmpAttr, se ve en la columna Bonus y se suma al Total; se borra al terminar el combate. Las de Aplicación «Ficha (automático)» siguen siendo permanentes. */
+/* bono temporal de Habilidades de combate: lo que da la app en combate + lo acumulado en tmpAttr */
+function tempSum(f,em,k){ return num(((em&&em.attr)||{})[k])+((f.tmpAttr&&f.tmpAttr[k])||[]).reduce((a,x)=>a+x.v,0); }
+function tempT(f,k){ return tempSum(f,calc(f).em,k); }
+function habBump(f,k,v,why){ const ap=(D.hab.find(h=>h[0]===why)||[])[3]; if(ap==='Ficha (automático)') return bumpAttr(f,k,v); f.tmpAttr ||= {}; const L=(f.tmpAttr[k]||[]).slice(); const b0=L.reduce((a,x)=>a+x.v,0), b1=clamp(b0+v,-6,6); if(b1!==b0) L.push({n:why,v:b1-b0}); f.tmpAttr[k]=L; return b1-b0; }
 /* Cambia un atributo por una Habilidad (respeta «No le reducen» y Simple/Respondón) */
 function habAttr(f,k,v,why,riv){ if(k==='max') k=bestAttr(f); if(k==='azar') k=pick(ATTR);
   const own=habRowsOf(f);
@@ -323,8 +328,8 @@ function habAttr(f,k,v,why,riv){ if(k==='max') k=bestAttr(f); if(k==='azar') k=p
   const rf=v<0&&typeof riv==='string'?reflejaBaja(own):null;
   if(rf&&combatant(riv)){ let n=''; mutate(riv,af=>{ n=habAttr(af,k,v,`${rf[0]} de ${charName(f)}`,true); }); return `${charName(f)}: ${rf[0]} devuelve la baja de ${k}${n?' → '+n:''}`; }
   const ca=own.find(r=>r[5]==='cambiosAttr'); if(ca) v=ca[6]==='×2'?v*2:-v;
-  const d=bumpAttr(f,k,v); let t=`${charName(f)} ${d?sg(d):'±0'} ${k} (${why})`;
-  if(riv&&d<0) for(const r of habRowsOf(f,['Al cambiar atributos'])) if(r[3]==='rivalBaja'){ const mm=/^attr:(\w+)$/.exec(r[5]); if(mm){ const d2=bumpAttr(f,mm[1],hval(r[6])); t+=` · ${r[0]}: ${sg(d2)} ${mm[1]}`; } }
+  const d=habBump(f,k,v,why); let t=`${charName(f)} ${d?sg(d):'±0'} ${k} (${why})`;
+  if(riv&&d<0) for(const r of habRowsOf(f,['Al cambiar atributos'])) if(r[3]==='rivalBaja'){ const mm=/^attr:(\w+)$/.exec(r[5]); if(mm){ const d2=habBump(f,mm[1],hval(r[6]),r[0]); t+=` · ${r[0]}: ${sg(d2)} ${mm[1]}`; } }
   return t; }
 function rollResid(rank){ const dd=dice(clamp(ri(rank||'Starter')+2,1,24)); const rl=rollDice(dd); return {t:rl.t,txt:`${dd} [${rl.r.join(', ')}]`}; }
 
@@ -498,7 +503,7 @@ const VIDA_CRIT=.2, VIDA_BAJA=.5;
 const vidaColor=r=>r<VIDA_CRIT?'var(--bad)':r<VIDA_BAJA?'var(--warn)':'var(--good)';
 function calc(f){
   const A0=attrs(f)||{FUE:0,VIT:0,ENE:0,SAB:0,DES:0,CAR:0};
-  const em=estEffects(f); const A={...A0}; for(const [k,v] of Object.entries(em.attr)) A[k]+=v;
+  const em=estEffects(f); const A={...A0}; for(const k of ATTR){ const bk=num(((f.attr||{})[k]||{}).b); A[k]=(A0[k]||0)+clamp(bk+tempSum(f,em,k),-6,6)-bk; }
   const dx=f.tipo==='P'?dexById.get(f.especie):null;
   const ps=hpOf(f,A0);
   const base = f.tipo==='E'?25:(dx?num(dx[8])||25:25);
@@ -1064,7 +1069,7 @@ function renderSheet(){
     const amk=isP?{cls:'',tip:''}:rasgoMark(f,null,['attr:'+k]);
     h+=`<tr><td class="attr-name"><span class="attrdot" style="background:#${ATTR_BG[k]}"></span><span class="${amk.cls}"${amk.tip?` title="${esc(amk.tip)}"`:''}>${ATTR_FULL[k]}</span></td>${isP?`<td class="num" data-c="sp${k}"></td><td class="num" data-c="nt${k}"></td>`:''}
       <td><select data-f="attr.${k}.r" ${S.ro?'disabled':''} aria-label="Rango de ${ATTR_FULL[k]}">${opts(RANGOS,a.r,'—')}</select></td>
-      <td><input type="number" data-f="attr.${k}.b" value="${num(a.b)}" ${S.ro?'disabled':''} aria-label="Bonus de ${ATTR_FULL[k]}"></td>
+      <td><input type="number" data-f="attr.${k}.b" value="${clamp(num(a.b)+tempT(f,k),-6,6)}" ${S.ro?'disabled':''} aria-label="Bonus de ${ATTR_FULL[k]}"></td>
       <td class="num" data-c="rk${k}"></td><td class="tot" data-c="at${k}"></td><td><button class="d20btn" data-rollattr="${k}" title="Tirar 1d20 + ${ATTR_FULL[k]}" aria-label="Tirar 1d20 + ${ATTR_FULL[k]}">${D20_SVG}</button></td></tr>`; });
   h+=`</tbody></table></div><div class="check" data-c="attrChk"></div>${LK?'<p class="note lknote">🔒 Ficha fijada: solo el bonus se puede cambiar.</p>':''}<p class="note">${isP?'Total = entrenamiento + especie + naturaleza + bonus + rango del Pokémon.':'Total = rango del atributo + bonus + rango del Entrenador.'} Cada nivel entrenado cuesta 1 punto y ninguno supera el Rango del personaje.</p></div>`;
   if(LK) h=h.slice(0,h0)+h.slice(h0).replace(/<select data-f="attr\./g,'<select disabled data-f="attr.'); h0=h.length;
@@ -1181,7 +1186,7 @@ function fillComputed(){
   const ap=[...Object.entries(c.em.attr).map(([k,v])=>`${v} ${k}`), c.em.prec?`${c.em.prec}% Precisión`:'', c.em.esq?`${Math.round(c.em.esq*100)}% Esquiva`:'', c.em.tem?`${Math.round(c.em.tem*100)}% Temple`:'', c.em.noCrit?'Crítico 0%':''].filter(Boolean);
   set('estfx',ef+(ap.length?`<p class="note">Ya aplicado en la ficha: ${ap.join(' · ')}.</p>`:'')+(imm.length?`<p class="note">Inmune por su tipo: ${imm.join(', ')}.</p>`:''));
   const nat=natMap.get(f.nat);
-  ATTR.forEach((k,i)=>{ set('at'+k, (attrs(f)?c.A[k]+(c.em.attr[k]?` <span class="ko" style="font-size:12px" title="${esc((c.em.src[k]||[]).join(', '))}">(${c.em.attr[k]} ${esc((c.em.src[k]||[]).join(', '))})</span>`:''):'—')); set('rk'+k,'+'+rb(f.rango));
+  ATTR.forEach((k,i)=>{ set('at'+k, attrs(f)?c.A[k]:'—'); set('tmp'+k, (()=>{ const L=[...(c.em.attr[k]?[{n:(c.em.src[k]||[]).join(', '),v:c.em.attr[k]}]:[]), ...((f.tmpAttr&&f.tmpAttr[k])||[])]; return L.map(x=>`<span class="${x.v>0?'ok':'ko'}" style="font-size:12px" title="${esc(x.n)}">${sg(x.v)}</span>`).join(' '); })()); set('rk'+k,'+'+rb(f.rango));
     if(isP){ set('sp'+k, dx?dx[9+i]:'—'); set('nt'+k, nat?(nat[2]===k?'<span class="ok">+1</span>':nat[3]===k?'<span class="ko">−1</span>':'0'):'0'); }});
   set('habfx', (f.tipo==='P'&&f.estM==='Mareado'?`<b>Mareado: reemplazada por Tumbos mientras dure.</b> ${esc(habMap.get('Tumbos')||'')}<br><span class="note">${f.habilidad?esc(f.habilidad)+' vuelve al terminar Mareado.':''}</span>`:'')||(f.habilidad? esc(habMap.get(f.habilidad)||'Habilidad fuera de la lista.') : '<span class="note">Sin habilidad elegida.</span>'));
   if(isP){ const fb=document.querySelector('[data-c="formaBtn"]'); if(fb){ const ok=formaLista(f,c,dx); fb.classList.toggle('pri',ok); set('formaHint',ok?'Se cumple la condición para cambiar de forma.':''); } }
@@ -1214,7 +1219,7 @@ function fillComputed(){
   }
 }
 function moveMeta(f,mi,c,isOR){ const m=mi.m; return `${chip(m[2])} ${claseChip(m[3])} <span>${rankChip(m[5])}${isOR?' <span class="pill">OverRanked</span>':''}</span><span>Prec <b>${mi.prec}%</b></span><span>Daño <b>${mi.dice==='-'?'—':mi.dice+' + '+mi.atr}</b> ${mi.dice==='-'?'':attrChip(mi.ak)}${mi.stab?' <span class="pill">STAB</span>':''}</span>${typeof m[12]==='number'?`<span>R. Extra <b>${pct(m[12])}</b></span>`:''}${num(m[8])?`<span>Prioridad <b>${m[8]>0?'+':''}${m[8]}</b></span>`:''}<span>${esc(m[10])}</span>${m[14]&&m[14]!=='-'?`<span>Concurso ${socialChip(m[14])}</span>`:''}${m[13]&&m[13]!=='-'?`<span class="pill">${esc(m[13])}</span>`:''}`; }
-function restoreAll(f){ f.dano=0; f.cEsq=0; f.cTem=0; f.ic=0; f.bEv=0; f.prec=0; f.estF=''; f.estM=''; f.estFx={}; f.rep=null;
+function restoreAll(f){ delete f.tmpAttr; f.dano=0; f.cEsq=0; f.cTem=0; f.ic=0; f.bEv=0; f.prec=0; f.estF=''; f.estM=''; f.estFx={}; f.rep=null;
   ATTR.forEach(k=>{ if(f.attr&&f.attr[k]) f.attr[k].b=0; }); return f; }
 function setPath(o,path,v){ const ks=path.split('.'); let t=o; for(let i=0;i<ks.length-1;i++){ const k=ks[i]; if(t[k]==null) t[k]= /^\d+$/.test(ks[i+1])?[]:{}; t=t[k]; } t[ks.at(-1)]=v; }
 function commit(full){
@@ -1225,6 +1230,7 @@ function commit(full){
 }
 function onField(e){
   const el=e.target; const p=el.dataset.f; if(!p||!S.cur||S.ro) return;
+  const mab=/^attr\.(\w+)\.b$/.exec(p); if(mab&&!isLocked(S.cur)){ const f=S.cur, k=mab[1]; f.attr ||= blankAttr(); f.attr[k] ||= {r:'',b:0}; f.attr[k].b=clamp(num(el.value)-tempT(f,k),-6,6); commit(false); renderSheet(); return; }
   if(isLocked(S.cur)&&(LOCK_RX.test(p)||(!isMaster()&&LOCK_JUG_RX.test(p)))){ showBanner('Esta ficha está fijada por el Master.'); renderSheet(); return; }
   if(lockJug(S.cur)&&/^mochila\.\d+\.cant$/.test(p)&&num(el.value)>num(((S.cur.mochila||[])[num(p.split('.')[1])]||{}).cant)){ showBanner('Ficha fijada: la cantidad solo puede bajar. Para tener más, cómpralo en la Tienda.'); renderSheet(); return; }
   if(el.tagName==='SELECT') selColor(el);
@@ -2455,7 +2461,7 @@ function attackInfo(x,mv,reac){
   const mr=(f.movRep||{})[mv], libre=(f.repLibre&&n>0)||(f.sinRepHasta!=null&&num(f.sinRepHasta)>=num(CB.ronda)); /* Éter Máximo, Elixir y PP Más/Máximos */
   const RK=Object.keys(PEN), nivPen=RK[Math.max(0,RK.indexOf(mi.m[5])-menos-(mr==='menos'?1:0))]||mi.m[5];
   const pen = rec||sinRep.length||libre||mr==='sin'?0:n*(PEN[nivPen]||0);
-  const od=f.orden||null; const prec=clamp(mi.prec-pen+(od&&od.k==='apunta'?num(od.v):0),0,100);
+  const od=f.orden||null; /* Sorpresa (M0526): 100 % la 1.ª ronda de combate y −20 % de la Precisión base por cada ronda que pase; no depende de cuántas veces se use */ const sor=mv==='M0526'&&inCombat(x.key)?Math.max(0,100-20*(num(CB.ronda)-1)):null; const prec=sor!==null?clamp(sor+(od&&od.k==='apunta'?num(od.v):0),0,100):clamp(mi.prec-pen+(od&&od.k==='apunta'?num(od.v):0),0,100);
   let ic=clamp(num(f.ic)+num(c.em.ic)+(hasCat(mi.m,'Preciso')?1:0)+(od&&od.k==='critico'?num(od.v):0),0,5);
   let critR=D.crit[ic]; let reR=typeof mi.m[12]==='number'?mi.m[12]:null;
   if(reR!==null&&c.em.cond&&c.em.cond.entorno==='Arcoíris'&&c.em.cond.aliado) reR=Math.min(1,reR*2); /* Arcoíris duplica el Rango Extra del equipo */
@@ -2574,7 +2580,7 @@ function applyOps(f,ops,role,ctx){
         if(ca){ v=ca[6]==='×2'?v*2:-v; }
         if(v<0&&role==='target'&&ctx.by&&ctx.tk&&ctx.by!==ctx.tk&&!aliados(ctx.by,ctx.tk)) ctx.rivalBaja=true;
         f.attr[k] ||= {r:'',b:0}; const b0=num(f.attr[k].b); const b1=clamp(b0+v,-6,6); f.attr[k].b=b1; if(b1!==b0) notes.push(`${b1-b0>0?'+':''}${b1-b0} ${k} (bono ${b1>0?'+':''}${b1})`); else notes.push(`${k} ya está en el tope (${b0>0?'+':''}${b0})`); }
-      if(ctx.rivalBaja&&!ctx.rbDone){ ctx.rbDone=true; for(const r of habRowsOf(f,['Al cambiar atributos'])) if(r[3]==='rivalBaja'){ const mm=/^attr:(\w+)$/.exec(r[5]); if(mm){ const d=bumpAttr(f,mm[1],hval(r[6])); notes.push(`${r[0]}: ${sg(d)} ${mm[1]}`); } } } }
+      if(ctx.rivalBaja&&!ctx.rbDone){ ctx.rbDone=true; for(const r of habRowsOf(f,['Al cambiar atributos'])) if(r[3]==='rivalBaja'){ const mm=/^attr:(\w+)$/.exec(r[5]); if(mm){ const d=habBump(f,mm[1],hval(r[6]),r[0]); notes.push(`${r[0]}: ${sg(d)} ${mm[1]}`); } } } }
     else if(op.k==='prec'&&op.v<0&&role==='target'&&habRowsOf(f).some(r=>/^noBajaAttr:Precisi/.test(r[5]))){ notes.push(`${habOf(f)} impide bajar la Precisión`); }
     else if(op.k==='prec'){ const p0=num(f.prec), p1=clamp(p0+op.v,-6,6); f.prec=p1; notes.push(`Precisión ${p1-p0>0?'+':''}${(p1-p0)*5}% (mod ${p1>0?'+':''}${p1})`); }
     else if(op.k==='bev'){ const b0=num(f.bEv), b1=clamp(b0+op.v,-3,3); f.bEv=b1; notes.push(`Bono de Evasión ${b1>0?'+':''}${b1}`); }
@@ -2962,7 +2968,8 @@ function doAttack(){
 /* Habilidades que reaccionan al golpe: del que recibe (al recibir un ataque) y del atacante (causa estados, al debilitar) */
 function habAlGolpear(L,z,t,A,m,act0,act1,ps){ const out=[]; const dmg=num(z.val)>0;
   const x={recibe:{mov:m,crit:!!(z.crit??L.crit),tipo:L.tipo||m[2]},ko:act1<=0&&act0>0,cruza:act0>=ps/2&&act1<ps/2&&act1>0};
-  if(dmg) for(const r of habRowsOf(t.f,['Al recibir un ataque'])){ if(!habCondOk(r[3],t.f,z.key,x)) continue; const k=r[5], v=r[6]; let mm;
+  for(const r of habRowsOf(t.f,['Al recibir un ataque'])){ if(!habCondOk(r[3],t.f,z.key,x)) continue; const k=r[5], v=r[6]; let mm;
+    if(!dmg&&!/^attr:/.test(k)) continue; /* sin daño (p. ej. inmunidad) solo cuentan los bonos por golpe recibido */
     if(r[7]&&d(100)>hval(r[7])) continue;
     if((mm=/^attr:(\w+)$/.exec(k))){ let n=''; mutate(r[4]==='Atacante'?L.byKey:z.key,f=>{ n=habAttr(f,mm[1],hval(v),r[0],r[4]==='Atacante'&&!aliados(L.byKey,z.key)&&z.key); }); if(n) out.push(n); }
     else if((mm=/^causaEst:(\w+)$/.exec(k))){ let n=''; mutate(L.byKey,f=>{ n=giveEstado(f,mm[1],{rank:t.f.rango||'Starter',by:z.key},false); }); if(n) out.push(`${r[0]}: ${charName(A.f)} ${n}`); }
@@ -3144,7 +3151,7 @@ function cbClick(b){
   if(act==='tie'){ const ord=cbOrder(); const tied=ord.filter(a=>ord.some(z=>z!==a&&z.c.ini===a.c.ini)); const ties={}; const parts=[]; tied.forEach(t=>{ ties[t.x.key]=d(20); parts.push(`${charName(t.x.f)} ${ties[t.x.key]}`); }); if(parts.length){ cbWrite({ties}); logRoll('Iniciativa','Desempate 1d20: '+parts.join(' · '),null); } renderSheet(); }
   else if(act==='end'){ document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=true); $('#endConfirm').innerHTML='<button class="btn sm danger" data-cb="endYes">Sí, terminar</button> <button class="btn sm" data-cb="endNo">Cancelar</button>'; }
   else if(act==='endNo'){ $('#endConfirm').innerHTML=''; document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=false); }
-  else if(act==='endYes'){ cnFinCombate(); cbWrite({parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:1,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); render(); }
+  else if(act==='endYes'){ cnFinCombate(); combatants().forEach(x=>{ if(x.f.tmpAttr) mutate(x.key,f=>{ delete f.tmpAttr; }); }); cbWrite({parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:1,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); render(); }
   else if(act==='round'){ document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=true); $('#endConfirm')&&($('#endConfirm').innerHTML=''); $('#roundConfirm').innerHTML=`<button class="btn sm pri" data-cb="roundYes">Sí, terminar la ronda ${num(CB.ronda)}</button> <button class="btn sm" data-cb="roundNo">Cancelar</button>`; }
   else if(act==='roundNo'){ $('#roundConfirm').innerHTML=''; document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=false); }
   else if(act==='roundYes'){ b.disabled=true; endRound(); }
