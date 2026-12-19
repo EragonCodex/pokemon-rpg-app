@@ -1565,15 +1565,15 @@ ${tbl(['Rango','Residual'],RANGOS.map(r=>[r,dice(ri(r)+2)]))}
 <p>Cuando un estado o campo dice «su daño residual sube un rango», el residual se calcula con el Rango siguiente (Starter pasa de 1d6 a 1d8).</p>`; }});
 GLOS.push({id:'recompensas',t:'Recompensas',h:()=>`
 <h3>1. Combate oficial</h3><p class="note">El perdedor paga el premio base de su rango.</p>
-${tbl(['Rango','Premio por combate','Cada (días)','Ingreso/día'],[['Starter','300','2','150'],['Beginner','700','2','350'],['Amateur','1.500','2','750'],['Elite','3.000','2','1.500'],['Master','6.000','2','3.000'],['Legend','12.000','2','6.000']])}
+${tbl(['Rango','Premio por combate','Cada (días)','Ingreso/día'],[['Starter','600','2','300'],['Beginner','1.200','2','600'],['Amateur','2.400','2','1.200'],['Elite','3.600','2','1.800'],['Master','7.200','2','3.600'],['Legend','14.400','2','7.200']])}
 <h3>2. Gimnasio</h3><p class="note">8 medallas, una cada 20 días.</p>
-${tbl(['Medalla','Premio','Cada (días)','Ingreso/día'],[['1','2.000','20','100'],['2','3.000','20','150'],['3','4.000','20','200'],['4','5.000','20','250'],['5','6.000','20','300'],['6','7.000','20','350'],['7','8.000','20','400'],['8','9.000','20','450']])}
+${tbl(['Medalla','Premio','Cada (días)','Ingreso/día'],[['1','1.500','20','75'],['2','3.000','20','150'],['3','4.500','20','225'],['4','6.000','20','300'],['5','8.000','20','400'],['6','10.000','20','500'],['7','12.500','20','625'],['8','15.000','20','750']])}
 <h3>3. Concurso</h3><p class="note">Un listón por rango cada 30 días; el Gran Concurso va al final.</p>
 ${tbl(['Nivel','Premio','Cada (días)','Ingreso/día'],[['Listón Starter','4.000','30','133'],['Listón Beginner','6.000','30','200'],['Listón Amateur','8.000','30','267'],['Listón Elite','10.000','30','333'],['Listón Master','12.000','30','400'],['Gran Concurso Legendario','20.000','30','667']])}
 <h3>4. Misiones</h3><p class="note">Cada rango según su dificultad.</p>
-${tbl(['Rango','Premio','Cada (días)','Ingreso/día'],[['Starter','750','1','750'],['Beginner','1.750','3','583'],['Amateur','3.750','5','750'],['Elite','7.500','7','1.071'],['Master','15.000','10','1.500'],['Legend','30.000','10','3.000']])}
+${tbl(['Rango','Premio','Cada (días)','Ingreso/día'],[['Starter','1.200','1','1.200'],['Beginner','2.500','3','833'],['Amateur','5.000','5','1.000'],['Elite','10.000','7','1.429'],['Master','20.000','10','2.000'],['Legend','40.000','10','4.000']])}
 <h3>5. Arte</h3><p class="note">Premio por acción; 2 acciones al día.</p>
-${tbl(['Rango','Premio por acción','Acciones/día','Ingreso/día'],[['Starter','200','2','400'],['Beginner','600','2','1.200'],['Amateur','1.200','2','2.400'],['Elite','2.400','2','4.800'],['Master','4.800','2','9.600'],['Legend','7.600','2','15.200']])}
+${tbl(['Rango','Premio por acción','Acciones/día','Ingreso/día'],[['Starter','200','2','400'],['Beginner','400','2','800'],['Amateur','800','2','1.600'],['Elite','1.600','2','3.200'],['Master','3.200','2','6.400'],['Legend','6.400','2','12.800']])}
 `});
 const GLOS_ORD=[['El Entrenador y los Pokémon',['naturalezas','vinculo','rasgos','experiencia']],['Combate',['atacar','evasion','colision','comandar','estados','campo','movesp']],['Concursos',['concurso-pres','concurso-enf']],['Viajes',['captura','monturas']],['Apéndices',['tipos','tiradas-dificultad','clases-dado-residuales','recompensas']]];
 { const pos=new Map(GLOS_ORD.flatMap(([,ids])=>ids).map((id,i)=>[id,i])); GLOS.sort((a,b)=>(pos.has(a.id)?pos.get(a.id):99)-(pos.has(b.id)?pos.get(b.id):99)||a.t.localeCompare(b.t,'es')); }
