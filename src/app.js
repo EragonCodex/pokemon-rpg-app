@@ -2357,7 +2357,7 @@ function cbWrite(fields,full){
   for(const [k,v] of Object.entries(fields)){ if(!full&&['snaps','ties','lastFx','cond','eq'].includes(k)) CB[k]={...(CB[k]||{}),...v}; else CB[k]=v; }
   cbChain=cbChain.then(async()=>{ try{
       const ref=S.db.doc('combate/actual');
-      if(full||!CB.exists){ await ref.set({parts:CB.parts,snaps:CB.snaps,ties:CB.ties,last:CB.last,lastFx:CB.lastFx,ronda:num(CB.ronda),rondaLog:CB.rondaLog||null,cond:CB.cond||{},voto:CB.voto||null,eq:CB.eq||{},acted:CB.acted||null,tn:CB.tn||null,react:JSON.stringify(CB.react||{})}); CB.exists=true; }
+      if(full||!CB.exists){ await ref.set({parts:CB.parts,snaps:CB.snaps,ties:CB.ties,last:CB.last,lastFx:CB.lastFx,ronda:num(CB.ronda),rondaLog:CB.rondaLog||null,cond:CB.cond||{},voto:CB.voto||null,eq:CB.eq||{},acted:CB.acted||null,tn:CB.tn||null,undoStack:CB.undoStack||[],react:JSON.stringify(CB.react||{})}); CB.exists=true; }
       else { const up={...fields}; for(const k of ['cond','eq']) if(k in up) up[k]=CB[k]; if('react' in up) up.react=JSON.stringify(CB.react||{}); await ref.update(up); } /* condición y equipos se mandan completos */
       setStatus('Guardado');
     }catch(e){ onWriteError(e); } });
@@ -2453,6 +2453,7 @@ function cbCambiarModal(k){
 /* Sale uno del combate y entra otro del mismo Entrenador: el que entra llega sin Acción; reinician sus contadores de repetición */
 function cambiarPokemon(outK,inK,zero){
   const out=combatant(outK), inn=combatant(inK); if(!out||!inn||!inCombat(outK)) return;
+  pushUndo();
   mutate(outK,f=>{ f.rep={}; });
   mutate(inK,f=>{ f.rep={}; });
   const parts=CB.parts.map(k=>k===outK?inK:k);
@@ -2462,6 +2463,17 @@ function cambiarPokemon(outK,inK,zero){
   cbWrite({parts,snaps,acted:{r:num(CB.ronda),k:[...ks,inK]},tn:t},true);
   logRoll(charName(out.f),`Cambia ${charName(out.f)} por ${charName(inn.f)}${zero?' (debilitado)':''}`,null); renderSheet();
 }
+/* Deshacer (2026-12-21): antes de cada cambio (Ataque, Colisión, Comandar, Cambiar, Curar/Dañar) se guarda el estado; se conservan los últimos 2 */
+function undoSnap(){ const fichas={}; CB.parts.forEach(k=>{ const c=combatant(k); if(c) fichas[k]=snapOf(c.f); });
+  return {parts:[...CB.parts],snaps:structuredClone(CB.snaps||{}),ties:structuredClone(CB.ties||{}),last:structuredClone(CB.last),lastFx:structuredClone(CB.lastFx||{}),ronda:CB.ronda,acted:structuredClone(CB.acted),tn:structuredClone(CB.tn),react:structuredClone(CB.react||{}),cond:structuredClone(CB.cond||{}),eq:structuredClone(CB.eq||{}),fichas}; }
+function pushUndo(){ CB.undoStack=[...(CB.undoStack||[]),undoSnap()].slice(-2); cbWrite({undoStack:CB.undoStack},true); }
+/* Deshacer: vuelve al estado anterior al último cambio; después no se puede deshacer de nuevo */
+function undoLast(){ const st=CB.undoStack||[]; if(!st.length) return; const s=st[st.length-1];
+  const imgs={}; Object.keys(s.fichas).forEach(k=>{ const c=combatant(k); imgs[k]=c?c.f.img:undefined; });
+  CB.parts=s.parts; CB.snaps=s.snaps; CB.ties=s.ties; CB.last=s.last; CB.lastFx=s.lastFx; CB.ronda=s.ronda; CB.acted=s.acted; CB.tn=s.tn; CB.react=s.react; CB.cond=s.cond; CB.eq=s.eq; CB.undoStack=[];
+  cbWrite({parts:CB.parts,snaps:CB.snaps,ties:CB.ties,last:CB.last,lastFx:CB.lastFx,ronda:CB.ronda,acted:CB.acted,tn:CB.tn,react:CB.react,cond:CB.cond,eq:CB.eq,undoStack:[]},true);
+  Object.entries(s.fichas).forEach(([k,f])=>{ const [src,uid,id]=k.split('|'); const ff={...structuredClone(f)}; if(imgs[k]) ff.img=imgs[k]; saveAny({src,uid:uid||null,id,key:k},ff); });
+  showBanner('Se deshizo el último cambio de combate.'); renderSheet(); }
 function unAct(k){ const ks=actedKeys(); if(ks.includes(k)) cbWrite({acted:{r:num(CB.ronda),k:ks.filter(x=>x!==k)}}); }
 /* Colisionar gasta la Acción; si ya la usó, toma prestada la de la ronda siguiente (solo una a la vez) */
 const puedeColisionar=k=>!(actedKeys().includes(k)&&TN().prest.includes(k));
@@ -2643,7 +2655,7 @@ function reacBlockHTML(x){ const k=x.key; let h='';
   return h; }
 function cbOrderHTML(){
   const ord=cbOrder(); const tied=ord.filter(a=>ord.some(b=>b!==a&&b.c.ini===a.c.ini));
-  let h=`<div class="card"><h2><span>Orden de iniciativa <span class="ronda">Ronda ${num(CB.ronda)}</span></span><span class="row">${tied.length?'<button class="btn sm" data-cb="tie">Desempatar con 1d20</button>':''}${isMaster()&&CB.parts.length?'<button class="btn sm danger" data-cb="end">Terminar combate</button><span id="endConfirm"></span>':''}${CB.parts.length&&S.canWrite&&iAmIn()?'<button class="btn sm pri" data-cb="round">Finalizar Ronda</button><span id="roundConfirm"></span>':''}</span></h2>`;
+  let h=`<div class="card"><h2><span>Orden de iniciativa <span class="ronda">Ronda ${num(CB.ronda)}</span></span><span class="row">${tied.length?'<button class="btn sm" data-cb="tie">Desempatar con 1d20</button>':''}${CB.undoStack&&CB.undoStack.length&&S.canWrite&&(isMaster()||iAmIn())?'<button class="btn sm" data-cb="undo">Deshacer</button>':''}${isMaster()&&CB.parts.length?'<button class="btn sm danger" data-cb="end">Terminar combate</button><span id="endConfirm"></span>':''}${CB.parts.length&&S.canWrite&&iAmIn()?'<button class="btn sm pri" data-cb="round">Finalizar Ronda</button><span id="roundConfirm"></span>':''}</span></h2>`;
   h+=cbCondHTML();
   if(!ord.length) return h+`<p class="note">${isMaster()?'Agrega combatientes con el guante 🥊 junto a cada personaje en Mesa o en Master.':'Nadie entró al combate todavía. Usa el guante 🥊 junto a tus personajes (en Fichas o en Mesa) para entrar.'}</p></div>`;
   h+=`<div class="res">`+ord.map(({x,c,cnb},i)=>{ const r=c.ps?clamp(c.act/c.ps,0,1):0; const ests=[x.f.estF,x.f.estM].filter(Boolean).map(e=>{const er=estMap.get(e); const cls=er&&er[2]==='Fisico'?'F':'M'; const fx=(x.f.estFx||{})[cls]; return er?badge(e+(fx&&num(fx.n)?` ·${fx.n}`:''),TYPE_BG[er[1]]||'CCCCCC'):''}).join(' ');
@@ -2692,7 +2704,7 @@ function rsPanelHTML(x){ const R=CBU.rs; const dmg=R.m==='dmg'; const rk=R.r||x.
     <div class="row" style="align-self:end"><button class="btn sm pri" data-cb="rsGo">${dmg?'Tirar daño':'Tirar curación'}</button><button class="btn sm" data-cb="rsNo">Cerrar</button></div>
     ${R.msg?`<div class="note rsmsg">${esc(R.msg)}</div>`:''}</div>`; }
 function rsGo(){ const R=CBU.rs; if(!R) return; const x=combatant(R.k); if(!x||!canGlove(x)) return; const rk=R.r||x.f.rango||'Starter'; const dmg=R.m==='dmg';
-  const c=calc(x.f); let idx=ri(rk)+2; const ex=[];
+  pushUndo(); const c=calc(x.f); let idx=ri(rk)+2; const ex=[];
   if(dmg&&R.t){ const e=effectiveness(R.t,c.tipos,'',undefined,CD_POR_TIPO);
     if(e.immune){ R.msg=`${charName(x.f)} es inmune al tipo ${R.t}: no recibe daño.`; logRoll(charName(x.f),`Daño residual ${R.t}: inmune`,0); renderSheet(); return; }
     if(e.steps){ idx+=e.steps; ex.push(e.steps>0?`súper eficaz +${e.steps}`:`poco eficaz ${e.steps}`); }
@@ -2864,6 +2876,7 @@ function cmdHTML(x){ const f=x.f, c=calc(f); const pk=misPokemon(x); CBU.cmdA ||
   return h; }
 function doComandar(i){ const x=combatant(CBU.atk); if(!x||!canEditRef(x)||x.f.tipo!=='E') return; const o=COMANDAR[i]; if(!o) return;
   const orden=!!ORDEN_FIJA[o[4]], need=orden||!o[4]; const y=combatant(CBU.cmdT); if(need&&!y) return;
+  pushUndo();
   const f=x.f, c=calc(f), t=o[1], ex=orden?ordenExtra(f,y):{b:0,why:[]}, b=t?talBonus(f,t)+ex.b:0; const steps=[]; let val=null, short;
   const bl=o[4]==='ball'?ballCalc(x,combatant(CBU.ballT)):null;
   if(t){ const a=(CBU.cmdA||{})[i]||o[2]; const rs=rasgoSuma(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i]); const r=rs.fail?1:d(20), tot=r+num(c.A[a])+b+rs.v+(bl?bl.v:0); val=tot;
@@ -2935,7 +2948,7 @@ function rollDamage(ai,target,crit,bonus){
 }
 function doAttack(){
   const x=combatant(CBU.atk); if(!x||!canEditRef(x)) return; { const bl=cnBloqueo(x); if(bl){ showBanner(bl); return; } } const mvId=CBU.mv; const reac=reactActive(x.key)&&reactOf(x.key).mv===mvId; const ai=attackInfo(x,mvId,reac); if(!ai) return; const m=ai.mi.m;
-  const mode=targetMode(m); let tkeys=mode==='none'?[]:CBU.targets.slice();
+  pushUndo(); const mode=targetMode(m); let tkeys=mode==='none'?[]:CBU.targets.slice();
   const bonus=num(CBU.bon[mvId]);
   /* Movimientos con ronda de preparación o de carga (Excavar, Buceo, Vuelo, Golpe Umbrío, Rayo Solar…): la primera Acción prepara */
   const pr=prepDe(m);
@@ -3160,6 +3173,7 @@ function doEvade(ref,f,kind,against){
 function doCollide(L,z,mv){
   const t=combatant(z.key), A=combatant(L.byKey); if(!t||!A) return [];
   const log=[]; const dai=attackInfo(t,mv); if(!dai) return [];
+  pushUndo();
   const dm=dai.mi.m; const r=d(100); const hit=r<=dai.prec&&r!==100;
   mutate(t.key,f=>{ f.rep={mv,n:dai.n+1}; });
   if(r===1) log.push({k:'ok',t:accionAdicional(t.key)}); if(r===100) log.push({k:'ko',t:accionPerdida(t.key)}); /* 01 gana Acción adicional; 100 la pierde en la Colisión (2026-12-21) */
@@ -3198,6 +3212,7 @@ function cbClick(b){
   const act=b.dataset.cb;
   if(act==='tie'){ const ord=cbOrder(); const tied=ord.filter(a=>ord.some(z=>z!==a&&z.c.ini===a.c.ini)); const ties={}; const parts=[]; tied.forEach(t=>{ ties[t.x.key]=d(20); parts.push(`${charName(t.x.f)} ${ties[t.x.key]}`); }); if(parts.length){ cbWrite({ties}); logRoll('Iniciativa','Desempate 1d20: '+parts.join(' · '),null); } renderSheet(); }
   else if(act==='cambiar'){ cbCambiarModal(b.dataset.k); }
+  else if(act==='undo'){ undoLast(); }
   else if(act==='end'){ document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=true); $('#endConfirm').innerHTML='<button class="btn sm danger" data-cb="endYes">Sí, terminar</button> <button class="btn sm" data-cb="endNo">Cancelar</button>'; }
   else if(act==='endNo'){ $('#endConfirm').innerHTML=''; document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=false); }
   else if(act==='endYes'){ cnFinCombate(); combatants().forEach(x=>{ if(x.f.tmpAttr) mutate(x.key,f=>{ delete f.tmpAttr; }); }); cbWrite({parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:1,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); render(); }
@@ -4020,7 +4035,7 @@ async function boot(){
     if(S.uid&&!S.owner&&!enMesa(S.uid)){ const otra=misMesas()[0]; if(otra&&num(otra.id)!==MESA) cambiarMesa(num(otra.id)); else showBanner('Aún no participas en ninguna mesa. Pide al Master que te agregue.'); }
     renderWho(); onRemote(); },e=>console.warn(e));
   S.db.doc('config/mesa').onSnapshot(s=>{ S.masters=(s.exists&&s.data().masters)||[]; aplicarMiembros(); buildDexList(); $('#tabMaster').hidden=!isMaster(); onRemote(); if(isMaster()) subMaster(); },e=>console.warn(e));
-  S.db.doc('combate/actual').onSnapshot(s=>{ const dd=s.exists?s.data():{}; CB.exists=s.exists; CB.parts=dd.parts||[]; CB.snaps=dd.snaps||{}; CB.ties=dd.ties||{}; CB.last=dd.last||null; CB.lastFx=dd.lastFx||{}; CB.ronda=num(dd.ronda)||1; /* el combate empieza en la Ronda 1 */ CB.rondaLog=dd.rondaLog||null; CB.cond=dd.cond||{}; CB.voto=dd.voto||null; CB.eq=dd.eq||{}; CB.acted=dd.acted||null; CB.tn=dd.tn||null; CB.react=(()=>{ try{ return typeof dd.react==='string'?(JSON.parse(dd.react)||{}):(dd.react||{}); }catch(_){ return {}; } })();
+  S.db.doc('combate/actual').onSnapshot(s=>{ const dd=s.exists?s.data():{}; CB.exists=s.exists; CB.parts=dd.parts||[]; CB.snaps=dd.snaps||{}; CB.ties=dd.ties||{}; CB.last=dd.last||null; CB.lastFx=dd.lastFx||{}; CB.ronda=num(dd.ronda)||1; CB.undoStack=dd.undoStack||[]; /* el combate empieza en la Ronda 1 */ CB.rondaLog=dd.rondaLog||null; CB.cond=dd.cond||{}; CB.voto=dd.voto||null; CB.eq=dd.eq||{}; CB.acted=dd.acted||null; CB.tn=dd.tn||null; CB.react=(()=>{ try{ return typeof dd.react==='string'?(JSON.parse(dd.react)||{}):(dd.react||{}); }catch(_){ return {}; } })();
     if(missingSpecies()) reloadEspecies(); /* las copias de los Pokémon del Master traen especies que aún no se cargaron */
     if(S.view==='combate'){ renderList(); safeSheet(); } else if(S.view==='mesa'||S.view==='master') renderList(); },e=>console.warn(e));
   try{ S.db.doc('concurso/actual').onSnapshot(s=>{ CN.exists=s.exists; cnRemote(s.exists?s.data():{});
