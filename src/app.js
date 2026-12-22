@@ -201,7 +201,7 @@ const OBJ_USO=new Map();
   u('Polvo Energía','P',true,{ps:60,expVinc:-8}); u('Raíz Energía','P',true,{ps:120,expVinc:-8}); u('Polvo Curación','P',true,{cura:'todos',expVinc:-8}); u('Hierba Revivir','P',true,{revive:'max',expVinc:-8});
   u('Éter','P',true,{rep0:1}); u('Baya Zanama','P',true,{rep0:1}); u('Éter Máximo','P',true,{rep0:1,repLibre:1}); u('Elixir','P',true,{sinRep:3}); u('Elixir Máximo','P',true,{sinRep:'combate'});
   u('PP Más','P',false,{movRep:'menos'}); u('PP Máximos','P',false,{movRep:'sin'});
-  for(const [n,a] of [['Ataque X','FUE'],['Defensa X','VIT'],['Especial X','ENE'],['Protección Especial','SAB'],['Velocidad X','DES']]) u(n,'P',true,{attr:{[a]:2}});
+  for(const [n,a] of [['Ataque X','FUE'],['Defensa X','VIT'],['Especial X','ENE'],['Protección Especial','SAB'],['Velocidad X','DES']]) u(n,'P',true,{attr:{[a]:3}});
   u('Precisión X','P',true,{prec:2}); u('Directo','P',true,{ic:2});
   for(const [n,a] of [['Calcio','ENE'],['Carburante','DES'],['Hierro','VIT'],['Más PS','CAR'],['Proteínas','FUE'],['Zinc','SAB']]) u(n,'P',false,{attr:{[a]:1}});
   for(const [n,a] of [['Grana','CAR'],['Algama','FUE'],['Ispero','VIT'],['Meluce','ENE'],['Uvav','SAB'],['Tamate','DES']]) u('Baya '+n,'P',false,{expVinc:8,attr:{[a]:-1}});
