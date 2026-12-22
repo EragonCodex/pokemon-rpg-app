@@ -241,7 +241,7 @@ const OBJ_USO=new Map();
   for(const [n,a] of [['Ataque X','FUE'],['Defensa X','VIT'],['Especial X','ENE'],['Protección Especial','SAB'],['Velocidad X','DES']]) u(n,'P',true,{attr:{[a]:3}});
   u('Precisión X','P',true,{prec:3}); u('Directo','P',true,{ic:2});
   for(const [n,a] of [['Calcio','ENE'],['Carburante','DES'],['Hierro','VIT'],['Más PS','CAR'],['Proteínas','FUE'],['Zinc','SAB']]) u(n,'P',false,{attr:{[a]:1}});
-  for(const [n,a] of [['Grana','CAR'],['Algama','FUE'],['Ispero','VIT'],['Meluce','ENE'],['Uvav','SAB'],['Tamate','DES']]) u('Baya '+n,'P',false,{expVinc:8,attr:{[a]:-1}});
+  for(const [n,a] of [['Grana','CAR'],['Algama','FUE'],['Ispero','VIT'],['Meluce','ENE'],['Uvav','SAB'],['Tamate','DES']]) u('Baya '+n,'*',false,{expVinc:8,attr:{[a]:-1}});
   u('Vendas limpias','E',true,{ps:4}); u('Apósito adhesivo','E',true,{ps:1}); u('Desinfectante','E',true,{cura:'todos'});
   for(const n of ['Cápsula habilidad','Chapa plateada','Golosina entrenamiento (unidad)']) u(n,'P',false,{manual:1});
   for(const n of ['Repelente','Superrepelente','Repelente Máximo','Cuerda Huida']) u(n,'*',false,{manual:1});
@@ -271,7 +271,7 @@ function aplicarObjeto(spec,f,mv){ const fx=spec.fx, out=[], c=calc(f), ps=c.ps,
   if(fx.attr) for(const [k,v] of Object.entries(fx.attr)){ const d=bumpAttr(f,k,v); out.push(`${d?sg(d):'±0'} ${k}`); }
   if(fx.prec){ const p0=num(f.prec), p1=clamp(p0+fx.prec,-6,6); f.prec=p1; out.push(`Precisión ${sg((p1-p0)*5)} %`); }
   if(fx.ic){ f.ic=clamp(num(f.ic)+fx.ic,0,5); out.push(`+${fx.ic} al Índice de Crítico`); }
-  if(fx.expVinc){ syncVinc(f); f.expVinc=num(f.expVinc)+fx.expVinc; syncVinc(f); out.push(`Exp. Vínculo ${sg(fx.expVinc)} (queda en ${f.expVinc}; Vínculo ${f.vinculo})`); }
+  if(fx.expVinc&&f.tipo==='P'){ syncVinc(f); f.expVinc=num(f.expVinc)+fx.expVinc; syncVinc(f); out.push(`Exp. Vínculo ${sg(fx.expVinc)} (queda en ${f.expVinc}; Vínculo ${f.vinculo})`); }
   if(fx.manual) out.push('aplica el efecto a mano');
   return `${nm}: ${out.join(', ')}.`; }
 /* objetivos posibles de un objeto: el Entrenador y su equipo (no los de la caja) */
@@ -289,7 +289,7 @@ function usoHTML(i,it,span){ const spec=usoDe(it.obj); const objs=usoObjetivos(s
   const sel=objs.find(o=>o.id===T.useT); const mvs=spec.fx.movRep&&sel?(sel.f.moves||[]).map(id=>atkById.get(id)).filter(Boolean):[];
   return `<tr class="fx"><td colspan="${span}"><div class="row usepanel">
     <div class="usebox"><div class="note" style="margin-bottom:6px">¿Quién usa ${esc(it.obj)}?</div><div class="usegrid" role="group" aria-label="Objetivo de ${esc(it.obj)}">${objs.map(o=>{ const c=calc(o.f), es=[o.f.estF,o.f.estM].filter(Boolean); return `<button class="btn useobj" data-act="useT" data-t="${esc(o.id)}" aria-pressed="${o.id===T.useT}"><b>${esc(charName(o.f))}</b><span class="note">${o.id==='E'?'Entrenador · ':''}PS ${c.act}/${c.ps}${es.length?' · '+esc(es.join(' y ')):''}</span></button>`; }).join('')}</div>
-    ${(spec.fx.sab||(spec.fx.entrena&&spec.fx.entrena!=='*'))?'<p class="note" style="margin:6px 0 0">El Entrenador no tiene sabor favorito: siempre recibe el efecto base.</p>':''}</div>
+    ${(spec.fx.sab||(spec.fx.entrena&&spec.fx.entrena!=='*'))?'<p class="note" style="margin:6px 0 0">El Entrenador no tiene sabor favorito: siempre recibe el efecto base.</p>':spec.fx.expVinc&&spec.para==='*'?'<p class="note" style="margin:6px 0 0">Al Entrenador solo le cambia el Atributo: no tiene Vínculo.</p>':''}</div>
     ${spec.fx.movRep?`<label class="f" style="min-width:200px">Movimiento<select id="useM">${mvs.map(m=>`<option value="${m[0]}"${m[0]===T.useM?' selected':''}>${esc(m[1])}</option>`).join('')}</select></label>`:''}
     <button class="btn pri" data-act="useYes" data-i="${i}" ${sel?'':'disabled'}>Usar${sel?` en ${esc(charName(sel.f))}`:''}</button><button class="btn" data-act="useNo">Cancelar</button>
     <span class="note">${esc(it.efecto||'')}</span></div></td></tr>`; }
