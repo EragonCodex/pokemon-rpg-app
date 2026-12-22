@@ -287,7 +287,7 @@ function usarObjeto(i,tid,mv){ const ref=S.open, f=structuredClone(S.cur); const
   saveFicha(ref,f); logRoll(charName(f),`Usa ${spec.n}: ${txt}`,null); showBanner(`${spec.n}: ${txt}`); T.useI=null; renderSheet(); }
 function usoHTML(i,it,span){ const spec=usoDe(it.obj); const objs=usoObjetivos(spec,S.open,S.cur); if(!objs.some(o=>o.id===T.useT)) T.useT=(objs[0]||{}).id||'';
   const sel=objs.find(o=>o.id===T.useT); const mvs=spec.fx.movRep&&sel?(sel.f.moves||[]).map(id=>atkById.get(id)).filter(Boolean):[];
-  return `<tr class="fx"><td colspan="${span}"><div class="row" style="gap:8px;align-items:end;flex-wrap:wrap">
+  return `<tr class="fx"><td colspan="${span}"><div class="row usepanel">
     <div style="flex-basis:100%"><div class="note" style="margin-bottom:6px">¿Quién usa ${esc(it.obj)}?</div><div class="usegrid" role="group" aria-label="Objetivo de ${esc(it.obj)}">${objs.map(o=>{ const c=calc(o.f), es=[o.f.estF,o.f.estM].filter(Boolean); return `<button class="btn useobj" data-act="useT" data-t="${esc(o.id)}" aria-pressed="${o.id===T.useT}"><b>${esc(charName(o.f))}</b><span class="note">${o.id==='E'?'Entrenador · ':''}PS ${c.act}/${c.ps}${es.length?' · '+esc(es.join(' y ')):''}</span></button>`; }).join('')}</div>
     ${(spec.fx.sab||(spec.fx.entrena&&spec.fx.entrena!=='*'))?'<p class="note" style="margin:6px 0 0">El Entrenador no tiene sabor favorito: siempre recibe el efecto base.</p>':''}</div>
     ${spec.fx.movRep?`<label class="f" style="min-width:200px">Movimiento<select id="useM">${mvs.map(m=>`<option value="${m[0]}"${m[0]===T.useM?' selected':''}>${esc(m[1])}</option>`).join('')}</select></label>`:''}
