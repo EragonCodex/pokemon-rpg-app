@@ -804,12 +804,13 @@ async function createDoc(src,f){
   putF(r,f); openRef(r);
   try{ await S.db.doc(pathOf(r)).set(f); setStatus('Guardado'); }catch(e){ onWriteError(e); }
 }
-async function deleteRef(r){
+async function deleteRef(r,conEquipo){
   if(!getF(r)) return;
   const kids = (r.src==='jug'||r.src==='master')? teamOf(r):[];
-  delLocal(r); S.open=null; S.cur=null; render();
+  delLocal(r); if(conEquipo) kids.forEach(k=>delLocal(k)); S.open=null; S.cur=null; render();
   try{
     await S.db.doc(pathOf(r)).delete();
+    if(conEquipo){ for(const k of kids) await S.db.doc(pathOf(k)).delete(); setStatus('Borrado'); return; }
     for(const k of kids){ const kf=structuredClone(getF(k)); if(!kf) continue; kf.entrenador=''; kf.lugar=''; putF(k,kf); await S.db.doc(pathOf(k)).set(kf); }
     setStatus('Borrado');
   }catch(e){ onWriteError(e); }
@@ -1092,7 +1093,7 @@ function renderSheet(){
   h+=`<div class="check" data-c="mvChk"></div><p class="note">Precisión = 75 % + 5 % × (precisión del movimiento + modificador). Daño = dado de (Base + STAB) + atributo. Máximo 6. Libres: los de su Rango + 1. El OverRanked (un Rango más, de su tipo; máximo 1) también ocupa un libre.</p></div>`;
   if(!isP) h+=mochilaHTML(f);
   h+=`<div class="card"><h2>Notas</h2>${field('','notas',f.notas||'','area')}</div>`;
-  if(!S.ro) h+=`<div class="row">${S.open.src==='jug'||S.open.src==='master'?'<button class="btn" data-act="copyOpen">Copiar</button><span id="copyConfirm" class="row" style="gap:6px"></span>':''}${isP&&S.open.src==='jug'?'<button class="btn" data-act="free">Liberar</button><span id="freeConfirm"></span>':''}<button class="btn danger" data-act="del">Borrar ficha</button><span id="delConfirm"></span></div>`;
+  if(!S.ro) h+=`<div class="row">${S.open.src==='jug'||S.open.src==='master'?'<button class="btn" data-act="copyOpen">Copiar</button><span id="copyConfirm" class="row" style="gap:6px"></span>':''}${isP&&S.open.src==='jug'?'<button class="btn" data-act="free">Liberar</button><span id="freeConfirm"></span>':''}${S.cur&&S.cur.tipo==='E'&&isMaster()?'<button class="btn" data-act="mover">Mover</button><span id="moverConfirm"></span>':''}<button class="btn danger" data-act="del">Borrar ficha</button><span id="delConfirm"></span></div>`;
   el.innerHTML=h; fillComputed(); fillMochila(); colorSelects();
   const im=$('#imgIn'); if(im) im.addEventListener('change',onImage);
 }
@@ -1215,7 +1216,7 @@ function fillComputed(){
   for(let i=0;i<Math.max(6,(f.moves||[]).length);i++){ const mi=moveInfo(f,(f.moves||[])[i],c);
     if(!mi){ set('mv'+i,''); set('mvfx'+i,''); continue; }
     set('mv'+i, moveMeta(f,mi,c,i<6&&ri(mi.m[5])===R+1));
-    set('mvfx'+i, esc(mi.m[11])+cnFxHTML(mi.m[0]));
+    set('mvfx'+i, fxCombate(mi.m)+fxConcurso(mi.m[0]));
   }
 }
 function moveMeta(f,mi,c,isOR){ const m=mi.m; return `${chip(m[2])} ${claseChip(m[3])} <span>${rankChip(m[5])}${isOR?' <span class="pill">OverRanked</span>':''}</span><span>Prec <b>${mi.prec}%</b></span><span>Daño <b>${mi.dice==='-'?'—':mi.dice+' + '+mi.atr}</b> ${mi.dice==='-'?'':attrChip(mi.ak)}${mi.stab?' <span class="pill">STAB</span>':''}</span>${typeof m[12]==='number'?`<span>R. Extra <b>${pct(m[12])}</b></span>`:''}${num(m[8])?`<span>Prioridad <b>${m[8]>0?'+':''}${m[8]}</b></span>`:''}<span>${esc(m[10])}</span>${m[14]&&m[14]!=='-'?`<span>Concurso ${socialChip(m[14])}</span>`:''}${m[13]&&m[13]!=='-'?`<span class="pill">${esc(m[13])}</span>`:''}`; }
@@ -1368,10 +1369,16 @@ function openAsig(kind,id){
   /* las fichas de un jugador: Entrenadores (con su equipo para Aprender) y Pokémon sueltos */
   const bloque=pl=>{ const trs=pl.filter(x=>x.f.tipo==='E').sort((a,b)=>pos(a.id)-pos(b.id)||(a.f.creado||'').localeCompare(b.f.creado||''));
     if(!mov) return trs.map(fila).join('');
-    let s2=''; for(const t of trs){ s2+=`<div class="pk-sub">${fila(t)}${teamOf(t).map(fila).join('')}</div>`; }
+    let s2=''; for(const t of trs){ s2+=`<div class="pk-sub">${fila(t)}<div class="pk-team">${teamOf(t).map(fila).join('')}</div></div>`; }
     const sue=pl.filter(x=>x.f.tipo==='P'&&!trs.some(t=>t.id===x.f.entrenador));
     if(sue.length) s2+=`<div class="pk-sub"><div class="pk-g">Pokémon sueltos</div>${sue.map(fila).join('')}</div>`;
     return s2; };
+  /* NPC con movimiento: cada Entrenador con su equipo dentro, agrupados por la carpeta del Entrenador; Pokémon sueltos por carpeta */
+  const npcPorEquipo=list=>{ const trs=list.filter(x=>x.f.tipo==='E'); const sue=list.filter(x=>x.f.tipo==='P'&&!trs.some(t=>t.id===x.f.entrenador)); const by={};
+    trs.forEach(t=>{ (by[t.f.carpeta||'Sin carpeta'] ||= []).push(t); });
+    let h=Object.keys(by).sort((a,b)=>a.localeCompare(b,'es')).map(k=>asigFold(k,by[k].sort((a,b)=>(a.f.creado||'').localeCompare(b.f.creado||'')).map(t=>`<div class="pk-sub">${fila(t)}<div class="pk-team">${teamOf(t).map(fila).join('')}</div></div>`).join(''))).join('');
+    if(sue.length) h+=porCarpeta(sue,fila);
+    return h; };
   let body='';
   if(!M) body=bloque(poolOf('jug',S.uid));
   else{
@@ -1379,7 +1386,7 @@ function openAsig(kind,id){
     const jug=uids.map(u=>{ const b=bloque(poolOf('jug',u)); return b?asigFold(S.players[u].alias||'Jugador',b):''; }).join('');
     body+=asigFold('Jugadores',jug||'<p class="note">Aún no hay fichas de jugadores en esta campaña.</p>');
     const master=poolOf('master',null).filter(x=>mov?(x.f.tipo==='P'||x.f.tipo==='E'):x.f.tipo==='E');
-    body+=asigFold('NPC',porCarpeta(master.filter(x=>x.f.cat!=='salvaje'),fila)||'<p class="note">Sin fichas.</p>');
+    body+=asigFold('NPC',(mov?npcPorEquipo(master.filter(x=>x.f.cat!=='salvaje')):porCarpeta(master.filter(x=>x.f.cat!=='salvaje'),fila))||'<p class="note">Sin fichas.</p>');
     if(mov) body+=asigFold('Salvajes',porCarpeta(master.filter(x=>x.f.cat==='salvaje'),fila)||'<p class="note">Sin fichas.</p>');
   }
   if(!body) body='<p class="note">No tienes fichas que puedan recibir esto.</p>';
@@ -1429,8 +1436,8 @@ function doRP(sec){
     const hit=r<=mi.prec&&r!==100, crit=hit&&r<=Math.round(c.crit*100), re=hit&&typeof mi.m[12]==='number'&&r<=Math.round(mi.m[12]*100);
     let parts=[hit?(crit?'<b class="ok">Crítico</b>':'<b>Conecta</b>'):'<b class="ko">Falla</b>'];
     if(re) parts.push('<span class="ok">Rango Extra</span>');
-    if(r===1) parts.push('<span class="ok">01: +1 Bono de Evasión y decisión del Narrador</span>');
-    if(r===100) parts.push('<span class="ko">100: fallo crítico, −1 Bono de Evasión y decisión del Narrador</span>');
+    if(r===1) parts.push('<span class="ok">01: +1 Bono de Evasión</span>');
+    if(r===100) parts.push('<span class="ko">100: fallo crítico, −1 Bono de Evasión</span>');
     RP.res={v:r,cls:hit?'ok':'ko',html:parts.join('<br>')};
     logRoll(charName(f),`${mi.m[1]}: d100 [${r}] vs ${mi.prec}% · ${hit?(crit?'crítico':'conecta'):'falla'}${re?' · Rango Extra':''}`,r,!!sec);
   }
@@ -1780,8 +1787,8 @@ function doRoll(){
   logRoll(charName(atk.f),`${mi.m[1]}: d100 [${d100}] vs ${mi.prec}% · ${hit?(crit?'crítico':'conecta'):'falla'}${res.length?' · '+res.map(x=>`${x.name} ${x.dmg}`).join(' · '):''}`,res.length===1?res[0].dmg:d100);
 }
 function rollHTML(r){
-  const tags=[]; if(r.d100===1) tags.push('<span class="ok">01 natural: +1 al Bono de Evasión y algo a decisión del Narrador</span>');
-  if(r.d100===100) tags.push('<span class="ko">100: fallo crítico, −1 al Bono de Evasión y algo a decisión del Narrador</span>');
+  const tags=[]; if(r.d100===1) tags.push('<span class="ok">01 natural: +1 al Bono de Evasión</span>');
+  if(r.d100===100) tags.push('<span class="ko">100: fallo crítico, −1 al Bono de Evasión</span>');
   return `<div class="res" style="margin-top:10px"><div class="r"><div><div class="note">Precisión (d100 ≤ ${r.prec})</div><div class="big ${r.hit?'ok':'ko'}">${r.d100}</div></div><div style="text-align:right">${r.hit?(r.crit?'<b class="ok">Crítico</b>':'<b>Conecta</b>'):'<b class="ko">Falla</b>'}${r.re?'<br><span class="ok">Rango Extra activado</span>':''}</div>
   ${tags.length?`<div style="grid-column:1/-1">${tags.join('<br>')}</div>`:''}</div>
   ${(r.res||[]).map(x=>`<div class="r"><div><div class="note">Daño a ${esc(x.name)}</div><div class="big">${x.dmg}</div></div><div class="note" style="text-align:right">${esc(x.det)}</div></div>`).join('')}
@@ -1835,7 +1842,7 @@ function toolMov(){
       if(A===null||B===null){ if(A===null&&B===null) return x[1].localeCompare(y[1],'es'); return A===null?1:-1; }
       const an=typeof A==='number', bn=typeof B==='number'; let r;
       if(an&&bn) r=A-B; else if(an) r=-1; else if(bn) r=1; else r=String(A).localeCompare(String(B),'es',{sensitivity:'base',numeric:true}); return r*dir||x[1].localeCompare(y[1],'es'); }); }
-  for(const a of res.slice(0,150)) h+=`<tr class="main"><td>${S.canWrite?`<button class="btn sm asig" data-asig-kind="mov" data-asig-id="${esc(a[0])}">Aprender</button>`:''}</td><td>${vistaBtn('mov',a[0])}<button class="linkbtn" data-movopen="${esc(a[0])}" aria-expanded="${T.mopen===a[0]}"><b>${esc(a[1])}</b></button></td><td>${chip(a[2])}</td><td>${claseChip(a[3])}</td><td>${rankChip(a[5])}</td><td class="num">${a[6]>0?'+':''}${esc(a[6])}</td><td class="num">${esc(a[7])}${typeof a[7]==='number'&&a[7]>0?' <span class="note">'+dice(a[7])+'</span>':''}</td><td>${attrChip(short(a[4]))}</td><td>${esc(a[10])}</td><td class="num">${typeof a[12]==='number'?pct(a[12]):'—'}</td><td>${socialChip(a[14])}</td><td class="num">${typeof a[16]==='number'?a[16].toLocaleString('es-CL')+' ₽':'—'}</td></tr>${T.mopen===a[0]?`<tr class="fx"><td colspan="12"><b>Combate:</b> ${attrChip(short(a[4]))} ${esc(a[11])}${a[13]&&a[13]!=='-'?' <span class="pill">'+esc(a[13])+'</span>':''}${cnFxHTML(a[0]).replace('<div class="cnfx">','<div class="cnfx"><b>Concurso:</b> ')}</td></tr>`:''}`;
+  for(const a of res.slice(0,150)) h+=`<tr class="main"><td>${S.canWrite?`<button class="btn sm asig" data-asig-kind="mov" data-asig-id="${esc(a[0])}">Aprender</button>`:''}</td><td>${vistaBtn('mov',a[0])}<button class="linkbtn" data-movopen="${esc(a[0])}" aria-expanded="${T.mopen===a[0]}"><b>${esc(a[1])}</b></button></td><td>${chip(a[2])}</td><td>${claseChip(a[3])}</td><td>${rankChip(a[5])}</td><td class="num">${a[6]>0?'+':''}${esc(a[6])}</td><td class="num">${esc(a[7])}${typeof a[7]==='number'&&a[7]>0?' <span class="note">'+dice(a[7])+'</span>':''}</td><td>${attrChip(short(a[4]))}</td><td>${esc(a[10])}</td><td class="num">${typeof a[12]==='number'?pct(a[12]):'—'}</td><td>${socialChip(a[14])}</td><td class="num">${typeof a[16]==='number'?a[16].toLocaleString('es-CL')+' ₽':'—'}</td></tr>${T.mopen===a[0]?`<tr class="fx"><td colspan="12">${fxCombate(a)}${fxConcurso(a[0])}</td></tr>`:''}`;
   h+=`</tbody></table></div>${res.length>150?'<p class="note">Se muestran los primeros 150. Afina los filtros para ver el resto.</p>':''}</div>`;
   return h;
 }
@@ -2350,7 +2357,7 @@ function cbWrite(fields,full){
   for(const [k,v] of Object.entries(fields)){ if(!full&&['snaps','ties','lastFx','cond','eq'].includes(k)) CB[k]={...(CB[k]||{}),...v}; else CB[k]=v; }
   cbChain=cbChain.then(async()=>{ try{
       const ref=S.db.doc('combate/actual');
-      if(full||!CB.exists){ await ref.set({parts:CB.parts,snaps:CB.snaps,ties:CB.ties,last:CB.last,lastFx:CB.lastFx,ronda:num(CB.ronda),rondaLog:CB.rondaLog||null,cond:CB.cond||{},voto:CB.voto||null,eq:CB.eq||{},acted:CB.acted||null,tn:CB.tn||null,react:JSON.stringify(CB.react||{})}); CB.exists=true; }
+      if(full||!CB.exists){ await ref.set({parts:CB.parts,snaps:CB.snaps,ties:CB.ties,last:CB.last,lastFx:CB.lastFx,ronda:num(CB.ronda),rondaLog:CB.rondaLog||null,cond:CB.cond||{},voto:CB.voto||null,eq:CB.eq||{},acted:CB.acted||null,tn:CB.tn||null,undoStack:CB.undoStack||[],react:JSON.stringify(CB.react||{})}); CB.exists=true; }
       else { const up={...fields}; for(const k of ['cond','eq']) if(k in up) up[k]=CB[k]; if('react' in up) up.react=JSON.stringify(CB.react||{}); await ref.update(up); } /* condición y equipos se mandan completos */
       setStatus('Guardado');
     }catch(e){ onWriteError(e); } });
@@ -2419,11 +2426,57 @@ function indefensoEnCombate(){ return combatants().find(t=>habRowsOf(t.f,['Siemp
 /* Quién ya usó su Acción en la ronda (se reinicia sola al cambiar de ronda) */
 const actedKeys=()=>CB.acted&&num(CB.acted.r)===num(CB.ronda)?(CB.acted.k||[]):[];
 /* tn: {r, prest:[quien tomó prestada la Acción de la ronda siguiente], extra:[quien puede atacar otra vez], debt:{clave: rondas que empezará sin Acción}} */
-function TN(){ const t=CB.tn||{}; const same=num(t.r)===num(CB.ronda); return {r:num(CB.ronda),prest:same?[...(t.prest||[])]:[],extra:same?[...(t.extra||[])]:[],colLibre:same?[...(t.colLibre||[])]:[],debt:{...(t.debt||{})}}; }
+function TN(){ const t=CB.tn||{}; const same=num(t.r)===num(CB.ronda); return {r:num(CB.ronda),prest:same?[...(t.prest||[])]:[],extra:same?[...(t.extra||[])]:[],colLibre:same?[...(t.colLibre||[])]:[],cambio:same?[...(t.cambio||[])]:[],debt:{...(t.debt||{})}}; }
 function markActed(k){ if(!k) return; const t=TN(); if(t.extra.includes(k)){ t.extra=t.extra.filter(x=>x!==k); cbWrite({tn:t}); return; } /* Esquiva crítica: este ataque no gasta la Acción */
   const ks=actedKeys(); if(!ks.includes(k)) cbWrite({acted:{r:num(CB.ronda),k:[...ks,k]}}); }
 function esquivaCritica(k){ if(!inCombat(k)) return 'Esquiva crítica.'; if(actedKeys().includes(k)){ unAct(k); return 'Esquiva crítica: recupera su Acción y puede atacar otra vez esta ronda.'; }
   const t=TN(); t.extra=[...new Set([...t.extra,k])]; cbWrite({tn:t}); return 'Esquiva crítica: su próximo ataque de esta ronda no gasta la Acción, así que puede atacar otra vez.'; }
+/* Estado de Acción (2026-12-21): Acción adicional = escudo que evita gastar la siguiente acción; si ya estaba gastada, la recupera */
+function accionAdicional(k){ if(!inCombat(k)) return ''; if(actedKeys().includes(k)){ unAct(k); return 'Acción adicional: recupera su Acción de esta ronda.'; } const t=TN(); t.extra=[...new Set([...t.extra,k])]; cbWrite({tn:t}); return 'Acción adicional: su próxima acción de esta ronda no se gasta.'; }
+/* 1 natural: pierde una Acción adicional si la tiene; si no, pierde la Acción de la ronda siguiente (Acción agotada +1) */
+function accionPerdida(k){ if(!inCombat(k)) return ''; const t=TN(); if(t.extra.includes(k)){ t.extra=t.extra.filter(x=>x!==k); cbWrite({tn:t}); return 'Pierde la Acción adicional.'; } t.debt[k]=num(t.debt[k])+1; cbWrite({tn:t}); return 'Pierde la Acción de la ronda siguiente (Acción agotada +1).'; }
+/* Marcas de Estado de Acción en la tarjeta de Iniciativa */
+function cbMarksHTML(x){ const t=TN(), k=x.key; let h=''; if(t.extra.includes(k)) h+='<span class="pill sel" title="Su próxima acción de esta ronda no se gasta">Acción adicional</span>'; if(t.prest.includes(k)) h+='<span class="pill" title="Usó la Acción de la ronda siguiente">Acción prestada</span>'; const dz=num(t.debt[k]); const ap=dz>0?` +${dz}`:''; h+=actedKeys().includes(k)?`<span class="pill" title="Ya usó su Acción esta ronda">Acción agotada${ap}</span>`:`<span class="pill" title="Puede actuar esta ronda">Acción libre${ap}</span>`; return h; }
+/* Cambiar: solo Pokémon con Entrenador; con Acción libre, o debilitado (0 PS) aunque ya no tenga Acción */
+function cbCambiarBtn(x){ if(x.f.tipo!=='P'||!x.f.entrenador||!canGlove(x)||!CB.parts.length) return ''; const c=calc(x.f); if(actedKeys().includes(x.key)&&c.act>0&&!TN().cambio.includes(x.key)) return ''; return `<button class="btn sm" data-cb="cambiar" data-k="${esc(x.key)}">Cambiar</button>`; }
+function cbCambiarModal(k){
+  const x=combatant(k); if(!x||x.f.tipo!=='P') return;
+  const zero=calc(x.f).act<=0||TN().cambio.includes(k);
+  const cands=teamOf({src:x.src,uid:x.uid||null,id:x.f.entrenador}).filter(p=>refKey(p)!==k&&!inCombat(refKey(p))&&p.f.lugar!=='caja');
+  if(!cands.length){ showBanner('No hay otro Pokémon de este Entrenador disponible fuera del combate.'); return; }
+  const opts=cands.map(p=>`<label class="row" style="gap:6px"><input type="radio" name="cbcamb" value="${esc(refKey(p))}"> ${esc(charName(p.f))} <span class="note">(${esc(especieTxt(p.f))})</span></label>`).join('');
+  const m=modalOpen(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="cb-camb-t"><h3 id="cb-camb-t">Cambiar a ${esc(charName(x.f))}</h3><p class="note">${zero?'Sale debilitado y no gasta Acción.':'Gasta la Acción de este Pokémon.'} El que entra llega sin Acción y calcula su propia Iniciativa.</p>${opts}<div class="row modal-acts"><button class="btn" data-m="x">Cancelar</button><button class="btn pri" data-m="ok" disabled>Cambiar</button></div></div>`);
+  m.querySelector('[data-m="x"]').onclick=()=>m.remove();
+  m.querySelectorAll('input[name="cbcamb"]').forEach(i=>i.onchange=()=>{ m.querySelector('[data-m="ok"]').disabled=false; });
+  m.querySelector('[data-m="ok"]').onclick=()=>{ const sel=m.querySelector('input[name="cbcamb"]:checked'); if(!sel) return; cambiarPokemon(k,sel.value,zero); m.remove(); };
+}
+/* Sale uno del combate y entra otro del mismo Entrenador: el que entra llega sin Acción; reinician sus contadores de repetición */
+function cambiarPokemon(outK,inK,zero){
+  const out=combatant(outK), inn=combatant(inK); if(!out||!inn||!inCombat(outK)) return;
+  pushUndo();
+  mutate(outK,f=>{ f.rep={}; });
+  mutate(inK,f=>{ f.rep={}; });
+  const parts=CB.parts.map(k=>k===outK?inK:k);
+  const snaps={...CB.snaps}; delete snaps[outK]; if(inn.src==='master') snaps[inK]=snapOf(inn.f);
+  const ks=actedKeys().filter(x=>x!==outK&&x!==inK); if(!zero) ks.push(outK);
+  const t=TN(); t.extra=t.extra.filter(x=>x!==outK); t.prest=t.prest.filter(x=>x!==outK); t.cambio=t.cambio.filter(x=>x!==outK); delete t.debt[outK];
+  cbWrite({parts,snaps,acted:{r:num(CB.ronda),k:[...ks,inK]},tn:t},true);
+  logRoll(charName(out.f),`Cambia ${charName(out.f)} por ${charName(inn.f)}${zero?' (debilitado)':''}`,null); renderSheet();
+}
+/* Deshacer (2026-12-21): antes de cada cambio (Ataque, Colisión, Comandar, Cambiar, Curar/Dañar) se guarda el estado; se conservan los últimos 2 */
+function undoSnap(){ const fichas={}; CB.parts.forEach(k=>{ const c=combatant(k); if(c) fichas[k]=snapOf(c.f); });
+  return {parts:[...CB.parts],snaps:structuredClone(CB.snaps||{}),ties:structuredClone(CB.ties||{}),last:structuredClone(CB.last),lastFx:structuredClone(CB.lastFx||{}),ronda:CB.ronda,acted:structuredClone(CB.acted),tn:structuredClone(CB.tn),react:structuredClone(CB.react||{}),cond:structuredClone(CB.cond||{}),eq:structuredClone(CB.eq||{}),fichas}; }
+function pushUndo(){ CB.undoStack=[...(CB.undoStack||[]),undoSnap()].slice(-2); cbWrite({undoStack:CB.undoStack},true); }
+/* Deshacer: vuelve al estado anterior al último cambio; después no se puede deshacer de nuevo */
+function undoLast(){ const st=CB.undoStack||[]; if(!st.length) return; const s=st[st.length-1];
+  const imgs={}; Object.keys(s.fichas).forEach(k=>{ const c=combatant(k); imgs[k]=c?c.f.img:undefined; });
+  CB.parts=s.parts; CB.snaps=s.snaps; CB.ties=s.ties; CB.last=s.last; CB.lastFx=s.lastFx; CB.ronda=s.ronda; CB.acted=s.acted; CB.tn=s.tn; CB.react=s.react; CB.cond=s.cond; CB.eq=s.eq; CB.undoStack=[];
+  cbWrite({parts:CB.parts,snaps:CB.snaps,ties:CB.ties,last:CB.last,lastFx:CB.lastFx,ronda:CB.ronda,acted:CB.acted,tn:CB.tn,react:CB.react,cond:CB.cond,eq:CB.eq,undoStack:[]},true);
+  Object.entries(s.fichas).forEach(([k,f])=>{ const [src,uid,id]=k.split('|'); const ff={...structuredClone(f)}; if(imgs[k]) ff.img=imgs[k]; saveAny({src,uid:uid||null,id,key:k},ff); });
+  showBanner('Se deshizo el último cambio de combate.'); renderSheet(); }
+/* Confirmación común de Deshacer, Terminar combate y Finalizar Ronda: oculta los tres botones y muestra Cancelar (gris) y Confirmar (rojo) */
+function cbAsk(msg,yes){ document.querySelectorAll('[data-cb="undo"],[data-cb="end"],[data-cb="round"]').forEach(e=>e.hidden=true); const sp=$('#cbConfirm'); if(sp) sp.innerHTML=`<span class="note">${esc(msg)}</span> <button class="btn sm" data-cb="cbNo">Cancelar</button> <button class="btn sm pri" data-cb="${yes}">Confirmar</button>`; }
+function cbClearConfirm(){ const sp=$('#cbConfirm'); if(sp) sp.innerHTML=''; document.querySelectorAll('[data-cb="undo"],[data-cb="end"],[data-cb="round"]').forEach(e=>e.hidden=false); }
 function unAct(k){ const ks=actedKeys(); if(ks.includes(k)) cbWrite({acted:{r:num(CB.ronda),k:ks.filter(x=>x!==k)}}); }
 /* Colisionar gasta la Acción; si ya la usó, toma prestada la de la ronda siguiente (solo una a la vez) */
 const puedeColisionar=k=>!(actedKeys().includes(k)&&TN().prest.includes(k));
@@ -2457,6 +2510,8 @@ function targetMode(m){ const b=m[9], dist=String(m[10]);
   if(['Area','Oponentes','Equipo','Campo','Aliados'].includes(b)) return 'multi';
   if(/^(cono|l[ií]nea)/i.test(dist)) return 'multi'; /* Cono y Línea: se eligen varios objetivos, como Área */
   return 'single'; }
+/* Categoría Sacrificio (2026-12-22): 1 PS y cambio manual; +5 a Colisionar. Sacrificio, Danza Lunar, Deseo Cura, Explosión, Autodestrucción y Bruma Explosiva */
+const SACRIFICIO=new Set(['M0350','M0621','M0623','M0447','M0379','M0250']);
 const hasCat=(m,c)=>String(m[13]||'').split(/[;,]\s*/).map(x=>x.trim().toLowerCase()).includes(c.toLowerCase());
 /* Movimientos de tramo: Bis (2–3 usos), Recurrente (4–5), Multiple (más de 5). La primera vez no gasta la Acción */
 const recTier=m=>hasCat(m,'Bis')||hasCat(m,'Recurrente')||hasCat(m,'Multiple');
@@ -2605,7 +2660,7 @@ function reacBlockHTML(x){ const k=x.key; let h='';
   return h; }
 function cbOrderHTML(){
   const ord=cbOrder(); const tied=ord.filter(a=>ord.some(b=>b!==a&&b.c.ini===a.c.ini));
-  let h=`<div class="card"><h2><span>Orden de iniciativa <span class="ronda">Ronda ${num(CB.ronda)}</span></span><span class="row">${tied.length?'<button class="btn sm" data-cb="tie">Desempatar con 1d20</button>':''}${isMaster()&&CB.parts.length?'<button class="btn sm danger" data-cb="end">Terminar combate</button><span id="endConfirm"></span>':''}${CB.parts.length&&S.canWrite&&iAmIn()?'<button class="btn sm pri" data-cb="round">Finalizar Ronda</button><span id="roundConfirm"></span>':''}</span></h2>`;
+  let h=`<div class="card"><h2><span>Orden de iniciativa <span class="ronda">Ronda ${num(CB.ronda)}</span></span><span class="row">${tied.length?'<button class="btn sm" data-cb="tie">Desempatar con 1d20</button>':''}${CB.undoStack&&CB.undoStack.length&&S.canWrite&&(isMaster()||iAmIn())?'<button class="btn sm danger" data-cb="undo">Deshacer</button>':''}${isMaster()&&CB.parts.length?'<button class="btn sm danger" data-cb="end">Terminar combate</button>':''}${CB.parts.length&&S.canWrite&&iAmIn()?'<button class="btn sm danger" data-cb="round">Finalizar Ronda</button>':''}<span id="cbConfirm"></span></span></h2>`;
   h+=cbCondHTML();
   if(!ord.length) return h+`<p class="note">${isMaster()?'Agrega combatientes con el guante 🥊 junto a cada personaje en Mesa o en Master.':'Nadie entró al combate todavía. Usa el guante 🥊 junto a tus personajes (en Fichas o en Mesa) para entrar.'}</p></div>`;
   h+=`<div class="res">`+ord.map(({x,c,cnb},i)=>{ const r=c.ps?clamp(c.act/c.ps,0,1):0; const ests=[x.f.estF,x.f.estM].filter(Boolean).map(e=>{const er=estMap.get(e); const cls=er&&er[2]==='Fisico'?'F':'M'; const fx=(x.f.estFx||{})[cls]; return er?badge(e+(fx&&num(fx.n)?` ·${fx.n}`:''),TYPE_BG[er[1]]||'CCCCCC'):''}).join(' ');
@@ -2613,7 +2668,7 @@ function cbOrderHTML(){
     return `<div class="r cbrow${canGlove(x)?' rsable':''}${actedKeys().includes(x.key)?' acted':''}${reactActive(x.key)?' reacting':''}"${actedKeys().includes(x.key)?' title="Ya usó su Acción esta ronda"':''}${x.src==='jug'&&colorDe(x.uid)?` style="border-left:4px solid ${esc(colorDe(x.uid))}"`:''}>${canGlove(x)?`<div class="rsbtns"><button class="btn sm" data-cb="rs" data-k="${esc(x.key)}" data-m="heal" aria-pressed="${rsOn&&CBU.rs.m==='heal'}">Curar</button><button class="btn sm" data-cb="rs" data-k="${esc(x.key)}" data-m="dmg" aria-pressed="${rsOn&&CBU.rs.m==='dmg'}">Dañar</button></div>`:''}<div style="min-width:0"><img class="cb-foto" src="${esc(fotoDeKey(x.key))}" alt=""><b>${i+1}. ${esc(charName(x.f))}</b> <span class="note">${esc(ownerLabel(x))}</span> ${c.tipos.map(chip).join(' ')} ${ests}${ocBadge(x.f)}
       <div class="psbar" style="max-width:260px"><i style="width:${r*100}%;background:${vidaColor(r)}"></i></div>
       <div class="note">PS ${c.act}/${c.ps} · Esquiva ${pct(c.esq)} (${num(x.f.cEsq)}) · Temple ${pct(c.tem)} (${num(x.f.cTem)}) · Vel ${c.vel} ft</div>${c.em.cn.length?`<div class="note cond-cn">${esc(c.em.cn.join(' · '))}</div>`:''}${x.f.orden?`<div class="note cond-cn">Orden ${esc(x.f.orden.n)} de ${esc(x.f.orden.by)}: ${esc(ORDEN_TXT(x.f.orden))} en su siguiente movimiento</div>`:''}</div>
-      <div style="text-align:right"><div class="row" style="justify-content:flex-end;align-items:center;gap:8px;flex-wrap:nowrap">${canGlove(x)?`<select class="eqsel" data-cbeq="${esc(x.key)}" aria-label="Equipo de ${esc(charName(x.f))}">${[0,1,2,3,4].map(n=>`<option value="${n}"${eqOf(x.key)===n?' selected':''}>${n?'Equipo '+n:'Sin Equipo'}</option>`).join('')}</select>`:(eqOf(x.key)?`<span class="pill">Equipo ${eqOf(x.key)}</span>`:'')}<span class="big">${Number.isInteger(c.ini)?c.ini:c.ini.toFixed(1)}</span></div>${reacBlockHTML(x)}${cnb?`<div><span class="pill sel" title="Fue quien más Clamor le quitó al rival en la ronda anterior">+${cnb} Concurso</span></div>`:''}${tied.some(t=>t.x===x)?`<div><span class="pill">${CB.ties[x.key]?'d20: '+CB.ties[x.key]:'empate'}</span></div>`:''}${(canGlove(x)||reacBtnsHTML(x))?`<div class="row" style="justify-content:flex-end;gap:6px;margin-top:6px">${reacBtnsHTML(x)}${canGlove(x)?`<button class="btn sm" data-glove="${esc(x.key)}">Quitar</button>`:''}</div>`:''}</div>${rsOn?rsPanelHTML(x):''}</div>`; }).join('')+`</div>
+      <div style="text-align:right"><div class="row" style="justify-content:flex-end;align-items:center;gap:8px;flex-wrap:nowrap">${cbMarksHTML(x)}${cbCambiarBtn(x)}${canGlove(x)?`<select class="eqsel" data-cbeq="${esc(x.key)}" aria-label="Equipo de ${esc(charName(x.f))}">${[0,1,2,3,4].map(n=>`<option value="${n}"${eqOf(x.key)===n?' selected':''}>${n?'Equipo '+n:'Sin Equipo'}</option>`).join('')}</select>`:(eqOf(x.key)?`<span class="pill">Equipo ${eqOf(x.key)}</span>`:'')}<span class="big">${Number.isInteger(c.ini)?c.ini:c.ini.toFixed(1)}</span></div>${reacBlockHTML(x)}${cnb?`<div><span class="pill sel" title="${Math.abs(cnb)>=100?'Orden de la ronda por Adelantarse, Retrasarse o Desorden':'Fue quien más Clamor le quitó al rival en la ronda anterior'}">${Math.abs(cnb)>=100?(cnb>0?'Actúa primero (orden forzado)':'Actúa último (orden forzado)'):'+'+cnb+' Concurso'}</span></div>`:''}${tied.some(t=>t.x===x)?`<div><span class="pill">${CB.ties[x.key]?'d20: '+CB.ties[x.key]:'empate'}</span></div>`:''}${(canGlove(x)||reacBtnsHTML(x))?`<div class="row" style="justify-content:flex-end;gap:6px;margin-top:6px">${reacBtnsHTML(x)}${canGlove(x)?`<button class="btn sm" data-glove="${esc(x.key)}">Quitar</button>`:''}</div>`:''}</div>${rsOn?rsPanelHTML(x):''}</div>`; }).join('')+`</div>
     <p class="note">Iniciativa = Velocidad ÷ 5 + DES + SAB (+ Talento del Entrenador). Los empates se definen con 1d20. «Finalizar Ronda» aplica el daño residual, tira las Salvaciones, quita los estados superados y descuenta las rondas del clima, el campo y el entorno. El Master los elige a mano; los jugadores los crean con un movimiento o una Habilidad.</p>`;
   const RL=CB.rondaLog; if(RL&&RL.lines) h+=`<details class="rlog" open><summary>Fin de la ronda ${num(RL.n)-1}</summary><div class="steps-res">${RL.lines.map((l,i)=>`<div class="${l.k||''}${i===RL.lines.length-1?' final':''}">${stepTxt(l.t)}</div>`).join('')||'<div>Nadie tenía estados alterados.</div>'}</div></details>`;
   return h+`</div>`;
@@ -2654,7 +2709,7 @@ function rsPanelHTML(x){ const R=CBU.rs; const dmg=R.m==='dmg'; const rk=R.r||x.
     <div class="row" style="align-self:end"><button class="btn sm pri" data-cb="rsGo">${dmg?'Tirar daño':'Tirar curación'}</button><button class="btn sm" data-cb="rsNo">Cerrar</button></div>
     ${R.msg?`<div class="note rsmsg">${esc(R.msg)}</div>`:''}</div>`; }
 function rsGo(){ const R=CBU.rs; if(!R) return; const x=combatant(R.k); if(!x||!canGlove(x)) return; const rk=R.r||x.f.rango||'Starter'; const dmg=R.m==='dmg';
-  const c=calc(x.f); let idx=ri(rk)+2; const ex=[];
+  pushUndo(); const c=calc(x.f); let idx=ri(rk)+2; const ex=[];
   if(dmg&&R.t){ const e=effectiveness(R.t,c.tipos,'',undefined,CD_POR_TIPO);
     if(e.immune){ R.msg=`${charName(x.f)} es inmune al tipo ${R.t}: no recibe daño.`; logRoll(charName(x.f),`Daño residual ${R.t}: inmune`,0); renderSheet(); return; }
     if(e.steps){ idx+=e.steps; ex.push(e.steps>0?`súper eficaz +${e.steps}`:`poco eficaz ${e.steps}`); }
@@ -2739,11 +2794,11 @@ function cbAttackHTML(){
       <div class="mvdata">${badge('Sin Tipo','DDDDDD')} <span class="pill">Acción de Entrenador</span></div>
       <div class="mvfx">Toma una acción de entrenador.</div>${CBU.cmdOpen?cmdHTML(x):''}</div>`;
   for(const id of mvs){ const ai=attackInfo(x,id,reactActive(x.key)&&reactOf(x.key).mv===id); if(!ai) continue; const m=ai.mi.m; const on=CBU.picking&&CBU.mv===id; const mode=targetMode(m);
-    h+=`<div class="mvrow${on?' on':''}"><div class="mvhead"><button class="mvname" data-cb="pick" data-mv="${id}" title="Atacar con ${esc(m[1])}">${esc(m[1])}</button>
+    h+=`<div class="mvrow${on?' on':''}"${CN_SOC.includes(m[14])?` style="border-left:6px solid #${SOCIAL_BG[m[14]]}"`:''}><div class="mvhead"><button class="mvname" data-cb="pick" data-mv="${id}" title="Atacar con ${esc(m[1])}">${esc(m[1])}</button>
         <label class="mini" title="Bonus a la Clase de Dado">CD <input type="number" data-cbf="bonus" data-mv="${id}" value="${num(CBU.bon[id])}" aria-label="Bonus CD de ${esc(m[1])}"></label>
         <label class="mini" title="Repeticiones seguidas">Rep. <input type="number" min="0" data-cbf="rep" data-mv="${id}" value="${ai.n}" aria-label="Repeticiones de ${esc(m[1])}"></label></div>
       <div class="mvdata">${chip(ai.mi.tipo)} ${claseChip(m[3])} <span>Prec <b>${ai.prec}%</b>${ai.pen?` <span class="ko">(−${ai.pen})</span>`:''}</span><span>CD <b>${ai.mi.dice==='-'?'—':ai.mi.dice}</b></span><span>Prio <b>${ai.mi.prio>0?'+':''}${ai.mi.prio}</b></span><span>${esc(m[10])}</span>${m[14]&&m[14]!=='-'?socialChip(m[14]):''}</div>
-      <div class="mvfx">${esc(m[11])}${ai.reR!==null?`<div class="re">R. Extra <b>${pct(ai.reR)}</b></div>`:''}${CN.fase===4?cnFxHTML(m[0]):''}</div>`;
+      <div class="mvfx">${fxCombate(m)}${CN.fase===4?fxConcurso(m[0]):''}${ai.reR!==null?`<div class="re">R. Extra <b>${pct(ai.reR)}</b></div>`:''}</div>`;
     if(on){ const others=combatants().filter(y=>y.key!==x.key);
       h+=`<div class="mvpick">${mode==='none'?'':`<div class="note">${mode==='single'?'Elige el objetivo':'Elige los objetivos'}</div><div class="grid g2" style="margin-top:6px">${others.map(y=>`<label class="row" style="gap:6px"><input type="${mode==='single'?'radio':'checkbox'}" name="cbt" data-cbt="${esc(y.key)}" ${CBU.targets.includes(y.key)?'checked':''}> ${esc(charName(y.f))} <span class="note">${esc(ownerLabel(y))}</span></label>`).join('')||'<p class="note">No hay otros combatientes.</p>'}</div>`}
         <div class="row" style="margin-top:8px"><button class="btn pri" data-cb="roll" ${mode!=='none'&&!CBU.targets.length?'disabled':''}>Lanzar dados</button><button class="btn" data-cb="cancel">Cancelar</button></div></div>`; }
@@ -2826,6 +2881,7 @@ function cmdHTML(x){ const f=x.f, c=calc(f); const pk=misPokemon(x); CBU.cmdA ||
   return h; }
 function doComandar(i){ const x=combatant(CBU.atk); if(!x||!canEditRef(x)||x.f.tipo!=='E') return; const o=COMANDAR[i]; if(!o) return;
   const orden=!!ORDEN_FIJA[o[4]], need=orden||!o[4]; const y=combatant(CBU.cmdT); if(need&&!y) return;
+  pushUndo();
   const f=x.f, c=calc(f), t=o[1], ex=orden?ordenExtra(f,y):{b:0,why:[]}, b=t?talBonus(f,t)+ex.b:0; const steps=[]; let val=null, short;
   const bl=o[4]==='ball'?ballCalc(x,combatant(CBU.ballT)):null;
   if(t){ const a=(CBU.cmdA||{})[i]||o[2]; const rs=rasgoSuma(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i]); const r=rs.fail?1:d(20), tot=r+num(c.A[a])+b+rs.v+(bl?bl.v:0); val=tot;
@@ -2896,8 +2952,8 @@ function rollDamage(ai,target,crit,bonus){
   return {val:v,crit,det:`${dd} [${rl.r.join(', ')}] + ${ai.mi.atr} ${ai.mi.ak}${def?' − '+def+(m[3]==='Fisico'?' VIT':' SAB'):''}${crit?' × 2 (crítico)':''}${cm.x2?' × 2':''}${ex?' · '+ex:''}`};
 }
 function doAttack(){
-  const x=combatant(CBU.atk); if(!x||!canEditRef(x)) return; const mvId=CBU.mv; const reac=reactActive(x.key)&&reactOf(x.key).mv===mvId; const ai=attackInfo(x,mvId,reac); if(!ai) return; const m=ai.mi.m;
-  const mode=targetMode(m); let tkeys=mode==='none'?[]:CBU.targets.slice();
+  const x=combatant(CBU.atk); if(!x||!canEditRef(x)) return; { const bl=cnBloqueo(x); if(bl){ showBanner(bl); return; } } const mvId=CBU.mv; const reac=reactActive(x.key)&&reactOf(x.key).mv===mvId; const ai=attackInfo(x,mvId,reac); if(!ai) return; const m=ai.mi.m;
+  pushUndo(); const mode=targetMode(m); let tkeys=mode==='none'?[]:CBU.targets.slice();
   const bonus=num(CBU.bon[mvId]);
   /* Movimientos con ronda de preparación o de carga (Excavar, Buceo, Vuelo, Golpe Umbrío, Rayo Solar…): la primera Acción prepara */
   const pr=prepDe(m);
@@ -2907,13 +2963,14 @@ function doAttack(){
       const last={ts:Date.now(),by:charName(x.f),byKey:x.key,mv:m[1],mvId,tipo:ai.mi.tipo,cls:m[3],rank:m[5],d100:0,prec:ai.prec,hit:false,crit:false,re:false,go:false,steps:[{k:'ok',t:txt}],res:[],selfDone:true};
       CBU.picking=false; CBU.targets=[]; cbWrite({last}); markActed(x.key); logRoll(charName(x.f),`${m[1]}: prepara (${LUGAR[pr.l]})`,null); renderSheet(); return; } }
   const r=d(100); const steps=[]; const ts=Date.now(); if(reac) steps.push({k:'wa',t:'Reacción: no gasta la Acción y el contador de repeticiones no cambia.'});
+  if(r===1&&!reac) steps.push({k:'ok',t:accionAdicional(x.key)}); if(r===100) steps.push({k:'ko',t:accionPerdida(x.key)}); /* 01 natural gana Acción adicional; 100 natural la pierde (2026-12-21) */
   const indf=indefensoEnCombate()||(ai.mi.hm.siempre?x:null), siempre=!!indf; /* Indefenso de cualquiera en combate: todo golpea, nadie esquiva */
   const pT=k=>{ const t=combatant(k); return t&&k!==x.key?clamp(ai.prec+condBlanco(m,x.f,t.f).prec,0,100):ai.prec; };
   const best=tkeys.length?Math.max(ai.prec,...tkeys.map(pT)):ai.prec;
   const hit=(r<=best||siempre)&&r!==100;
   steps.push({k:hit?'ok':'ko',t:`Precisión: d100 [${r}] contra ${ai.prec}%${best>ai.prec?` (${best}% contra quien cumple la condición)`:''} → ${hit?'conecta':'falla'}${siempre&&r>ai.prec&&r!==100?` (${habOf(indf.f)}${indf===x?'':' de '+charName(indf.f)}: siempre golpea)`:''}`});
-  if(r===1) steps.push({k:'ok',t:'01 natural: +1 al Bono de Evasión y algo a decisión del Narrador.'});
-  if(r===100) steps.push({k:'ko',t:'100: fallo crítico, −1 al Bono de Evasión y algo a decisión del Narrador.'});
+  if(r===1) steps.push({k:'ok',t:'01 natural: +1 al Bono de Evasión.'});
+  if(r===100) steps.push({k:'ko',t:'100: fallo crítico, −1 al Bono de Evasión.'});
   let go=hit, crit=false, re=false, postCond=null;
   if(go&&ai.mi.cm.block){ steps.push({k:'ko',t:ai.mi.cm.block+': el movimiento no tiene efecto.'}); go=false; }
   if(go){ const fu=fallaUso(m,x.f,tkeys); if(fu){ steps.push({k:'ko',t:`${m[1]} falla: ${fu}.`}); go=false; } }
@@ -2948,7 +3005,7 @@ function doAttack(){
       if(!siempre&&r>pT(k)){ res.push({key:k,name:charName(t.f),val:null,det:`Falla contra este Blanco: d100 [${r}] > ${pT(k)}%`,immune:true}); continue; }
       const oc=t.f.oculto; let ocx2=false;
       if(oc&&oc.l!=='carga'&&k!==x.key){ if(!(ALCANZA[oc.l]||[]).includes(m[1])){ res.push({key:k,name:charName(t.f),val:null,det:`No lo alcanza: está ${LUGAR[oc.l].toLowerCase()}`,immune:true}); continue; } ocx2=(DOBLE_OC[oc.l]||[]).includes(m[1]); }
-      const dr=rollDamage(ai,t,crit,bonus);
+      const dr=mvId==='M0350'?{val:Math.max(0,calc(x.f).act),det:`PS actuales del usuario (${calc(x.f).act})`}:rollDamage(ai,t,crit,bonus); /* Sacrificio: sin tirada de daño */
       if(ocx2&&num(dr.val)>0&&!dr.heal){ dr.val*=2; dr.det+=` × 2 (${LUGAR[oc.l].toLowerCase()})`; }
       const ck=dr.crit??crit; let est=''; if(ck&&!dr.heal&&!dr.immune){ const ce=critEstado(m); if(ce) est=estImmune(t.f,ce)?`Inmune a ${ce}`:`Crítico: aplica ${ce}`; }
       const ign=ai.mi.hm.ignEv&&!siempre?habOf(x.f):''; /* Ojomental: el Blanco puede evadir, pero sin sus cambios de Evasión */
@@ -2968,6 +3025,7 @@ function doAttack(){
   CBU.picking=false; CBU.targets=[]; CBU.colFor='';
   if(dmgMoves(x.f).includes(mvId)){ CL.am=mvId; CL.ca=crit; }
   cbWrite({last}); if(reac) reactUsada(x.key); else if(!(recTier(m)&&ai.n===0)) markActed(x.key);
+  if(!reac&&SACRIFICIO.has(mvId)){ mutate(x.key,f=>{ f.dano=Math.max(num(f.dano),calc(f).ps-1); }); const t=TN(); if(!t.cambio.includes(x.key)) t.cambio=[...t.cambio,x.key]; cbWrite({tn:t}); }
   if(recarga){ const t=TN(); t.debt[x.key]=num(t.debt[x.key])+1; cbWrite({tn:t}); }
   logRoll(charName(x.f),`${m[1]}: d100 [${r}] vs ${ai.prec}% · ${!hit?'falla':!go?'pierde la acción':crit?'crítico':'conecta'}${res.length?' · '+res.map(z=>`${z.name} ${z.heal?'+':''}${z.val??'—'}`).join(' · '):''}`,r);
   renderSheet();
@@ -3052,6 +3110,7 @@ function clashSide(x,mv,other,isAtk,crit){
   const c=calc(x.f), mi=moveInfo(x.f,mv,c); if(!mi) return null; const m=mi.m;
   const rows=[]; let tot=0; const add=(t,v)=>{ rows.push([t,v]); tot+=v; };
   if(isAtk) add('Ser el atacante',1);
+  if(SACRIFICIO.has(mv)) add('Categoría Sacrificio',5);
   add(`Nivel ${m[5]}`,ri(m[5])+1);
   const sz=clashSize(m[10]); add(`Tamaño: ${sz.t}`,sz.p);
   const om=atkById.get(other); const e=om?effectiveness(m[2],[om[2]]):{steps:0,immune:false};
@@ -3066,6 +3125,7 @@ function clashSide(x,mv,other,isAtk,crit){
 function clashMovePts(m,om,isAtk,crit){
   const rows=[]; let tot=0; const add=(t,v)=>{ rows.push([t,v]); tot+=v; };
   if(isAtk) add('Ser el atacante',1);
+  if(SACRIFICIO.has(m[0])) add('Categoría Sacrificio',5);
   add(`Nivel ${m[5]}`,ri(m[5])+1);
   const sz=clashSize(m[10]); add(`Tamaño: ${sz.t}`,sz.p);
   const e=om?effectiveness(m[2],[om[2]]):{steps:0,immune:false};
@@ -3114,14 +3174,17 @@ function doEvade(ref,f,kind,against){
   const nf=structuredClone(f); const key=kind==='esq'?'cEsq':'cTem'; nf[key]=num(nf[key])+1; if(od) delete nf.orden; if(ref.key) saveAny(ref,nf); else saveFicha(ref,nf);
   const txt=`${od?`Orden ${od.n}: +${od.v} % a la Evasión. `:''}Intentó evitar ${against?`${against.mv} de ${against.by}`:'un movimiento'} con ${kind==='esq'?'Esquiva':'Temple'}${ign?` (${ign} ignora sus cambios de Evasión)`:''}: d100 [${r}] vs ${need}%${against?` y ≤ ${against.d100}`:''} → ${ok?(crit?'¡Esquiva crítica! Lo evita y puede atacar otra vez':'lo evita'):'no lo evita'}`;
   logRoll(charName(f),txt,r);
+  if(r===100&&ref.key) accionPerdida(ref.key); /* 100 natural en la Esquiva/Temple pierde la Acción (2026-12-21); el 01 ya es Esquiva crítica */
   return {r,ok,txt,crit};
 }
 /* Colisión desde el último ataque */
 function doCollide(L,z,mv){
   const t=combatant(z.key), A=combatant(L.byKey); if(!t||!A) return [];
   const log=[]; const dai=attackInfo(t,mv); if(!dai) return [];
+  pushUndo();
   const dm=dai.mi.m; const r=d(100); const hit=r<=dai.prec&&r!==100;
   mutate(t.key,f=>{ f.rep={mv,n:dai.n+1}; });
+  if(r===1) log.push({k:'ok',t:accionAdicional(t.key)}); if(r===100) log.push({k:'ko',t:accionPerdida(t.key)}); /* 01 gana Acción adicional; 100 la pierde en la Colisión (2026-12-21) */
   log.push({k:hit?'ok':'ko',t:`Colisiona con ${dm[1]}: d100 [${r}] contra ${dai.prec}% → ${hit?'conecta':'falla'}`});
   if(!hit){ log.push({k:'ko',t:'Falla la Colisión: recibe el golpe completo y pierde su Acción.'}); const out=connectHit(L,z,`Colisión fallida con ${dm[1]}`); out.forEach(o=>log.push({k:'',t:o})); return log; }
   const dcrit=r<=Math.round(dai.critR*100); const dre=dai.reR!==null&&r<=Math.round(dai.reR*100);
@@ -3156,11 +3219,14 @@ function doCollide(L,z,mv){
 function cbClick(b){
   const act=b.dataset.cb;
   if(act==='tie'){ const ord=cbOrder(); const tied=ord.filter(a=>ord.some(z=>z!==a&&z.c.ini===a.c.ini)); const ties={}; const parts=[]; tied.forEach(t=>{ ties[t.x.key]=d(20); parts.push(`${charName(t.x.f)} ${ties[t.x.key]}`); }); if(parts.length){ cbWrite({ties}); logRoll('Iniciativa','Desempate 1d20: '+parts.join(' · '),null); } renderSheet(); }
-  else if(act==='end'){ document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=true); $('#endConfirm').innerHTML='<button class="btn sm danger" data-cb="endYes">Sí, terminar</button> <button class="btn sm" data-cb="endNo">Cancelar</button>'; }
-  else if(act==='endNo'){ $('#endConfirm').innerHTML=''; document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=false); }
+  else if(act==='cambiar'){ cbCambiarModal(b.dataset.k); }
+  else if(act==='undo'){ if(!(CB.undoStack||[]).length) return; cbAsk('¿Deshacer la última acción?','undoYes'); }
+  else if(act==='cbNo'){ cbClearConfirm(); }
+  else if(act==='undoYes'){ undoLast(); }
+  else if(act==='end'){ cbAsk('¿Terminar el combate?','endYes'); }
   else if(act==='endYes'){ cnFinCombate(); combatants().forEach(x=>{ if(x.f.tmpAttr) mutate(x.key,f=>{ delete f.tmpAttr; }); }); cbWrite({parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:1,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); render(); }
-  else if(act==='round'){ document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=true); $('#endConfirm')&&($('#endConfirm').innerHTML=''); $('#roundConfirm').innerHTML=`<button class="btn sm pri" data-cb="roundYes">Sí, terminar la ronda ${num(CB.ronda)}</button> <button class="btn sm" data-cb="roundNo">Cancelar</button>`; }
-  else if(act==='roundNo'){ $('#roundConfirm').innerHTML=''; document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=false); }
+  else if(act==='round'){ cbAsk(`¿Terminar la ronda ${num(CB.ronda)}?`,'roundYes'); }
+
   else if(act==='roundYes'){ b.disabled=true; endRound(); }
   else if(act==='reacOpen'){ CBU.reacFor=b.dataset.k; renderSheet(); }
   else if(act==='reacClose'){ CBU.reacFor=''; renderSheet(); }
@@ -3189,7 +3255,7 @@ function cbClick(b){
     if(act==='col'){ CBU.colFor=CBU.colFor===fk?'':fk; renderSheet(); return; }
     if(act==='evade'){ const ev=doEvade(t,t.f,z.kind,{d100:L.d100,mv:L.mv,by:L.by,ign:z.ign||''}); log.push({k:ev.ok?'ok':'ko',t:ev.txt});
       if(ev.crit) log.push({k:'ok',t:esquivaCritica(t.key)});
-      if(ev.ok){ fx.ev=true; fx.done=true; }
+      if(ev.ok){ fx.ev=true; fx.done=true; log.push(...cnDuelEsquiva(L)); }
       else { connectHit(L,z,'no logró evadir').forEach(o=>log.push({k:'',t:o})); fx.done=true; } }
     else if(act==='apply'){ const out=connectHit(L,z,''); log.push({k:'ok',t:(z.heal?'Curación aplicada':'Recibido')+(out.length?': '+out.join(' · '):'')}); fx.done=true; }
     else if(act==='colmv'){ const mvC=D.atk.find(a=>a[0]===b.dataset.mv); const libreCl=!!mvC&&/Permite Clashear con él sin usar acción una vez/.test(String(mvC[11])); /* Paliza: colisión sin Acción, solo una vez por ronda */ let sinAcc=!!mvC&&(hasCat(mvC,'Recurrente')||hasCat(mvC,'Multiple')); if(libreCl){ const tl=TN(); sinAcc=!tl.colLibre.includes(z.key); if(sinAcc){ tl.colLibre=[...tl.colLibre,z.key]; cbWrite({tn:tl}); } } const pa=sinAcc?'':accionColision(z.key); if(pa) log.push({k:'wa',t:pa}); log.push(...doCollide(L,z,b.dataset.mv)); fx.done=true; CBU.colFor=''; }
@@ -3262,7 +3328,10 @@ const juezCat=j=>CN_SOC[j.slice(1).indexOf(100)]||'';
 const CN_JITEMS=['nom','arte',...CN_SOC];
 const cnVe=(n,it)=>{ if(isMaster()) return true; const l=(CN.jv||{})[`${n}:${it}`]||[]; return l.includes('*')||l.includes(S.uid); };
 const cnArteChip=j=>badge(j[0],SOCIAL_BG[juezCat(j)]||'CCCCCC');
-const cnFxHTML=id=>{ const m=atkById.get(id); if(!m||!CN_SOC.includes(m[14])) return ''; const e=cefDe(id); return `<div class="cnfx">${socialChip(m[14])} <b>${esc(e[0])}</b>: ${esc(e[4])}</div>`; };
+function fxCombate(m){ return `<div class="fxbox" style="--tc:#${TYPE_BG[m[2]]||'CCCCCC'}">${chip(m[2])} <span>${esc(m[11])}</span> ${attrChip(short(m[4]))}${m[13]&&m[13]!=='-'?` <span class="pill">${esc(m[13])}</span>`:''}</div>`; }
+function fxConcurso(id){ const m=atkById.get(id); if(!m||!CN_SOC.includes(m[14])) return ''; const e=cefDe(id); return `<div class="fxbox" style="--tc:#${SOCIAL_BG[m[14]]}">${socialChip(m[14])} <b>${esc(e[0])}</b> <span>${esc(e[4])}</span> <span class="note">Clamor ${num(e[2])}${num(e[3])?` · Tropiezo ${num(e[3])}`:''}</span></div>`; }
+const cnFxHTML=id=>{ const m=atkById.get(id); if(!m||!CN_SOC.includes(m[14])) return ''; const e=cefDe(id), col=SOCIAL_BG[m[14]]; return `<div class="cnfx" style="border-left:4px solid #${col}"><div class="row">${chip(m[2])} ${socialChip(m[14])} <b>${esc(e[0])}</b> <span class="note">Clamor ${num(e[2])}${num(e[3])?` · Tropiezo ${num(e[3])}`:''}</span></div><div>${esc(e[4])}</div></div>`; };
+const catSty=id=>{ const c=SOCIAL_BG[(atkById.get(id)||[])[14]]; return c?` style="background:#${c};color:#111"`:''; };
 const teamItemHTML=p=>itemHTML(p).replace('<span class="s">',`<span class="s">${tiposDe(p.f).map(chip).join(' ')} `);
 const cnAff=(ji,cat)=>num((JUECES[ji]||[])[1+CN_SOC.indexOf(cat)]);
 function cnSortear(){ const all=JUECES.map((j,i)=>i); const main=all.filter(i=>juezCat(JUECES[i])===CN.cat); const a=main.length?main[d(main.length)-1]:all[d(all.length)-1];
@@ -3409,22 +3478,24 @@ function cnDuelo(x){ const F=CN.f4; if(CN.fase!==4||!F||F.res||!x) return null; 
 function cnGuardar4(F,lines,quien,key){ F.log=[...(F.log||[]),{q:quien,r:num(CB.ronda),l:lines,...(key?{k:key}:{})}].slice(-12); cnWrite({f4:F}); if(S.view==='concurso') renderSheet(); }
 /* Se llama al usar un movimiento en Combate: devuelve las líneas del efecto de Concurso */
 /* Duelo de Gala: +3 a la Iniciativa de quien más Clamor le quitó al rival en la ronda anterior */
-function cnIniBono(x){ const F=CN.f4; if(CN.fase!==4||!F||!F.armado||F.res||!F.rq) return 0; const k=cnDuenoDe(x); if(!F.fin.includes(k)) return 0;
+function cnIniBono(x){ const F=CN.f4; if(CN.fase!==4||!F||F.res) return 0; const k=cnDuenoDe(x); if(!F.fin.includes(k)) return 0; const ro=(F.ordR||{})[num(CB.ronda)]; if(ro&&(ro.first===k||ro.last===k)) return ro.first===k?100:-100; if(!F.armado||!F.rq) return 0;
   const q=F.rq[num(CB.ronda)-1]; if(!q) return 0; const rv=F.fin.find(z=>z!==k); return num(q[k])>num(q[rv])?3:0; }
-function cnDuelMove(x,m,mvId,r,ok,ts,hit){ const D4=cnDuelo(x); if(!D4||!m) return null; const {F,k,rv}=D4; const La=[], Le=[], Lc=[], Lf=[]; const s=(F.st[k] ||= {}), o=(F.st[rv] ||= {}); const ron=num(CB.ronda);
-  F.undo={ts,cl:{...F.cl},fu:num(F.fu),st:structuredClone(F.st),fuAdd:{...(F.fuAdd||{})},rq:structuredClone(F.rq||{})}; F.fuAdd ||= {}; F.rq ||= {}; const c0=num(F.cl[rv]);
+/* Duelo: motivo por el que el atacante no puede actuar (Gran Final o Golpe de Escena) */
+function cnBloqueo(x){ const D4=cnDuelo(x); if(!D4) return ''; const s=D4.F.st[D4.k]||{}; if(s.gf) return `${charName(x.f)} no puede volver a actuar en el Duelo (Gran Final).`; if(s.skip===num(CB.ronda)) return `${charName(x.f)} no actúa en esta ronda (Golpe de Escena).`; return ''; }
+function cnDuelMove(x,m,mvId,r,ok,ts,hit,re){ const D4=cnDuelo(x); if(!D4||!m) return null; const {F,k,rv}=D4; const La=[], Le=[], Lc=[], Lf=[]; const s=(F.st[k] ||= {}), o=(F.st[rv] ||= {}); const ron=num(CB.ronda);
+  F.undo={ts,cl:{...F.cl},fu:num(F.fu),st:structuredClone(F.st),fuAdd:{...(F.fuAdd||{})},rq:structuredClone(F.rq||{}),lg:[...(F.log||[])],act:structuredClone(F.act||{}),ordR:structuredClone(F.ordR||{})}; F.fuAdd ||= {}; F.rq ||= {}; F.act ||= {}; F.ordR ||= {}; const A=(F.act[ron] ||= []); const pos=A.length, firstR=pos===0, lastR=A.includes(rv); A.push(k); const c0=num(F.cl[rv]);
   const ef0=cefDe(mvId); let ef=ef0; if(ef0[0]==='Bis') ef=cefN(s.lastEf&&s.lastEf!=='Bis'?s.lastEf:'Gran Exhibición'); const efN=ef[0], cat=m[14];
   const sub=(t,v)=>{ F.cl[t]=Math.max(0,num(F.cl[t])-v); };
   delete s.conc;
   let rep=0; if(s.lastMv===mvId&&ef0[0]!=='Bis'&&ef0[0]!=='Incansable'){ s.rep=num(s.rep)+1; rep=3+2*(s.rep-1); } else s.rep=0;
   if(!ok) La.push({k:'',t:'El movimiento no se usa: sin Efecto Concurso.'});
-  else { if(!hit) La.push({k:'wa',t:'El movimiento falla, pero su Efecto Concurso se aplica igual.'}); let V=num(ef[2]), T=num(ef[3]), mult=1; const br=num(s.br), why=[];
+  else { if(!hit) La.push({k:'wa',t:'El movimiento falla: el Clamor de su Efecto Concurso se reduce a la mitad.'}); let V=num(ef[2]), T=num(ef[3]), mult=1; const br=num(s.br), why=[];
     const soc=Math.min(100,num(((D.natSoc||{})[x.f.nat]||[])[CN_SOC.indexOf(cat)]||20)+10*br), crit=r<=10;
     La.push(crit?{k:'ok',t:`Afinidad con ${cat} (${soc}%): [${r}] es crítico de Clamor (10 o menos), el doble.`}
       :r>soc?{k:'wa',t:`Afinidad con ${cat} (${soc}%): [${r}] la supera, la mitad del Clamor.`}:{k:'ok',t:`Afinidad con ${cat} (${soc}%): [${r}] queda dentro, Clamor completo.`});
     if(s.dbl){ mult*=2; delete s.dbl; why.push('Preparación × 2'); }
     if(s.combo){ if(s.combo.t===m[2]||s.combo.c===cat){ mult*=2; why.push('Preludio: combo × 2'); } delete s.combo; }
-    let agit=false;
+    let agit=false, tnoAct=false;
     switch(efN){
       case 'Azar': { const z=d(4); V=[1,2,4,8][z-1]; why.push(`1d4 [${z}]`); } break;
       case 'Euforia': V=[1,1,3,4,6][Math.min(4,num(F.fu))]; break;
@@ -3443,7 +3514,17 @@ function cnDuelMove(x,m,mvId,r,ok,ts,hit){ const D4=cnDuelo(x); if(!D4||!m) retu
       case 'Calma': F.calma=ron; break;
       case 'Apagar': if(num(o.br)){ o.br=0; why.push('apaga el Brillo del rival'); } break;
       case 'Robar Foco': if(num(o.br)>0){ o.br=num(o.br)-1; s.br=Math.min(3,num(s.br)+1); why.push('le quita 1 Brillo'); } break;
-      case 'Rivalidad': T=o.lastCat===cat?4:1; break;
+      case 'Apertura': V=firstR?6:2; why.push(firstR?'actúa primero: +6':'no actúa primero: +2'); break;
+      case 'Cierre': V=lastR?6:2; why.push(lastR?'actúa último: +6':'no actúa último: +2'); break;
+      case 'Crescendo': V=pos===0?1:6; why.push(pos===0?'actúa primero: +1':'actúa último: +6'); break;
+      case 'Adelantarse': F.ordR[ron+1]={first:k,last:rv}; why.push(`${cnNombre(k)} actúa primero en la ronda ${ron+1}`); break;
+      case 'Retrasarse': F.ordR[ron+1]={first:rv,last:k}; why.push(`${cnNombre(k)} actúa último en la ronda ${ron+1}`); break;
+      case 'Desorden': { const w=d(2)===1?k:rv; F.ordR[ron+1]={first:w,last:w===k?rv:k}; why.push(`se baraja: ${cnNombre(w)} actúa primero en la ronda ${ron+1}`); } break;
+      case 'Arriesgado': s.rsk=ron; why.push('si lo hacen tropezar en esta ronda, pierde el doble'); break;
+      case 'Gran Final': s.gf=true; why.push('no puede volver a actuar en el Duelo'); break;
+      case 'Golpe de Escena': o.skip=ron+1; o.inm=ron+1; why.push(`${cnNombre(rv)} no actúa en la ronda ${ron+1} y no puede tropezar en ella`); break;
+      case 'Tropiezo en cadena': if(!lastR){ T=0; tnoAct=true; } break;
+      case 'Rivalidad': T=o.lastCat===cat?4:1; if(!lastR){ T=0; tnoAct=true; } break;
       case 'Remontada': V=num(F.cl[k])<num(F.cl[rv])?6:1; break;
       case 'Contraste': V=o.lastGain==null?3:num(o.lastGain)<=2?6:num(o.lastGain)===3?3:0; break;
       case 'Sintonía': V=o.lastCat===cat?6:2; break;
@@ -3453,10 +3534,14 @@ function cnDuelMove(x,m,mvId,r,ok,ts,hit){ const D4=cnDuelo(x); if(!D4||!m) retu
     V=V*mult+br; if(br) why.push(`Brillo +${br}`);
     if(crit) V*=2; else if(r>soc) V=Math.floor(V/2);
     let tnota='';
-    if(T){ if(o.gAll===ron||o.conc){ T=0; tnota=' (el rival está protegido del Tropiezo)'; } else if(o.g1){ o.g1=false; T=0; tnota=' (la Guardia del rival anula el Tropiezo)'; } }
+    if(tnoAct) why.push('el rival aún no ha actuado en la ronda: sin tropiezo');
+    if(T){ if(o.inm===ron){ T=0; tnota=' (Golpe de Escena: no puede tropezar en esta ronda)'; } else if(o.gAll===ron||o.conc){ T=0; tnota=' (el rival está protegido del Tropiezo)'; } else if(o.g1){ o.g1=false; T=0; tnota=' (la Guardia del rival anula el Tropiezo)'; } else if(o.rsk===ron){ T*=2; tnota=' (el rival usó Arriesgado: pierde el doble)'; } }
     Le.push({k:'fx',t:`${ef0[0]==='Bis'?`Bis (repite ${efN})`:efN}: ${ef[4]}${why.length?' · '+why.join(' · '):''}`});
-    sub(rv,V+T); s.lastGain=V; s.lastCat=cat; s.filled=false; if(cat===CN.cat) s.usoCat=true;
-    Lc.push({k:'ok',t:`${cnNombre(rv)} pierde ${V+T} de Clamor${T?` (${V} + ${T} de Tropiezo)`:''}${tnota} → queda en ${num(F.cl[rv])}.`});
+    if(efN==='Nervios'&&!re&&!A.includes(rv)){ if(o.conc) Le.push({k:'',t:`${cnNombre(rv)} está concentrado: no queda Aturdido.`}); else { const z=d(100), u=Math.min(95,50+10*num(o.br)); const rx=combatants().find(q=>cnDuenoDe(q)===rv); let res='';
+      if(z>u&&rx) mutate(rx.key,f=>{ res=giveEstado(f,'Aturdido',{rank:x.f.rango||'Starter',by:x.key},false); });
+      Le.push(z>u?{k:'ko',t:`Nervios: d100 [${z}] sobre ${u} → ${cnNombre(rv)}: ${res||'sin efecto'}.`}:{k:'',t:`Nervios: ${cnNombre(rv)} mantiene la calma: d100 [${z}] contra ${u}.`}); } }
+    const tot=V+T, dec=hit?tot:Math.floor(tot/2); sub(rv,dec); s.lastGain=V; s.lastCat=cat; s.filled=false; if(cat===CN.cat) s.usoCat=true;
+    Lc.push({k:'ok',t:`${cnNombre(rv)} pierde ${dec} de Clamor${!hit?' (la mitad, por fallar)':''}${T?` (${V} + ${T} de Tropiezo)`:''}${tnota} → queda en ${num(F.cl[rv])}.`});
     const f0=num(F.fu);
     if(F.calma!==ron){ if(agit) F.fu=f0+1; if(cat===CN.cat) F.fu=num(F.fu)+1; }
     else if(cat===CN.cat||agit) Lf.push({k:'',t:'Calma: el Furor no sube en esta ronda.'});
@@ -3471,9 +3556,15 @@ function cnDuelMove(x,m,mvId,r,ok,ts,hit){ const D4=cnDuelo(x); if(!D4||!m) retu
   if(num(F.cl[rv])<=0) Lc.push({k:'ko',t:`${cnNombre(rv)} llegó a 0 de Clamor: el Duelo termina.`});
   const L=[...La,...Le,...Lc,...Lf];
   cnGuardar4(F,L.map(l=>l.t),`${charName(x.f)} · ${m[1]}`,x.key); return L; }
+/* Duelo: si el rival esquiva, el Efecto Concurso se reduce a la mitad: se deshace el ataque y se vuelve a aplicar como fallido */
+function cnDuelEsquiva(L){ const x=combatant(L.byKey), m=atkById.get(L.mvId); if(!x||!m||!L.go) return []; const D4=cnDuelo(x); if(!D4) return []; const F=D4.F;
+  if(!F.undo||F.undo.ts!==L.ts) return [];
+  F.cl=F.undo.cl; F.fu=F.undo.fu; F.st=F.undo.st; F.fuAdd=F.undo.fuAdd||{}; F.rq=F.undo.rq||{}; F.log=F.undo.lg||F.log; F.act=F.undo.act||{}; F.ordR=F.undo.ordR||{}; F.undo=null; cnWrite({f4:F});
+  const cl=cnDuelMove(x,m,L.mvId,L.d100,true,L.ts,false,true)||[];
+  return [{k:'wa',t:'Esquivado: el Efecto Concurso se reduce a la mitad.'},...cl]; }
 /* Colisión: se omiten los efectos de Concurso; el ganador gana 3 de Clamor (empate: 1 cada uno) y el Furor sube 1 */
 function cnDuelCol(L,A,t,winKey){ const D4=cnDuelo(A); if(!D4||cnDuenoDe(t)!==D4.rv) return []; const {F,k,rv}=D4; const out=[];
-  if(F.undo&&F.undo.ts===L.ts){ F.cl=F.undo.cl; F.fu=F.undo.fu; F.st=F.undo.st; F.fuAdd=F.undo.fuAdd||{}; F.rq=F.undo.rq||{}; F.undo=null; out.push({k:'',t:'Colisión: se omite el Efecto Concurso del movimiento.'}); }
+  if(F.undo&&F.undo.ts===L.ts){ F.cl=F.undo.cl; F.fu=F.undo.fu; F.st=F.undo.st; F.fuAdd=F.undo.fuAdd||{}; F.rq=F.undo.rq||{}; F.act=F.undo.act||{}; F.ordR=F.undo.ordR||{}; F.undo=null; out.push({k:'',t:'Colisión: se omite el Efecto Concurso del movimiento.'}); }
   F.fuAdd ||= {};
   const w=winKey===A.key?k:winKey===t.key?rv:null;
   if(w){ F.cl[w]=num(F.cl[w])+3; F.fuAdd[w]=num(F.fuAdd[w])+1; out.push({k:'ok',t:`${cnNombre(w)} gana la Colisión: +3 de Clamor → queda en ${F.cl[w]}.`}); }
@@ -3549,7 +3640,7 @@ const cnPips=n=>`<span class="furor" title="Furor ${n} de 5" aria-label="Furor $
 const cnOpt=(l,sel,ph)=>(ph?`<option value="">${esc(ph)}</option>`:'')+l.map(o=>{ const [v,t]=Array.isArray(o)?o:[o,o]; return `<option value="${esc(v)}"${String(v)===String(sel||'')?' selected':''}>${esc(t)}</option>`; }).join('');
 const cnQuien=p=>p.src==='master'?'Master':(S.players[p.uid]?.alias||'');
 const cnMovs=y=>(y.f.moves||[]).filter(Boolean).map(id=>atkById.get(id)).filter(Boolean);
-const cnMovOpt=(y,sel)=>cnOpt(cnMovs(y).map(m=>[m[0],`${m[1]} · ${m[14]} · ${cefDe(m[0])[0]}`]),sel,'Movimiento…');
+const cnMovOpt=(y,sel)=>cnOpt(cnMovs(y).map(m=>[m[0],`${m[1]} · ${m[2]} · ${m[14]}`]),sel,'Movimiento…');
 const cnSteps=L=>`<div class="steps-res">${L.map(l=>`<div class="${l.k||''}">${esc(l.t)}</div>`).join('')}</div>`;
 function cnJuecesHTML(){ const M=isMaster(), op=M&&CNU.vopen, jug=dexPlayers();
   let h=`<div class="card"><h2><span>Jueces</span><span class="row">${M?`${CN.fase===0?'<button class="btn sm" data-cn="sortear">Sortear panel</button>':''}${CN.jz.length?`<button class="btn sm ${op?'pri':''}" data-cn="jvopen" aria-expanded="${!!op}">Visibilidad</button>`:''}`:''}</span></h2>`;
@@ -3572,8 +3663,8 @@ function cnCabeza(){ const f=CN.fase; const nAct=cnActivos().length; let h=`<div
   return h+`</div>`; }
 function cnTablaHTML(){ const ps=cnParts(); if(!ps.length) return `<div class="card"><h2>Participantes</h2><p class="note">Nadie entró al Concurso todavía. Usa el lazo 🎀 junto a tu Entrenador (en Fichas o en Mesa): participa con todo su equipo.</p></div>`;
   const F3=CN.fase===3&&CN.f3&&!CN.f3.fin?CN.f3:null; const pos=k=>{ const i=F3?F3.ini.indexOf(k):-1; return i<0?99:i; };
-  const ord=[...ps].sort((a,b)=>(!!CN.out[a.key])-(!!CN.out[b.key])||(F3?pos(a.key)-pos(b.key):0)||cnClamor(b.key)-cnClamor(a.key));
-  return `<div class="card"><h2>${CN.fase===0?'Participantes y equipo inscrito':F3?`Iniciativa <span class="ronda">Ronda ${F3.ronda} de ${F3.n}</span>`:'Clamor'}</h2><div class="res">${ord.map((p,i)=>{ const out=!!CN.out[p.key], v=cnClamor(p.key), elg=CN.fase===3?cnSel3(p.key).pk:'';
+  const ord=[...ps].filter(p=>!F3||(!CN.out[p.key]&&!cnFl(F3,p.key).fin)).sort((a,b)=>(!!CN.out[a.key])-(!!CN.out[b.key])||(F3?pos(a.key)-pos(b.key):0)||cnClamor(b.key)-cnClamor(a.key));
+  return `<div class="card"><h2>${CN.fase===0?'Participantes y equipo inscrito':F3?`Clamor <span class="ronda">Ronda ${F3.ronda} de ${F3.n}</span>`:'Clamor'}</h2><div class="res">${ord.map((p,i)=>{ const out=!!CN.out[p.key], v=cnClamor(p.key), elg=CN.fase===3?cnSel3(p.key).pk:'';
     return `<div class="r cnrow${out?' acted':''}"${p.src==='jug'&&colorDe(p.uid)?` style="border-left:4px solid ${esc(colorDe(p.uid))}"`:''}><div style="min-width:0"><b>${CN.fase?`${i+1}. `:''}${esc(charName(p.f))}</b> <span class="note">${esc(cnQuien(p))}${out?' · eliminado':F3&&pos(p.key)===99?' · no actúa esta ronda':''}</span>
       ${CN.fase?cnBar(v,CN.fase===4?50:100):''}<div class="row" style="margin-top:4px">${p.team.map(y=>`<span class="pill${y.id===elg?' sel':''}" title="${esc((y.f.nat||'')+' · '+tiposDe(y.f).join(' / '))}">${esc(charName(y.f))}</span>`).join('')||'<span class="note">Sin Pokémon en el equipo.</span>'}</div></div>
       <div style="text-align:right">${CN.fase?`<span class="big">${v}</span>`:''}${isMaster()?`<div class="row" style="justify-content:flex-end">${CN.fase>0&&CN.fase<4?`<button class="btn sm" data-cn="elim" data-k="${esc(p.key)}">${out?'Reincorporar':'Eliminar'}</button>`:''}${CN.fase===0||out?`<button class="btn sm" data-ribbon="${esc(p.key)}">Quitar</button>`:''}</div>`:(CN.fase===0&&cnCan(p)?`<div><button class="btn sm" data-ribbon="${esc(p.key)}">Quitar</button></div>`:'')}</div></div>`; }).join('')}</div>
@@ -3616,8 +3707,8 @@ function cnFase3HTML(){ const F=CN.f3; if(!F) return ''; const q=F.q;
     h+=`<div class="r cnrow${done?' acted':''}"${p.src==='jug'&&colorDe(p.uid)?` style="border-left:4px solid ${esc(colorDe(p.uid))}"`:''}>${y?cnImg(y.f,false):''}<div style="min-width:0"><b>${i+1}. ${esc(charName(p.f))}</b> <span class="note">${esc(cnQuien(p))}</span> ${y?`<span class="pill sel">${esc(charName(y.f))}${y.f.nat?' · '+esc(y.f.nat):''}</span>`:''}${br?` <span class="pill" title="Brillo">${'★'.repeat(br)}</span>`:''}${cnBar(cnClamor(k),100)}`;
     if(!q){ if(can&&!s.ok){ const loc=CNU.sel[k]||s.mv;
           h+=`<div class="grid g3" style="margin-top:6px">${F.ronda===1||!y?`<label class="f">Pokémon<select data-cnf="f3.pk" data-k="${esc(k)}">${cnOpt(p.team.map(z=>[z.id,charName(z.f)]),s.pk,'Elige…')}</select></label>`:''}
-            <label class="f">Movimiento (secreto)<select data-cnf="f3.mv" data-k="${esc(k)}"${y?'':' disabled'}>${y?cnMovOpt(y,loc):'<option value="">—</option>'}</select></label></div>
-            ${loc&&y?`<div class="note">${esc(cefDe(loc)[0])}: ${esc(cefDe(loc)[4])}</div>`:''}<p class="row" style="margin-top:6px"><button class="btn pri" data-cn="pick3" data-k="${esc(k)}"${y&&loc?'':' disabled'}>Escoger</button></p>`; }
+            <label class="f">Movimiento (secreto)<select data-cnf="f3.mv" data-k="${esc(k)}"${y?'':' disabled'}${catSty(loc)}>${y?cnMovOpt(y,loc):'<option value="">—</option>'}</select></label></div>
+            ${loc&&y?(cnFxHTML(loc)||`<div class="note">${esc(cefDe(loc)[0])}: ${esc(cefDe(loc)[4])}</div>`):''}<p class="row" style="margin-top:6px"><button class="btn pri" data-cn="pick3" data-k="${esc(k)}"${y&&loc?'':' disabled'}>Escoger</button></p>`; }
       else h+=`<div class="note">${s.ok?`✔ El entrenador ${esc(charName(p.f))} ha escogido su movimiento.`:'Aún no escoge su movimiento.'}${s.ok&&can?` <button class="btn sm" data-cn="unpick3" data-k="${esc(k)}">Cambiar</button>`:''}</div>`; }
     h+=`</div><div style="text-align:right"><span class="big">${cnClamor(k)}</span></div></div>`; });
   h+=`</div>`;
@@ -3815,6 +3906,7 @@ document.addEventListener('click',async e=>{
   else if(act==='clearRolls'){ const c=$('#clrConfirm'); if(c) c.innerHTML='<button class="btn sm danger" data-act="clearYes">Sí, vaciar</button> <button class="btn sm" data-act="clearNo">Cancelar</button>'; }
   else if(act==='clearNo'){ const c=$('#clrConfirm'); if(c) c.innerHTML=''; }
   else if(act==='clearYes'){ clearRolls(); }
+  else if(act==='mover'){ abrirMover(); }
   else if(act==='copyOpen'){ const c=$('#copyConfirm'); if(!c) return; const ms=misMesas().filter(x=>num(x.id)===MESA||S.open.src!=='master'||S.owner);
     c.innerHTML=`<select id="copyMesaSel" class="btn" aria-label="Campaña de destino">${ms.map(x=>`<option value="${num(x.id)}"${num(x.id)===MESA?' selected':''}>${esc(x.nombre)}${num(x.id)===MESA?' (esta mesa)':''}</option>`).join('')}</select><button class="btn pri" data-act="copyYes">Confirmar</button><button class="btn" data-act="copyNo">Cancelar</button>`; }
   else if(act==='buyYes'){ comprar(a.dataset.id); }
@@ -3830,7 +3922,10 @@ document.addEventListener('click',async e=>{
   else if(act==='salir'){ if(window.__salir) window.__salir(); }
   else if(act==='fotoQuitar'){ const dd={...(S.allPlayers[S.uid]||{})}; delete dd.foto; S.allPlayers[S.uid]=dd; aplicarMiembros(); queueSave(`jug/${S.uid}`,dd,100); renderWho(); render(); }
   else if(act==='mesaNueva'&&S.owner){ const l=mesaLista(); const id=Math.max(...l.map(x=>num(x.id)))+1; S.mesasDoc ||= {lista:[],miembros:{}}; S.mesasDoc.lista=[...l,{id,nombre:`RPG ${id}`}]; S.mesasDoc.miembros={...(S.mesasDoc.miembros||{}),[id]:{[S.uid]:'master'}}; await saveMesas(); cambiarMesa(id); }
-  else if(act==='del'){ const c=$('#delConfirm'); c.innerHTML='<button class="btn danger" data-act="delYes">Sí, borrar para siempre</button> <button class="btn" data-act="delNo">Cancelar</button>'; }
+  else if(act==='del'){ const r=S.open, n=(r&&r.f&&r.f.tipo==='E')?teamOf(r).length:0;
+    if(!n){ const c=$('#delConfirm'); c.innerHTML='<button class="btn danger" data-act="delYes">Sí, borrar para siempre</button> <button class="btn" data-act="delNo">Cancelar</button>'; }
+    else { const m=modalOpen(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="md-t"><h3 id="md-t">¿Borrar también su equipo?</h3><p class="note">${esc(charName(r.f))} tiene ${n} Pokémon en su equipo. Si solo borras el Entrenador, sus Pokémon quedan sueltos en su carpeta.</p><div class="row modal-acts"><button class="btn" data-m="x">Cancelar</button><button class="btn" data-m="solo">Solo el Entrenador</button><button class="btn danger" data-m="todo">Borrar también el equipo (${n})</button></div></div>`);
+      m.addEventListener('click',e=>{ const b2=e.target.closest('[data-m]'); if(!b2) return; const v=b2.dataset.m; m.remove(); if(v==='x') return; deleteRef(r,v==='todo'); }); } }
   else if(act==='delNo'){ $('#delConfirm').innerHTML=''; }
   else if(act==='delYes'){ deleteRef(S.open); }
   else if(act==='free'){ const c=$('#freeConfirm'); c.innerHTML='<span class="note">Pasará a los Salvajes del Master y saldrá de tus fichas.</span> <button class="btn pri" data-act="freeYes">Sí, liberar</button> <button class="btn" data-act="freeNo">Cancelar</button>'; }
@@ -3857,6 +3952,28 @@ async function capturePokemon(u,tid){
     logRoll(tr.nombre||'Entrenador',`Capturó a ${charName(f)}${f.lugar==='caja'?' (va a la caja)':''}`,null);
     S.view='mesa'; openRef(to); }
   catch(e){ onWriteError(e); renderSheet(); }
+}
+/* Mover: cambia de dueño a un Entrenador (jugador o NPC del Master); su equipo se mueve con él */
+function abrirMover(){ const r=S.open; if(!r||!S.cur||S.cur.tipo!=='E'||!isMaster()) return;
+  const cur=r.src==='master'?'master':`jug|${r.uid}`;
+  const dest=[{key:'master',label:'NPC del Master'},...Object.keys(S.players).map(u=>({key:`jug|${u}`,label:S.players[u].alias||'Jugador'}))].filter(o=>o.key!==cur);
+  const n=teamOf(r).length;
+  const m=modalOpen(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="md-t"><h3 id="md-t">Mover a ${esc(charName(S.cur))}</h3><p class="note">Cambia de dueño al Entrenador${n?` y sus ${n} Pokémon`:''}. Quedan con el mismo nombre y datos.</p><div class="row modal-acts" style="flex-wrap:wrap"><button class="btn" data-m="x">Cancelar</button>${dest.map((o,i)=>`<button class="btn pri" data-mv="${i}">${esc(o.label)}</button>`).join('')}</div></div>`);
+  m.addEventListener('click',e=>{ const b=e.target.closest('[data-mv],[data-m]'); if(!b) return; m.remove(); if(b.dataset.m==='x'||b.dataset.mv===undefined) return; moverEntrenador(r,dest[+b.dataset.mv].key); });
+}
+async function moverEntrenador(r,key){ const f0=getF(r); if(!f0) return; const kids=teamOf(r);
+  const to=key==='master'?{src:'master',uid:null}:{src:'jug',uid:key.slice(4)};
+  const mudar=(f)=>{ const g=structuredClone(f); if(key==='master'){ if(g.cat!=='salvaje') g.cat='npc'; } else if(g.cat==='npc') delete g.cat; return g; };
+  const grupo=[{from:r,f:mudar(f0)},...kids.map(k=>({from:k,f:mudar(k.f)}))];
+  setStatus('Guardando…');
+  try{
+    for(const g of grupo) await S.db.doc(pathOf({...to,id:g.from.id})).set(g.f);
+    for(const g of grupo) await S.db.doc(pathOf(g.from)).delete();
+    for(const g of grupo){ delLocal(g.from); putF({...to,id:g.from.id},g.f); }
+    S.open={...to,id:r.id}; S.cur=grupo[0].f;
+    logRoll(charName(S.cur),`Movido a ${key==='master'?'NPC del Master':(S.players[to.uid]?.alias||'otro jugador')}${kids.length?` con ${kids.length} Pokémon`:''}`,null);
+    setStatus('Guardado'); render();
+  }catch(e){ onWriteError(e); showBanner('No se pudo mover el Entrenador. Revisa la conexión y prueba de nuevo.'); }
 }
 async function releasePokemon(){
   if(!S.cur||S.open.src!=='jug'||!canEditRef(S.open)) return;
@@ -3929,7 +4046,7 @@ async function boot(){
     if(S.uid&&!S.owner&&!enMesa(S.uid)){ const otra=misMesas()[0]; if(otra&&num(otra.id)!==MESA) cambiarMesa(num(otra.id)); else showBanner('Aún no participas en ninguna mesa. Pide al Master que te agregue.'); }
     renderWho(); onRemote(); },e=>console.warn(e));
   S.db.doc('config/mesa').onSnapshot(s=>{ S.masters=(s.exists&&s.data().masters)||[]; aplicarMiembros(); buildDexList(); $('#tabMaster').hidden=!isMaster(); onRemote(); if(isMaster()) subMaster(); },e=>console.warn(e));
-  S.db.doc('combate/actual').onSnapshot(s=>{ const dd=s.exists?s.data():{}; CB.exists=s.exists; CB.parts=dd.parts||[]; CB.snaps=dd.snaps||{}; CB.ties=dd.ties||{}; CB.last=dd.last||null; CB.lastFx=dd.lastFx||{}; CB.ronda=num(dd.ronda)||1; /* el combate empieza en la Ronda 1 */ CB.rondaLog=dd.rondaLog||null; CB.cond=dd.cond||{}; CB.voto=dd.voto||null; CB.eq=dd.eq||{}; CB.acted=dd.acted||null; CB.tn=dd.tn||null; CB.react=(()=>{ try{ return typeof dd.react==='string'?(JSON.parse(dd.react)||{}):(dd.react||{}); }catch(_){ return {}; } })();
+  S.db.doc('combate/actual').onSnapshot(s=>{ const dd=s.exists?s.data():{}; CB.exists=s.exists; CB.parts=dd.parts||[]; CB.snaps=dd.snaps||{}; CB.ties=dd.ties||{}; CB.last=dd.last||null; CB.lastFx=dd.lastFx||{}; CB.ronda=num(dd.ronda)||1; CB.undoStack=dd.undoStack||[]; /* el combate empieza en la Ronda 1 */ CB.rondaLog=dd.rondaLog||null; CB.cond=dd.cond||{}; CB.voto=dd.voto||null; CB.eq=dd.eq||{}; CB.acted=dd.acted||null; CB.tn=dd.tn||null; CB.react=(()=>{ try{ return typeof dd.react==='string'?(JSON.parse(dd.react)||{}):(dd.react||{}); }catch(_){ return {}; } })();
     if(missingSpecies()) reloadEspecies(); /* las copias de los Pokémon del Master traen especies que aún no se cargaron */
     if(S.view==='combate'){ renderList(); safeSheet(); } else if(S.view==='mesa'||S.view==='master') renderList(); },e=>console.warn(e));
   try{ S.db.doc('concurso/actual').onSnapshot(s=>{ CN.exists=s.exists; cnRemote(s.exists?s.data():{});
