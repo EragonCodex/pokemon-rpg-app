@@ -1884,7 +1884,7 @@ function compraHTML(r,span){ const cs=compradores(); const sel=T.pbuyK&&cs.some(
     <button class="btn pri" data-act="buyYes" data-id="${esc(r[3])}"${falta?' disabled':''}>Confirmar</button><button class="btn" data-act="buyNo">Cancelar</button>
     ${falta?`<span class="note ko">No le alcanza: tiene ${din.toLocaleString('es-CL')} ₽.</span>`:''}</div></td></tr>`; }
 /* Packs de la Tienda: en la Mochila se guardan como unidades (D.packs: ID del pack → [unidades, nombre de la unidad]).
-   P. ej. «Ración de viaje (5 días)» → «Ración humana (día)» × 5, con precio y peso por unidad. */
+   P. ej. «Ración de viaje (5 días)» → «Ración de campo (día)» × 5, con precio y peso por unidad. */
 function preNombre(n){ const k=String(n||'').trim().toLowerCase(); return k?(D.pre||[]).find(r=>String(r[4]).trim().toLowerCase()===k)||null:null; }
 function desempacar(o){ const r=preNombre(o.obj); const pk=r&&(D.packs||{})[r[3]]; if(!pk||typeof pk[0]==='string') return o; /* los packs de oficio (lista de ítems) se abren en guardarEnMochila */
   const [u,uni]=pk, ur=preNombre(uni), ef=ur&&ur[9]&&ur[9]!=='-'?ur[9]:o.efecto||'';
