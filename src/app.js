@@ -1083,7 +1083,7 @@ function renderSheet(){
   h+=`<div class="check" data-c="mvChk"></div><p class="note">Precisión = 75 % + 5 % × (precisión del movimiento + modificador). Daño = dado de (Base + STAB) + atributo. Máximo 6. Libres: los de su Rango + 1. El OverRanked (un Rango más, de su tipo; máximo 1) también ocupa un libre.</p></div>`;
   if(!isP) h+=mochilaHTML(f);
   h+=`<div class="card"><h2>Notas</h2>${field('','notas',f.notas||'','area')}</div>`;
-  if(!S.ro) h+=`<div class="row">${S.open.src==='jug'||S.open.src==='master'?'<button class="btn" data-act="copyOpen">Copiar</button><span id="copyConfirm" class="row" style="gap:6px"></span>':''}${isP&&S.open.src==='jug'?'<button class="btn" data-act="free">Liberar</button><span id="freeConfirm"></span>':''}<button class="btn danger" data-act="del">Borrar ficha</button><span id="delConfirm"></span></div>`;
+  if(!S.ro) h+=`<div class="row">${S.open.src==='jug'||S.open.src==='master'?'<button class="btn" data-act="copyOpen">Copiar</button><span id="copyConfirm" class="row" style="gap:6px"></span>':''}${isP&&S.open.src==='jug'?'<button class="btn" data-act="free">Liberar</button><span id="freeConfirm"></span>':''}${S.cur&&S.cur.tipo==='E'&&isMaster()?'<button class="btn" data-act="mover">Mover</button><span id="moverConfirm"></span>':''}<button class="btn danger" data-act="del">Borrar ficha</button><span id="delConfirm"></span></div>`;
   el.innerHTML=h; fillComputed(); fillMochila(); colorSelects();
   const im=$('#imgIn'); if(im) im.addEventListener('change',onImage);
 }
@@ -1358,14 +1358,14 @@ function openAsig(kind,id){
   /* las fichas de un jugador: Entrenadores (con su equipo para Aprender) y Pokémon sueltos */
   const bloque=pl=>{ const trs=pl.filter(x=>x.f.tipo==='E').sort((a,b)=>pos(a.id)-pos(b.id)||(a.f.creado||'').localeCompare(b.f.creado||''));
     if(!mov) return trs.map(fila).join('');
-    let s2=''; for(const t of trs){ s2+=`<div class="pk-sub">${fila(t)}${teamOf(t).map(fila).join('')}</div>`; }
+    let s2=''; for(const t of trs){ s2+=`<div class="pk-sub">${fila(t)}<div class="pk-team">${teamOf(t).map(fila).join('')}</div></div>`; }
     const sue=pl.filter(x=>x.f.tipo==='P'&&!trs.some(t=>t.id===x.f.entrenador));
     if(sue.length) s2+=`<div class="pk-sub"><div class="pk-g">Pokémon sueltos</div>${sue.map(fila).join('')}</div>`;
     return s2; };
   /* NPC con movimiento: cada Entrenador con su equipo dentro, agrupados por la carpeta del Entrenador; Pokémon sueltos por carpeta */
   const npcPorEquipo=list=>{ const trs=list.filter(x=>x.f.tipo==='E'); const sue=list.filter(x=>x.f.tipo==='P'&&!trs.some(t=>t.id===x.f.entrenador)); const by={};
     trs.forEach(t=>{ (by[t.f.carpeta||'Sin carpeta'] ||= []).push(t); });
-    let h=Object.keys(by).sort((a,b)=>a.localeCompare(b,'es')).map(k=>asigFold(k,by[k].sort((a,b)=>(a.f.creado||'').localeCompare(b.f.creado||'')).map(t=>`<div class="pk-sub">${fila(t)}${teamOf(t).map(fila).join('')}</div>`).join(''))).join('');
+    let h=Object.keys(by).sort((a,b)=>a.localeCompare(b,'es')).map(k=>asigFold(k,by[k].sort((a,b)=>(a.f.creado||'').localeCompare(b.f.creado||'')).map(t=>`<div class="pk-sub">${fila(t)}<div class="pk-team">${teamOf(t).map(fila).join('')}</div></div>`).join(''))).join('');
     if(sue.length) h+=porCarpeta(sue,fila);
     return h; };
   let body='';
@@ -3674,6 +3674,7 @@ document.addEventListener('click',async e=>{
   else if(act==='clearRolls'){ const c=$('#clrConfirm'); if(c) c.innerHTML='<button class="btn sm danger" data-act="clearYes">Sí, vaciar</button> <button class="btn sm" data-act="clearNo">Cancelar</button>'; }
   else if(act==='clearNo'){ const c=$('#clrConfirm'); if(c) c.innerHTML=''; }
   else if(act==='clearYes'){ clearRolls(); }
+  else if(act==='mover'){ abrirMover(); }
   else if(act==='copyOpen'){ const c=$('#copyConfirm'); if(!c) return; const ms=misMesas().filter(x=>num(x.id)===MESA||S.open.src!=='master'||S.owner);
     c.innerHTML=`<select id="copyMesaSel" class="btn" aria-label="Campaña de destino">${ms.map(x=>`<option value="${num(x.id)}"${num(x.id)===MESA?' selected':''}>${esc(x.nombre)}${num(x.id)===MESA?' (esta mesa)':''}</option>`).join('')}</select><button class="btn pri" data-act="copyYes">Confirmar</button><button class="btn" data-act="copyNo">Cancelar</button>`; }
   else if(act==='buyYes'){ comprar(a.dataset.id); }
@@ -3719,6 +3720,28 @@ async function capturePokemon(u,tid){
     logRoll(tr.nombre||'Entrenador',`Capturó a ${charName(f)}${f.lugar==='caja'?' (va a la caja)':''}`,null);
     S.view='mesa'; openRef(to); }
   catch(e){ onWriteError(e); renderSheet(); }
+}
+/* Mover: cambia de dueño a un Entrenador (jugador o NPC del Master); su equipo se mueve con él */
+function abrirMover(){ const r=S.open; if(!r||!S.cur||S.cur.tipo!=='E'||!isMaster()) return;
+  const cur=r.src==='master'?'master':`jug|${r.uid}`;
+  const dest=[{key:'master',label:'NPC del Master'},...Object.keys(S.players).map(u=>({key:`jug|${u}`,label:S.players[u].alias||'Jugador'}))].filter(o=>o.key!==cur);
+  const n=teamOf(r).length;
+  const m=modalOpen(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="md-t"><h3 id="md-t">Mover a ${esc(charName(S.cur))}</h3><p class="note">Cambia de dueño al Entrenador${n?` y sus ${n} Pokémon`:''}. Quedan con el mismo nombre y datos.</p><div class="row modal-acts" style="flex-wrap:wrap"><button class="btn" data-m="x">Cancelar</button>${dest.map((o,i)=>`<button class="btn pri" data-mv="${i}">${esc(o.label)}</button>`).join('')}</div></div>`);
+  m.addEventListener('click',e=>{ const b=e.target.closest('[data-mv],[data-m]'); if(!b) return; m.remove(); if(b.dataset.m==='x'||b.dataset.mv===undefined) return; moverEntrenador(r,dest[+b.dataset.mv].key); });
+}
+async function moverEntrenador(r,key){ const f0=getF(r); if(!f0) return; const kids=teamOf(r);
+  const to=key==='master'?{src:'master',uid:null}:{src:'jug',uid:key.slice(4)};
+  const mudar=(f)=>{ const g=structuredClone(f); if(key==='master'){ if(g.cat!=='salvaje') g.cat='npc'; } else if(g.cat==='npc') delete g.cat; return g; };
+  const grupo=[{from:r,f:mudar(f0)},...kids.map(k=>({from:k,f:mudar(k.f)}))];
+  setStatus('Guardando…');
+  try{
+    for(const g of grupo) await S.db.doc(pathOf({...to,id:g.from.id})).set(g.f);
+    for(const g of grupo) await S.db.doc(pathOf(g.from)).delete();
+    for(const g of grupo){ delLocal(g.from); putF({...to,id:g.from.id},g.f); }
+    S.open={...to,id:r.id}; S.cur=grupo[0].f;
+    logRoll(charName(S.cur),`Movido a ${key==='master'?'NPC del Master':(S.players[to.uid]?.alias||'otro jugador')}${kids.length?` con ${kids.length} Pokémon`:''}`,null);
+    setStatus('Guardado'); render();
+  }catch(e){ onWriteError(e); showBanner('No se pudo mover el Entrenador. Revisa la conexión y prueba de nuevo.'); }
 }
 async function releasePokemon(){
   if(!S.cur||S.open.src!=='jug'||!canEditRef(S.open)) return;
