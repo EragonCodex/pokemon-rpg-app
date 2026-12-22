@@ -205,11 +205,11 @@ const BAYA=new Map();
   for(const [n,x] of [['Frambu','Picante'],['Monli','Ácido'],['Rautan','Amargo'],['Aostan','Dulce'],['Mais','Salado']]) b(n,{fx:{entrena:x}});
   b('Sambia',{fx:{entrena:'*',txt:'repite su próxima tirada de entrenamiento y se queda con la mejor'}}); b('Rudion',{fx:{entrena:'*',txt:'su próximo entrenamiento se considera de un Rango menor (mínimo Starter)'}});
   for(const [n,a] of [['Lichi','FUE'],['Gonlan','VIT'],['Yapati','ENE'],['Aricoc','SAB'],['Aslac','DES'],['Plama','CAR']]) b(n,{um:.5,req:.5,fx:{attr:{[a]:2}}});
-  b('Jaboca',{golpe:'Fisico'}); b('Magua',{golpe:'Especial'}); b('Chiri',{um:.5,req:.5,fx:{primero:1}}); b('Lagro',{um:.5,req:.5,fx:{prec:4}}); b('Zonlan',{um:.5,req:.5,fx:{ic:1}});
+  b('Jaboca',{golpe:'Fisico'}); b('Magua',{golpe:'Especial'}); b('Chiri',{um:.5,req:.5,fx:{primero:1}}); b('Lagro',{um:.5,req:.5,fx:{prec:2}}); b('Zonlan',{um:.5,req:.5,fx:{ic:1}});
   b('Arabá',{um:.2,req:.2,fx:{attr:{FUE:2,VIT:2,ENE:2,SAB:2,DES:2,CAR:2}}}); }
 /* Sabor favorito: el del atributo social de la naturaleza (SOC). El Glosario solo se lo muestra al Master: los jugadores lo descubren usando Bayas */
 const SAB_SOC={Dureza:'Picante',Estilo:'Ácido',Belleza:'Amargo',Dulzura:'Dulce',Astucia:'Salado'};
-const saborFav=f=>SAB_SOC[(natMap.get(f&&f.nat)||[])[1]]||'';
+const saborFav=f=>f&&f.tipo==='P'?SAB_SOC[(natMap.get(f.nat)||[])[1]]||'':''; /* un Entrenador no tiene sabor favorito */
 const curaDe=(q,e)=>q==='todos'||(Array.isArray(q)?q.includes(e):q==='F'||q==='M'?(estMap.get(e)||[])[2]===(q==='F'?'Fisico':'Mental'):q===e);
 const bayaDe=f=>{ const it=objEquipado(f), b=it&&BAYA.get(String(it.obj).trim()); return b?{...b,n:it.obj}:null; };
 const inmBaya=f=>!!(f.inmEst&&num(f.inmEst.d)<=num(CB.ronda)&&num(CB.ronda)<=num(f.inmEst.h));
@@ -236,7 +236,7 @@ const OBJ_USO=new Map();
   for(const [n,e] of [['Antídoto','Envenenado'],['Antiparalizador','Paralizado'],['Antihielo','Congelado'],['Antiquemar','Quemado'],['Despertar','Adormilado']]) u(n,'P',true,{cura:e});
   u('Cura Total','P',true,{cura:'todos'});
   u('Polvo Energía','P',true,{ps:60,expVinc:-8}); u('Raíz Energía','P',true,{ps:120,expVinc:-8}); u('Polvo Curación','P',true,{cura:'todos',expVinc:-8}); u('Hierba Revivir','P',true,{revive:'max',expVinc:-8});
-  u('Éter','P',true,{rep0:1}); u('Baya Zanama','P',true,{rep0:1}); u('Éter Máximo','P',true,{rep0:1,repLibre:1}); u('Elixir','P',true,{sinRep:3}); u('Elixir Máximo','P',true,{sinRep:'combate'});
+  u('Éter','P',true,{rep0:1}); u('Baya Zanama','*',true,{rep0:1}); u('Éter Máximo','P',true,{rep0:1,repLibre:1}); u('Elixir','P',true,{sinRep:3}); u('Elixir Máximo','P',true,{sinRep:'combate'});
   u('PP Más','P',false,{movRep:'menos'}); u('PP Máximos','P',false,{movRep:'sin'});
   for(const [n,a] of [['Ataque X','FUE'],['Defensa X','VIT'],['Especial X','ENE'],['Protección Especial','SAB'],['Velocidad X','DES']]) u(n,'P',true,{attr:{[a]:3}});
   u('Precisión X','P',true,{prec:3}); u('Directo','P',true,{ic:2});
@@ -246,7 +246,7 @@ const OBJ_USO=new Map();
   for(const n of ['Cápsula habilidad','Chapa plateada','Golosina entrenamiento (unidad)']) u(n,'P',false,{manual:1});
   for(const n of ['Repelente','Superrepelente','Repelente Máximo','Cuerda Huida']) u(n,'*',false,{manual:1});
   u('Poké Muñeco','*',true,{manual:1});
-  for(const [n,b] of BAYA) if(b.fx&&!OBJ_USO.has(n.toLowerCase())) u(n,'P',!b.fx.entrena,{...b.fx,...(b.req?{req:b.req}:{})}); }
+  for(const [n,b] of BAYA) if(b.fx&&!OBJ_USO.has(n.toLowerCase())) u(n,'*',!b.fx.entrena,{...b.fx,...(b.req?{req:b.req}:{})}); }
 const usoDe=nombre=>OBJ_USO.get(String(nombre||'').trim().toLowerCase())||null;
 /* Aplica el efecto de un objeto a una ficha (la modifica) y devuelve el texto del resultado */
 function aplicarObjeto(spec,f,mv){ const fx=spec.fx, out=[], c=calc(f), ps=c.ps, act=c.act, nm=charName(f); const baya=BAYA.has(spec.n);
@@ -288,9 +288,10 @@ function usarObjeto(i,tid,mv){ const ref=S.open, f=structuredClone(S.cur); const
 function usoHTML(i,it,span){ const spec=usoDe(it.obj); const objs=usoObjetivos(spec,S.open,S.cur); if(!objs.some(o=>o.id===T.useT)) T.useT=(objs[0]||{}).id||'';
   const sel=objs.find(o=>o.id===T.useT); const mvs=spec.fx.movRep&&sel?(sel.f.moves||[]).map(id=>atkById.get(id)).filter(Boolean):[];
   return `<tr class="fx"><td colspan="${span}"><div class="row" style="gap:8px;align-items:end;flex-wrap:wrap">
-    <label class="f" style="min-width:200px">Usar ${esc(it.obj)} en<select id="useT">${objs.map(o=>`<option value="${esc(o.id)}"${o.id===T.useT?' selected':''}>${esc(charName(o.f))}</option>`).join('')}</select></label>
+    <div style="flex-basis:100%"><div class="note" style="margin-bottom:6px">¿Quién usa ${esc(it.obj)}?</div><div class="usegrid" role="group" aria-label="Objetivo de ${esc(it.obj)}">${objs.map(o=>{ const c=calc(o.f), es=[o.f.estF,o.f.estM].filter(Boolean); return `<button class="btn useobj" data-act="useT" data-t="${esc(o.id)}" aria-pressed="${o.id===T.useT}"><b>${esc(charName(o.f))}</b><span class="note">${o.id==='E'?'Entrenador · ':''}PS ${c.act}/${c.ps}${es.length?' · '+esc(es.join(' y ')):''}</span></button>`; }).join('')}</div>
+    ${(spec.fx.sab||(spec.fx.entrena&&spec.fx.entrena!=='*'))?'<p class="note" style="margin:6px 0 0">El Entrenador no tiene sabor favorito: siempre recibe el efecto base.</p>':''}</div>
     ${spec.fx.movRep?`<label class="f" style="min-width:200px">Movimiento<select id="useM">${mvs.map(m=>`<option value="${m[0]}"${m[0]===T.useM?' selected':''}>${esc(m[1])}</option>`).join('')}</select></label>`:''}
-    <button class="btn pri" data-act="useYes" data-i="${i}" ${objs.length?'':'disabled'}>Usar</button><button class="btn" data-act="useNo">Cancelar</button>
+    <button class="btn pri" data-act="useYes" data-i="${i}" ${sel?'':'disabled'}>Usar${sel?` en ${esc(charName(sel.f))}`:''}</button><button class="btn" data-act="useNo">Cancelar</button>
     <span class="note">${esc(it.efecto||'')}</span></div></td></tr>`; }
 const HFX=new Map(); for(const r of (D.habFx||[])) if(r[8]==='Sí'||r[8]==='Botón'){ if(!HFX.has(r[0])) HFX.set(r[0],[]); HFX.get(r[0]).push(r); }
 const hval=v=>{ const n=Number(String(v??'').replace(/−/g,'-').replace(',','.').replace(/^×/,'').replace(/\s*%$/,'')); return Number.isFinite(n)?n:0; };
@@ -2368,7 +2369,6 @@ function bindTool(){
   on('ge-go','click',()=>{generarEntrenador();renderSheet();}); on('ge-go2','click',()=>{generarEntrenador();renderSheet();});
   on('mq','change',e=>{T.q=e.target.value;renderSheet();});
   on('hq','change',e=>{T.hq=e.target.value;renderSheet();});
-  on('useT','change',e=>{ T.useT=e.target.value; T.useM=''; renderSheet(); });
   on('useM','change',e=>{ T.useM=e.target.value; });
   on('pq','change',e=>{ T.pq=e.target.value; if(T.pq.trim()){ T.pfl.e=''; T.pfl.g=''; } renderSheet(); const i=$('#pq'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } }); /* al buscar, Etapa y Grupo pasan a «Todo» */ on('rq','change',e=>{T.rq=e.target.value;renderSheet();});
   document.querySelectorAll('[data-pfl]').forEach(el=>el.addEventListener('change',e=>{ const k=e.target.dataset.pfl; T.pfl[k]=e.target.value; if(k==='e') T.pfl.g=''; renderSheet(); }));
@@ -3978,6 +3978,7 @@ document.addEventListener('click',async e=>{
     c.innerHTML=`<select id="copyMesaSel" class="btn" aria-label="Campaña de destino">${ms.map(x=>`<option value="${num(x.id)}"${num(x.id)===MESA?' selected':''}>${esc(x.nombre)}${num(x.id)===MESA?' (esta mesa)':''}</option>`).join('')}</select><button class="btn pri" data-act="copyYes">Confirmar</button><button class="btn" data-act="copyNo">Cancelar</button>`; }
   else if(act==='buyYes'){ comprar(a.dataset.id); }
   else if(act==='useOpen'){ const i=num(a.dataset.i); T.useI=T.useI===i?null:i; T.useM=''; renderSheet(); }
+  else if(act==='useT'){ T.useT=a.dataset.t; T.useM=''; renderSheet(); }
   else if(act==='useNo'){ T.useI=null; renderSheet(); }
   else if(act==='useYes'){ const mvSel=$('#useM'); usarObjeto(num(a.dataset.i),T.useT,mvSel?mvSel.value:''); }
   else if(act==='buyNo'){ T.pbuy=''; renderSheet(); }
