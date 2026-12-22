@@ -2476,7 +2476,7 @@ function cbOrderHTML(){
     return `<div class="r cbrow${canGlove(x)?' rsable':''}${actedKeys().includes(x.key)?' acted':''}"${actedKeys().includes(x.key)?' title="Ya usó su Acción esta ronda"':''}${x.src==='jug'&&colorDe(x.uid)?` style="border-left:4px solid ${esc(colorDe(x.uid))}"`:''}>${canGlove(x)?`<div class="rsbtns"><button class="btn sm" data-cb="rs" data-k="${esc(x.key)}" data-m="heal" aria-pressed="${rsOn&&CBU.rs.m==='heal'}">Curar</button><button class="btn sm" data-cb="rs" data-k="${esc(x.key)}" data-m="dmg" aria-pressed="${rsOn&&CBU.rs.m==='dmg'}">Dañar</button></div>`:''}<div style="min-width:0"><img class="cb-foto" src="${esc(fotoDeKey(x.key))}" alt=""><b>${i+1}. ${esc(charName(x.f))}</b> <span class="note">${esc(ownerLabel(x))}</span> ${c.tipos.map(chip).join(' ')} ${ests}${ocBadge(x.f)}
       <div class="psbar" style="max-width:260px"><i style="width:${r*100}%;background:${vidaColor(r)}"></i></div>
       <div class="note">PS ${c.act}/${c.ps} · Esquiva ${pct(c.esq)} (${num(x.f.cEsq)}) · Temple ${pct(c.tem)} (${num(x.f.cTem)}) · Vel ${c.vel} ft</div>${c.em.cn.length?`<div class="note cond-cn">${esc(c.em.cn.join(' · '))}</div>`:''}${x.f.orden?`<div class="note cond-cn">Orden ${esc(x.f.orden.n)} de ${esc(x.f.orden.by)}: ${esc(ORDEN_TXT(x.f.orden))} en su siguiente movimiento</div>`:''}</div>
-      <div style="text-align:right"><div class="row" style="justify-content:flex-end;align-items:center;gap:8px;flex-wrap:nowrap">${canGlove(x)?`<select class="eqsel" data-cbeq="${esc(x.key)}" aria-label="Equipo de ${esc(charName(x.f))}">${[0,1,2,3,4].map(n=>`<option value="${n}"${eqOf(x.key)===n?' selected':''}>${n?'Equipo '+n:'Sin Equipo'}</option>`).join('')}</select>`:(eqOf(x.key)?`<span class="pill">Equipo ${eqOf(x.key)}</span>`:'')}<span class="big">${Number.isInteger(c.ini)?c.ini:c.ini.toFixed(1)}</span></div>${cnb?`<div><span class="pill sel" title="Fue quien más Clamor le quitó al rival en la ronda anterior">+${cnb} Concurso</span></div>`:''}${tied.some(t=>t.x===x)?`<div><span class="pill">${CB.ties[x.key]?'d20: '+CB.ties[x.key]:'empate'}</span></div>`:''}${canGlove(x)?`<div><button class="btn sm" data-glove="${esc(x.key)}">Quitar</button></div>`:''}</div>${rsOn?rsPanelHTML(x):''}</div>`; }).join('')+`</div>
+      <div style="text-align:right"><div class="row" style="justify-content:flex-end;align-items:center;gap:8px;flex-wrap:nowrap">${canGlove(x)?`<select class="eqsel" data-cbeq="${esc(x.key)}" aria-label="Equipo de ${esc(charName(x.f))}">${[0,1,2,3,4].map(n=>`<option value="${n}"${eqOf(x.key)===n?' selected':''}>${n?'Equipo '+n:'Sin Equipo'}</option>`).join('')}</select>`:(eqOf(x.key)?`<span class="pill">Equipo ${eqOf(x.key)}</span>`:'')}<span class="big">${Number.isInteger(c.ini)?c.ini:c.ini.toFixed(1)}</span></div>${cnb?`<div><span class="pill sel" title="${Math.abs(cnb)>=100?'Orden de la ronda por Adelantarse, Retrasarse o Desorden':'Fue quien más Clamor le quitó al rival en la ronda anterior'}">${Math.abs(cnb)>=100?(cnb>0?'Actúa primero (orden forzado)':'Actúa último (orden forzado)'):'+'+cnb+' Concurso'}</span></div>`:''}${tied.some(t=>t.x===x)?`<div><span class="pill">${CB.ties[x.key]?'d20: '+CB.ties[x.key]:'empate'}</span></div>`:''}${canGlove(x)?`<div><button class="btn sm" data-glove="${esc(x.key)}">Quitar</button></div>`:''}</div>${rsOn?rsPanelHTML(x):''}</div>`; }).join('')+`</div>
     <p class="note">Iniciativa = Velocidad ÷ 5 + DES + SAB (+ Talento del Entrenador). Los empates se definen con 1d20. «Finalizar Ronda» aplica el daño residual, tira las Salvaciones, quita los estados superados y descuenta las rondas del clima, el campo y el entorno. El Master los elige a mano; los jugadores los crean con un movimiento o una Habilidad.</p>`;
   const RL=CB.rondaLog; if(RL&&RL.lines) h+=`<details class="rlog" open><summary>Fin de la ronda ${num(RL.n)-1}</summary><div class="steps-res">${RL.lines.map((l,i)=>`<div class="${l.k||''}${i===RL.lines.length-1?' final':''}">${stepTxt(l.t)}</div>`).join('')||'<div>Nadie tenía estados alterados.</div>'}</div></details>`;
   return h+`</div>`;
@@ -2758,7 +2758,7 @@ function rollDamage(ai,target,crit,bonus){
   return {val:v,crit,det:`${dd} [${rl.r.join(', ')}] + ${ai.mi.atr} ${ai.mi.ak}${def?' − '+def+(m[3]==='Fisico'?' VIT':' SAB'):''}${crit?' × 2 (crítico)':''}${cm.x2?' × 2':''}${ex?' · '+ex:''}`};
 }
 function doAttack(){
-  const x=combatant(CBU.atk); if(!x||!canEditRef(x)) return; const mvId=CBU.mv; const ai=attackInfo(x,mvId); if(!ai) return; const m=ai.mi.m;
+  const x=combatant(CBU.atk); if(!x||!canEditRef(x)) return; { const bl=cnBloqueo(x); if(bl){ showBanner(bl); return; } } const mvId=CBU.mv; const ai=attackInfo(x,mvId); if(!ai) return; const m=ai.mi.m;
   const mode=targetMode(m); let tkeys=mode==='none'?[]:CBU.targets.slice();
   const bonus=num(CBU.bon[mvId]);
   /* Movimientos con ronda de preparación o de carga (Excavar, Buceo, Vuelo, Golpe Umbrío, Rayo Solar…): la primera Acción prepara */
@@ -3264,10 +3264,12 @@ function cnDuelo(x){ const F=CN.f4; if(CN.fase!==4||!F||F.res||!x) return null; 
 function cnGuardar4(F,lines,quien,key){ F.log=[...(F.log||[]),{q:quien,r:num(CB.ronda),l:lines,...(key?{k:key}:{})}].slice(-12); cnWrite({f4:F}); if(S.view==='concurso') renderSheet(); }
 /* Se llama al usar un movimiento en Combate: devuelve las líneas del efecto de Concurso */
 /* Duelo de Gala: +3 a la Iniciativa de quien más Clamor le quitó al rival en la ronda anterior */
-function cnIniBono(x){ const F=CN.f4; if(CN.fase!==4||!F||!F.armado||F.res||!F.rq) return 0; const k=cnDuenoDe(x); if(!F.fin.includes(k)) return 0;
+function cnIniBono(x){ const F=CN.f4; if(CN.fase!==4||!F||F.res) return 0; const k=cnDuenoDe(x); if(!F.fin.includes(k)) return 0; const ro=(F.ordR||{})[num(CB.ronda)]; if(ro&&(ro.first===k||ro.last===k)) return ro.first===k?100:-100; if(!F.armado||!F.rq) return 0;
   const q=F.rq[num(CB.ronda)-1]; if(!q) return 0; const rv=F.fin.find(z=>z!==k); return num(q[k])>num(q[rv])?3:0; }
-function cnDuelMove(x,m,mvId,r,ok,ts,hit){ const D4=cnDuelo(x); if(!D4||!m) return null; const {F,k,rv}=D4; const La=[], Le=[], Lc=[], Lf=[]; const s=(F.st[k] ||= {}), o=(F.st[rv] ||= {}); const ron=num(CB.ronda);
-  F.undo={ts,cl:{...F.cl},fu:num(F.fu),st:structuredClone(F.st),fuAdd:{...(F.fuAdd||{})},rq:structuredClone(F.rq||{}),lg:[...(F.log||[])]}; F.fuAdd ||= {}; F.rq ||= {}; const c0=num(F.cl[rv]);
+/* Duelo: motivo por el que el atacante no puede actuar (Gran Final o Golpe de Escena) */
+function cnBloqueo(x){ const D4=cnDuelo(x); if(!D4) return ''; const s=D4.F.st[D4.k]||{}; if(s.gf) return `${charName(x.f)} no puede volver a actuar en el Duelo (Gran Final).`; if(s.skip===num(CB.ronda)) return `${charName(x.f)} no actúa en esta ronda (Golpe de Escena).`; return ''; }
+function cnDuelMove(x,m,mvId,r,ok,ts,hit,re){ const D4=cnDuelo(x); if(!D4||!m) return null; const {F,k,rv}=D4; const La=[], Le=[], Lc=[], Lf=[]; const s=(F.st[k] ||= {}), o=(F.st[rv] ||= {}); const ron=num(CB.ronda);
+  F.undo={ts,cl:{...F.cl},fu:num(F.fu),st:structuredClone(F.st),fuAdd:{...(F.fuAdd||{})},rq:structuredClone(F.rq||{}),lg:[...(F.log||[])],act:structuredClone(F.act||{}),ordR:structuredClone(F.ordR||{})}; F.fuAdd ||= {}; F.rq ||= {}; F.act ||= {}; F.ordR ||= {}; const A=(F.act[ron] ||= []); const pos=A.length, firstR=pos===0, lastR=A.includes(rv); A.push(k); const c0=num(F.cl[rv]);
   const ef0=cefDe(mvId); let ef=ef0; if(ef0[0]==='Bis') ef=cefN(s.lastEf&&s.lastEf!=='Bis'?s.lastEf:'Gran Exhibición'); const efN=ef[0], cat=m[14];
   const sub=(t,v)=>{ F.cl[t]=Math.max(0,num(F.cl[t])-v); };
   delete s.conc;
@@ -3279,7 +3281,7 @@ function cnDuelMove(x,m,mvId,r,ok,ts,hit){ const D4=cnDuelo(x); if(!D4||!m) retu
       :r>soc?{k:'wa',t:`Afinidad con ${cat} (${soc}%): [${r}] la supera, la mitad del Clamor.`}:{k:'ok',t:`Afinidad con ${cat} (${soc}%): [${r}] queda dentro, Clamor completo.`});
     if(s.dbl){ mult*=2; delete s.dbl; why.push('Preparación × 2'); }
     if(s.combo){ if(s.combo.t===m[2]||s.combo.c===cat){ mult*=2; why.push('Preludio: combo × 2'); } delete s.combo; }
-    let agit=false;
+    let agit=false, tnoAct=false;
     switch(efN){
       case 'Azar': { const z=d(4); V=[1,2,4,8][z-1]; why.push(`1d4 [${z}]`); } break;
       case 'Euforia': V=[1,1,3,4,6][Math.min(4,num(F.fu))]; break;
@@ -3298,7 +3300,17 @@ function cnDuelMove(x,m,mvId,r,ok,ts,hit){ const D4=cnDuelo(x); if(!D4||!m) retu
       case 'Calma': F.calma=ron; break;
       case 'Apagar': if(num(o.br)){ o.br=0; why.push('apaga el Brillo del rival'); } break;
       case 'Robar Foco': if(num(o.br)>0){ o.br=num(o.br)-1; s.br=Math.min(3,num(s.br)+1); why.push('le quita 1 Brillo'); } break;
-      case 'Rivalidad': T=o.lastCat===cat?4:1; break;
+      case 'Apertura': V=firstR?6:2; why.push(firstR?'actúa primero: +6':'no actúa primero: +2'); break;
+      case 'Cierre': V=lastR?6:2; why.push(lastR?'actúa último: +6':'no actúa último: +2'); break;
+      case 'Crescendo': V=pos===0?1:6; why.push(pos===0?'actúa primero: +1':'actúa último: +6'); break;
+      case 'Adelantarse': F.ordR[ron+1]={first:k,last:rv}; why.push(`${cnNombre(k)} actúa primero en la ronda ${ron+1}`); break;
+      case 'Retrasarse': F.ordR[ron+1]={first:rv,last:k}; why.push(`${cnNombre(k)} actúa último en la ronda ${ron+1}`); break;
+      case 'Desorden': { const w=d(2)===1?k:rv; F.ordR[ron+1]={first:w,last:w===k?rv:k}; why.push(`se baraja: ${cnNombre(w)} actúa primero en la ronda ${ron+1}`); } break;
+      case 'Arriesgado': s.rsk=ron; why.push('si lo hacen tropezar en esta ronda, pierde el doble'); break;
+      case 'Gran Final': s.gf=true; why.push('no puede volver a actuar en el Duelo'); break;
+      case 'Golpe de Escena': o.skip=ron+1; o.inm=ron+1; why.push(`${cnNombre(rv)} no actúa en la ronda ${ron+1} y no puede tropezar en ella`); break;
+      case 'Tropiezo en cadena': if(!lastR){ T=0; tnoAct=true; } break;
+      case 'Rivalidad': T=o.lastCat===cat?4:1; if(!lastR){ T=0; tnoAct=true; } break;
       case 'Remontada': V=num(F.cl[k])<num(F.cl[rv])?6:1; break;
       case 'Contraste': V=o.lastGain==null?3:num(o.lastGain)<=2?6:num(o.lastGain)===3?3:0; break;
       case 'Sintonía': V=o.lastCat===cat?6:2; break;
@@ -3308,8 +3320,12 @@ function cnDuelMove(x,m,mvId,r,ok,ts,hit){ const D4=cnDuelo(x); if(!D4||!m) retu
     V=V*mult+br; if(br) why.push(`Brillo +${br}`);
     if(crit) V*=2; else if(r>soc) V=Math.floor(V/2);
     let tnota='';
-    if(T){ if(o.gAll===ron||o.conc){ T=0; tnota=' (el rival está protegido del Tropiezo)'; } else if(o.g1){ o.g1=false; T=0; tnota=' (la Guardia del rival anula el Tropiezo)'; } }
+    if(tnoAct) why.push('el rival aún no ha actuado en la ronda: sin tropiezo');
+    if(T){ if(o.inm===ron){ T=0; tnota=' (Golpe de Escena: no puede tropezar en esta ronda)'; } else if(o.gAll===ron||o.conc){ T=0; tnota=' (el rival está protegido del Tropiezo)'; } else if(o.g1){ o.g1=false; T=0; tnota=' (la Guardia del rival anula el Tropiezo)'; } else if(o.rsk===ron){ T*=2; tnota=' (el rival usó Arriesgado: pierde el doble)'; } }
     Le.push({k:'fx',t:`${ef0[0]==='Bis'?`Bis (repite ${efN})`:efN}: ${ef[4]}${why.length?' · '+why.join(' · '):''}`});
+    if(efN==='Nervios'&&!re&&!A.includes(rv)){ if(o.conc) Le.push({k:'',t:`${cnNombre(rv)} está concentrado: no queda Aturdido.`}); else { const z=d(100), u=Math.min(95,50+10*num(o.br)); const rx=combatants().find(q=>cnDuenoDe(q)===rv); let res='';
+      if(z>u&&rx) mutate(rx.key,f=>{ res=giveEstado(f,'Aturdido',{rank:x.f.rango||'Starter',by:x.key},false); });
+      Le.push(z>u?{k:'ko',t:`Nervios: d100 [${z}] sobre ${u} → ${cnNombre(rv)}: ${res||'sin efecto'}.`}:{k:'',t:`Nervios: ${cnNombre(rv)} mantiene la calma: d100 [${z}] contra ${u}.`}); } }
     const tot=V+T, dec=hit?tot:Math.floor(tot/2); sub(rv,dec); s.lastGain=V; s.lastCat=cat; s.filled=false; if(cat===CN.cat) s.usoCat=true;
     Lc.push({k:'ok',t:`${cnNombre(rv)} pierde ${dec} de Clamor${!hit?' (la mitad, por fallar)':''}${T?` (${V} + ${T} de Tropiezo)`:''}${tnota} → queda en ${num(F.cl[rv])}.`});
     const f0=num(F.fu);
@@ -3329,12 +3345,12 @@ function cnDuelMove(x,m,mvId,r,ok,ts,hit){ const D4=cnDuelo(x); if(!D4||!m) retu
 /* Duelo: si el rival esquiva, el Efecto Concurso se reduce a la mitad: se deshace el ataque y se vuelve a aplicar como fallido */
 function cnDuelEsquiva(L){ const x=combatant(L.byKey), m=atkById.get(L.mvId); if(!x||!m||!L.go) return []; const D4=cnDuelo(x); if(!D4) return []; const F=D4.F;
   if(!F.undo||F.undo.ts!==L.ts) return [];
-  F.cl=F.undo.cl; F.fu=F.undo.fu; F.st=F.undo.st; F.fuAdd=F.undo.fuAdd||{}; F.rq=F.undo.rq||{}; F.log=F.undo.lg||F.log; F.undo=null;
-  const cl=cnDuelMove(x,m,L.mvId,L.d100,true,L.ts,false)||[];
+  F.cl=F.undo.cl; F.fu=F.undo.fu; F.st=F.undo.st; F.fuAdd=F.undo.fuAdd||{}; F.rq=F.undo.rq||{}; F.log=F.undo.lg||F.log; F.act=F.undo.act||{}; F.ordR=F.undo.ordR||{}; F.undo=null; cnWrite({f4:F});
+  const cl=cnDuelMove(x,m,L.mvId,L.d100,true,L.ts,false,true)||[];
   return [{k:'wa',t:'Esquivado: el Efecto Concurso se reduce a la mitad.'},...cl]; }
 /* Colisión: se omiten los efectos de Concurso; el ganador gana 3 de Clamor (empate: 1 cada uno) y el Furor sube 1 */
 function cnDuelCol(L,A,t,winKey){ const D4=cnDuelo(A); if(!D4||cnDuenoDe(t)!==D4.rv) return []; const {F,k,rv}=D4; const out=[];
-  if(F.undo&&F.undo.ts===L.ts){ F.cl=F.undo.cl; F.fu=F.undo.fu; F.st=F.undo.st; F.fuAdd=F.undo.fuAdd||{}; F.rq=F.undo.rq||{}; F.undo=null; out.push({k:'',t:'Colisión: se omite el Efecto Concurso del movimiento.'}); }
+  if(F.undo&&F.undo.ts===L.ts){ F.cl=F.undo.cl; F.fu=F.undo.fu; F.st=F.undo.st; F.fuAdd=F.undo.fuAdd||{}; F.rq=F.undo.rq||{}; F.act=F.undo.act||{}; F.ordR=F.undo.ordR||{}; F.undo=null; out.push({k:'',t:'Colisión: se omite el Efecto Concurso del movimiento.'}); }
   F.fuAdd ||= {};
   const w=winKey===A.key?k:winKey===t.key?rv:null;
   if(w){ F.cl[w]=num(F.cl[w])+3; F.fuAdd[w]=num(F.fuAdd[w])+1; out.push({k:'ok',t:`${cnNombre(w)} gana la Colisión: +3 de Clamor → queda en ${F.cl[w]}.`}); }
