@@ -1436,8 +1436,8 @@ function doRP(sec){
     const hit=r<=mi.prec&&r!==100, crit=hit&&r<=Math.round(c.crit*100), re=hit&&typeof mi.m[12]==='number'&&r<=Math.round(mi.m[12]*100);
     let parts=[hit?(crit?'<b class="ok">Crítico</b>':'<b>Conecta</b>'):'<b class="ko">Falla</b>'];
     if(re) parts.push('<span class="ok">Rango Extra</span>');
-    if(r===1) parts.push('<span class="ok">01: +1 Bono de Evasión y decisión del Narrador</span>');
-    if(r===100) parts.push('<span class="ko">100: fallo crítico, −1 Bono de Evasión y decisión del Narrador</span>');
+    if(r===1) parts.push('<span class="ok">01: +1 Bono de Evasión</span>');
+    if(r===100) parts.push('<span class="ko">100: fallo crítico, −1 Bono de Evasión</span>');
     RP.res={v:r,cls:hit?'ok':'ko',html:parts.join('<br>')};
     logRoll(charName(f),`${mi.m[1]}: d100 [${r}] vs ${mi.prec}% · ${hit?(crit?'crítico':'conecta'):'falla'}${re?' · Rango Extra':''}`,r,!!sec);
   }
@@ -1787,8 +1787,8 @@ function doRoll(){
   logRoll(charName(atk.f),`${mi.m[1]}: d100 [${d100}] vs ${mi.prec}% · ${hit?(crit?'crítico':'conecta'):'falla'}${res.length?' · '+res.map(x=>`${x.name} ${x.dmg}`).join(' · '):''}`,res.length===1?res[0].dmg:d100);
 }
 function rollHTML(r){
-  const tags=[]; if(r.d100===1) tags.push('<span class="ok">01 natural: +1 al Bono de Evasión y algo a decisión del Narrador</span>');
-  if(r.d100===100) tags.push('<span class="ko">100: fallo crítico, −1 al Bono de Evasión y algo a decisión del Narrador</span>');
+  const tags=[]; if(r.d100===1) tags.push('<span class="ok">01 natural: +1 al Bono de Evasión</span>');
+  if(r.d100===100) tags.push('<span class="ko">100: fallo crítico, −1 al Bono de Evasión</span>');
   return `<div class="res" style="margin-top:10px"><div class="r"><div><div class="note">Precisión (d100 ≤ ${r.prec})</div><div class="big ${r.hit?'ok':'ko'}">${r.d100}</div></div><div style="text-align:right">${r.hit?(r.crit?'<b class="ok">Crítico</b>':'<b>Conecta</b>'):'<b class="ko">Falla</b>'}${r.re?'<br><span class="ok">Rango Extra activado</span>':''}</div>
   ${tags.length?`<div style="grid-column:1/-1">${tags.join('<br>')}</div>`:''}</div>
   ${(r.res||[]).map(x=>`<div class="r"><div><div class="note">Daño a ${esc(x.name)}</div><div class="big">${x.dmg}</div></div><div class="note" style="text-align:right">${esc(x.det)}</div></div>`).join('')}
@@ -2436,7 +2436,7 @@ function accionAdicional(k){ if(!inCombat(k)) return ''; if(actedKeys().includes
 /* 1 natural: pierde una Acción adicional si la tiene; si no, pierde la Acción de la ronda siguiente (Acción agotada +1) */
 function accionPerdida(k){ if(!inCombat(k)) return ''; const t=TN(); if(t.extra.includes(k)){ t.extra=t.extra.filter(x=>x!==k); cbWrite({tn:t}); return 'Pierde la Acción adicional.'; } t.debt[k]=num(t.debt[k])+1; cbWrite({tn:t}); return 'Pierde la Acción de la ronda siguiente (Acción agotada +1).'; }
 /* Marcas de Estado de Acción en la tarjeta de Iniciativa */
-function cbMarksHTML(x){ const t=TN(), k=x.key; let h=''; if(t.extra.includes(k)) h+='<span class="pill sel" title="Su próxima acción de esta ronda no se gasta">Acción adicional</span>'; if(t.prest.includes(k)) h+='<span class="pill" title="Usó la Acción de la ronda siguiente">Acción prestada</span>'; h+=actedKeys().includes(k)?'<span class="pill" title="Ya usó su Acción esta ronda">Acción agotada</span>':'<span class="pill" title="Puede actuar esta ronda">Acción libre</span>'; return h; }
+function cbMarksHTML(x){ const t=TN(), k=x.key; let h=''; if(t.extra.includes(k)) h+='<span class="pill sel" title="Su próxima acción de esta ronda no se gasta">Acción adicional</span>'; if(t.prest.includes(k)) h+='<span class="pill" title="Usó la Acción de la ronda siguiente">Acción prestada</span>'; const dz=num(t.debt[k]); const ap=dz>0?` +${dz}`:''; h+=actedKeys().includes(k)?`<span class="pill" title="Ya usó su Acción esta ronda">Acción agotada${ap}</span>`:`<span class="pill" title="Puede actuar esta ronda">Acción libre${ap}</span>`; return h; }
 /* Cambiar: solo Pokémon con Entrenador; con Acción libre, o debilitado (0 PS) aunque ya no tenga Acción */
 function cbCambiarBtn(x){ if(x.f.tipo!=='P'||!x.f.entrenador||!canGlove(x)||!CB.parts.length) return ''; const c=calc(x.f); if(actedKeys().includes(x.key)&&c.act>0) return ''; return `<button class="btn sm" data-cb="cambiar" data-k="${esc(x.key)}">Cambiar</button>`; }
 function cbCambiarModal(k){
@@ -2474,6 +2474,9 @@ function undoLast(){ const st=CB.undoStack||[]; if(!st.length) return; const s=s
   cbWrite({parts:CB.parts,snaps:CB.snaps,ties:CB.ties,last:CB.last,lastFx:CB.lastFx,ronda:CB.ronda,acted:CB.acted,tn:CB.tn,react:CB.react,cond:CB.cond,eq:CB.eq,undoStack:[]},true);
   Object.entries(s.fichas).forEach(([k,f])=>{ const [src,uid,id]=k.split('|'); const ff={...structuredClone(f)}; if(imgs[k]) ff.img=imgs[k]; saveAny({src,uid:uid||null,id,key:k},ff); });
   showBanner('Se deshizo el último cambio de combate.'); renderSheet(); }
+/* Confirmación común de Deshacer, Terminar combate y Finalizar Ronda: oculta los tres botones y muestra Cancelar (gris) y Confirmar (rojo) */
+function cbAsk(msg,yes){ document.querySelectorAll('[data-cb="undo"],[data-cb="end"],[data-cb="round"]').forEach(e=>e.hidden=true); const sp=$('#cbConfirm'); if(sp) sp.innerHTML=`<span class="note">${esc(msg)}</span> <button class="btn sm" data-cb="cbNo">Cancelar</button> <button class="btn sm pri" data-cb="${yes}">Confirmar</button>`; }
+function cbClearConfirm(){ const sp=$('#cbConfirm'); if(sp) sp.innerHTML=''; document.querySelectorAll('[data-cb="undo"],[data-cb="end"],[data-cb="round"]').forEach(e=>e.hidden=false); }
 function unAct(k){ const ks=actedKeys(); if(ks.includes(k)) cbWrite({acted:{r:num(CB.ronda),k:ks.filter(x=>x!==k)}}); }
 /* Colisionar gasta la Acción; si ya la usó, toma prestada la de la ronda siguiente (solo una a la vez) */
 const puedeColisionar=k=>!(actedKeys().includes(k)&&TN().prest.includes(k));
@@ -2655,7 +2658,7 @@ function reacBlockHTML(x){ const k=x.key; let h='';
   return h; }
 function cbOrderHTML(){
   const ord=cbOrder(); const tied=ord.filter(a=>ord.some(b=>b!==a&&b.c.ini===a.c.ini));
-  let h=`<div class="card"><h2><span>Orden de iniciativa <span class="ronda">Ronda ${num(CB.ronda)}</span></span><span class="row">${tied.length?'<button class="btn sm" data-cb="tie">Desempatar con 1d20</button>':''}${CB.undoStack&&CB.undoStack.length&&S.canWrite&&(isMaster()||iAmIn())?'<button class="btn sm" data-cb="undo">Deshacer</button>':''}${isMaster()&&CB.parts.length?'<button class="btn sm danger" data-cb="end">Terminar combate</button><span id="endConfirm"></span>':''}${CB.parts.length&&S.canWrite&&iAmIn()?'<button class="btn sm pri" data-cb="round">Finalizar Ronda</button><span id="roundConfirm"></span>':''}</span></h2>`;
+  let h=`<div class="card"><h2><span>Orden de iniciativa <span class="ronda">Ronda ${num(CB.ronda)}</span></span><span class="row">${tied.length?'<button class="btn sm" data-cb="tie">Desempatar con 1d20</button>':''}${CB.undoStack&&CB.undoStack.length&&S.canWrite&&(isMaster()||iAmIn())?'<button class="btn sm danger" data-cb="undo">Deshacer</button>':''}${isMaster()&&CB.parts.length?'<button class="btn sm danger" data-cb="end">Terminar combate</button>':''}${CB.parts.length&&S.canWrite&&iAmIn()?'<button class="btn sm danger" data-cb="round">Finalizar Ronda</button>':''}<span id="cbConfirm"></span></span></h2>`;
   h+=cbCondHTML();
   if(!ord.length) return h+`<p class="note">${isMaster()?'Agrega combatientes con el guante 🥊 junto a cada personaje en Mesa o en Master.':'Nadie entró al combate todavía. Usa el guante 🥊 junto a tus personajes (en Fichas o en Mesa) para entrar.'}</p></div>`;
   h+=`<div class="res">`+ord.map(({x,c,cnb},i)=>{ const r=c.ps?clamp(c.act/c.ps,0,1):0; const ests=[x.f.estF,x.f.estM].filter(Boolean).map(e=>{const er=estMap.get(e); const cls=er&&er[2]==='Fisico'?'F':'M'; const fx=(x.f.estFx||{})[cls]; return er?badge(e+(fx&&num(fx.n)?` ·${fx.n}`:''),TYPE_BG[er[1]]||'CCCCCC'):''}).join(' ');
@@ -2964,8 +2967,8 @@ function doAttack(){
   const best=tkeys.length?Math.max(ai.prec,...tkeys.map(pT)):ai.prec;
   const hit=(r<=best||siempre)&&r!==100;
   steps.push({k:hit?'ok':'ko',t:`Precisión: d100 [${r}] contra ${ai.prec}%${best>ai.prec?` (${best}% contra quien cumple la condición)`:''} → ${hit?'conecta':'falla'}${siempre&&r>ai.prec&&r!==100?` (${habOf(indf.f)}${indf===x?'':' de '+charName(indf.f)}: siempre golpea)`:''}`});
-  if(r===1) steps.push({k:'ok',t:'01 natural: +1 al Bono de Evasión y algo a decisión del Narrador.'});
-  if(r===100) steps.push({k:'ko',t:'100: fallo crítico, −1 al Bono de Evasión y algo a decisión del Narrador.'});
+  if(r===1) steps.push({k:'ok',t:'01 natural: +1 al Bono de Evasión.'});
+  if(r===100) steps.push({k:'ko',t:'100: fallo crítico, −1 al Bono de Evasión.'});
   let go=hit, crit=false, re=false, postCond=null;
   if(go&&ai.mi.cm.block){ steps.push({k:'ko',t:ai.mi.cm.block+': el movimiento no tiene efecto.'}); go=false; }
   if(go){ const fu=fallaUso(m,x.f,tkeys); if(fu){ steps.push({k:'ko',t:`${m[1]} falla: ${fu}.`}); go=false; } }
@@ -3212,12 +3215,13 @@ function cbClick(b){
   const act=b.dataset.cb;
   if(act==='tie'){ const ord=cbOrder(); const tied=ord.filter(a=>ord.some(z=>z!==a&&z.c.ini===a.c.ini)); const ties={}; const parts=[]; tied.forEach(t=>{ ties[t.x.key]=d(20); parts.push(`${charName(t.x.f)} ${ties[t.x.key]}`); }); if(parts.length){ cbWrite({ties}); logRoll('Iniciativa','Desempate 1d20: '+parts.join(' · '),null); } renderSheet(); }
   else if(act==='cambiar'){ cbCambiarModal(b.dataset.k); }
-  else if(act==='undo'){ undoLast(); }
-  else if(act==='end'){ document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=true); $('#endConfirm').innerHTML='<button class="btn sm danger" data-cb="endYes">Sí, terminar</button> <button class="btn sm" data-cb="endNo">Cancelar</button>'; }
-  else if(act==='endNo'){ $('#endConfirm').innerHTML=''; document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=false); }
+  else if(act==='undo'){ if(!(CB.undoStack||[]).length) return; cbAsk('¿Deshacer la última acción?','undoYes'); }
+  else if(act==='cbNo'){ cbClearConfirm(); }
+  else if(act==='undoYes'){ undoLast(); }
+  else if(act==='end'){ cbAsk('¿Terminar el combate?','endYes'); }
   else if(act==='endYes'){ cnFinCombate(); combatants().forEach(x=>{ if(x.f.tmpAttr) mutate(x.key,f=>{ delete f.tmpAttr; }); }); cbWrite({parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:1,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); render(); }
-  else if(act==='round'){ document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=true); $('#endConfirm')&&($('#endConfirm').innerHTML=''); $('#roundConfirm').innerHTML=`<button class="btn sm pri" data-cb="roundYes">Sí, terminar la ronda ${num(CB.ronda)}</button> <button class="btn sm" data-cb="roundNo">Cancelar</button>`; }
-  else if(act==='roundNo'){ $('#roundConfirm').innerHTML=''; document.querySelectorAll('[data-cb="end"],[data-cb="round"],[data-cb="tie"]').forEach(e=>e.hidden=false); }
+  else if(act==='round'){ cbAsk(`¿Terminar la ronda ${num(CB.ronda)}?`,'roundYes'); }
+
   else if(act==='roundYes'){ b.disabled=true; endRound(); }
   else if(act==='reacOpen'){ CBU.reacFor=b.dataset.k; renderSheet(); }
   else if(act==='reacClose'){ CBU.reacFor=''; renderSheet(); }
