@@ -2945,7 +2945,7 @@ function doAttack(){
       const last={ts:Date.now(),by:charName(x.f),byKey:x.key,mv:m[1],mvId,tipo:ai.mi.tipo,cls:m[3],rank:m[5],d100:0,prec:ai.prec,hit:false,crit:false,re:false,go:false,steps:[{k:'ok',t:txt}],res:[],selfDone:true};
       CBU.picking=false; CBU.targets=[]; cbWrite({last}); markActed(x.key); logRoll(charName(x.f),`${m[1]}: prepara (${LUGAR[pr.l]})`,null); renderSheet(); return; } }
   const r=d(100); const steps=[]; const ts=Date.now(); if(reac) steps.push({k:'wa',t:'Reacción: no gasta la Acción y el contador de repeticiones no cambia.'});
-  if(r===100&&!reac) steps.push({k:'ok',t:accionAdicional(x.key)}); if(r===1) steps.push({k:'ko',t:accionPerdida(x.key)}); /* 100/1 natural en la Precisión (2026-12-21) */
+  if(r===1&&!reac) steps.push({k:'ok',t:accionAdicional(x.key)}); if(r===100) steps.push({k:'ko',t:accionPerdida(x.key)}); /* 01 natural gana Acción adicional; 100 natural la pierde (2026-12-21) */
   const indf=indefensoEnCombate()||(ai.mi.hm.siempre?x:null), siempre=!!indf; /* Indefenso de cualquiera en combate: todo golpea, nadie esquiva */
   const pT=k=>{ const t=combatant(k); return t&&k!==x.key?clamp(ai.prec+condBlanco(m,x.f,t.f).prec,0,100):ai.prec; };
   const best=tkeys.length?Math.max(ai.prec,...tkeys.map(pT)):ai.prec;
@@ -3153,7 +3153,7 @@ function doEvade(ref,f,kind,against){
   const nf=structuredClone(f); const key=kind==='esq'?'cEsq':'cTem'; nf[key]=num(nf[key])+1; if(od) delete nf.orden; if(ref.key) saveAny(ref,nf); else saveFicha(ref,nf);
   const txt=`${od?`Orden ${od.n}: +${od.v} % a la Evasión. `:''}Intentó evitar ${against?`${against.mv} de ${against.by}`:'un movimiento'} con ${kind==='esq'?'Esquiva':'Temple'}${ign?` (${ign} ignora sus cambios de Evasión)`:''}: d100 [${r}] vs ${need}%${against?` y ≤ ${against.d100}`:''} → ${ok?(crit?'¡Esquiva crítica! Lo evita y puede atacar otra vez':'lo evita'):'no lo evita'}`;
   logRoll(charName(f),txt,r);
-  if(r===100&&ref.key) accionAdicional(ref.key); /* 100 natural en la Esquiva/Temple (2026-12-21); el 01 sigue como Esquiva crítica */
+  if(r===100&&ref.key) accionPerdida(ref.key); /* 100 natural en la Esquiva/Temple pierde la Acción (2026-12-21); el 01 ya es Esquiva crítica */
   return {r,ok,txt,crit};
 }
 /* Colisión desde el último ataque */
@@ -3162,7 +3162,7 @@ function doCollide(L,z,mv){
   const log=[]; const dai=attackInfo(t,mv); if(!dai) return [];
   const dm=dai.mi.m; const r=d(100); const hit=r<=dai.prec&&r!==100;
   mutate(t.key,f=>{ f.rep={mv,n:dai.n+1}; });
-  if(r===100) log.push({k:'ok',t:accionAdicional(t.key)}); if(r===1) log.push({k:'ko',t:accionPerdida(t.key)}); /* 100/1 natural en la Colisión (2026-12-21) */
+  if(r===1) log.push({k:'ok',t:accionAdicional(t.key)}); if(r===100) log.push({k:'ko',t:accionPerdida(t.key)}); /* 01 gana Acción adicional; 100 la pierde en la Colisión (2026-12-21) */
   log.push({k:hit?'ok':'ko',t:`Colisiona con ${dm[1]}: d100 [${r}] contra ${dai.prec}% → ${hit?'conecta':'falla'}`});
   if(!hit){ log.push({k:'ko',t:'Falla la Colisión: recibe el golpe completo y pierde su Acción.'}); const out=connectHit(L,z,`Colisión fallida con ${dm[1]}`); out.forEach(o=>log.push({k:'',t:o})); return log; }
   const dcrit=r<=Math.round(dai.critR*100); const dre=dai.reR!==null&&r<=Math.round(dai.reR*100);
