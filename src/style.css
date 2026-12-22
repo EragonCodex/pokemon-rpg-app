@@ -486,6 +486,7 @@ details.asig-fold>summary>span{font-weight:700;letter-spacing:.03em}
 details.asig-fold details.asig-fold{margin:6px 0 6px 4px;background:color-mix(in srgb,var(--teal) 7%,var(--panel));border-left-width:3px}
 .asig-in{display:grid;gap:6px;padding:0 0 10px}
 .asig-fold .pk-sub{display:grid;gap:6px}
+.asig-fold .pk-team{margin-left:22px;padding-left:10px;border-left:2px solid var(--line);display:grid;gap:6px}
 .tags .chip{font-size:10px;margin-left:2px;vertical-align:middle}
 
 /* Vínculo: solo la etiqueta (máximo 2 líneas), con la misma altura que un cuadro de valor */
