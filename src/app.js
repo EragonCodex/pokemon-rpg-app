@@ -1680,7 +1680,7 @@ function toolBloq(){
 /* ---------- Kits de Recompensas (solo Master): paquetes de ₽ y objetos que se regalan a las Mochilas sin costo ---------- */
 S.kits=null; /* {lista:[{id,nombre,dinero,items:[{obj,cant,peso,precio,efecto}]}]}; null = aún no se guarda nada */
 function kitItem(nombre,cant){ const r=(D.pre||[]).find(x=>String(x[4]).trim()===nombre); return {obj:nombre,cant,peso:r&&typeof r[10]==='number'?r[10]:0,precio:r&&typeof r[5]==='number'?r[5]:0,efecto:r&&r[9]&&r[9]!=='-'?String(r[9]):''}; }
-const KIT_BASICO=[['Mochila Básica',1],['Saco de dormir',1],['Toldo ligero',1],['Ración de viaje (5 días)',1],['Ración de campo (día)',2],['Pienso de campo (día)',14],['Golosinas de entrenamiento (10)',1],['Cantimplora',1],['Pastillas potabilizadoras (10)',2],['Linterna',1],
+const KIT_BASICO=[['Mochila Básica',1],['Saco de dormir',1],['Toldo ligero',1],['Ración de viaje (5 días)',1],['Ración de campo (día)',2],['Ración Pokémon de campo (día)',14],['Golosinas de entrenamiento (10)',1],['Cantimplora',1],['Pastillas potabilizadoras (10)',2],['Linterna',1],
   ['Jabón corporal 120 g',1],['Cepillo de dientes',1],['Pasta dental 100 ml',1],['Toalla de manos',1],['Papel higiénico (4)',1],['Repelente de insectos',1],['Cepillo de pelaje Pokémon',1],['Jabón Pokémon',1],['Vendas limpias',1],['Desinfectante',1],['Poké Ball',10],['Poción',2]];
 function kitsData(){ return S.kits&&Array.isArray(S.kits.lista)&&S.kits.lista.length?S.kits:{lista:[{id:'kit-basico',nombre:'Kit Básico',dinero:0,items:KIT_BASICO.map(([n,c])=>kitItem(n,c))}]}; }
 function saveKits(k){ S.kits=k; queueSave('config/kits',structuredClone(k),400); }
@@ -1884,12 +1884,16 @@ function compraHTML(r,span){ const cs=compradores(); const sel=T.pbuyK&&cs.some(
     <button class="btn pri" data-act="buyYes" data-id="${esc(r[3])}"${falta?' disabled':''}>Confirmar</button><button class="btn" data-act="buyNo">Cancelar</button>
     ${falta?`<span class="note ko">No le alcanza: tiene ${din.toLocaleString('es-CL')} ₽.</span>`:''}</div></td></tr>`; }
 /* Packs de la Tienda: en la Mochila se guardan como unidades (D.packs: ID del pack → [unidades, nombre de la unidad]).
-   P. ej. «Ración de viaje (5 días)» → «Ración humana (día)» × 5, con precio y peso por unidad. */
+   P. ej. «Ración de viaje (5 días)» → «Ración de campo (día)» × 5, con precio y peso por unidad. */
 function preNombre(n){ const k=String(n||'').trim().toLowerCase(); return k?(D.pre||[]).find(r=>String(r[4]).trim().toLowerCase()===k)||null:null; }
-function desempacar(o){ const r=preNombre(o.obj); const pk=r&&(D.packs||{})[r[3]]; if(!pk) return o;
+function desempacar(o){ const r=preNombre(o.obj); const pk=r&&(D.packs||{})[r[3]]; if(!pk||typeof pk[0]==='string') return o; /* los packs de oficio (lista de ítems) se abren en guardarEnMochila */
   const [u,uni]=pk, ur=preNombre(uni), ef=ur&&ur[9]&&ur[9]!=='-'?ur[9]:o.efecto||'';
   return {...o, obj:uni, cant:num(o.cant)*u, peso:ur&&typeof ur[10]==='number'?ur[10]:Math.max(0.01,Math.round(num(o.peso)/u*100)/100), precio:ur&&typeof ur[5]==='number'?ur[5]:Math.round(num(o.precio)/u), efecto:ef}; }
-function guardarEnMochila(f,o){ o=desempacar(o); f.mochila ||= []; const k=String(o.obj).trim().toLowerCase(); const it=f.mochila.find(m=>String(m.obj).trim().toLowerCase()===k);
+/* Pack de oficio: D.packs[ID] = [ítem fijo, material, …] (nombres de la Tienda); cada uno entra por separado a la Mochila */
+function packItems(n){ const r=preNombre(n), pk=r&&(D.packs||{})[r[3]]; return pk&&typeof pk[0]==='string'?pk:null; }
+function guardarEnMochila(f,o){ const its=packItems(o.obj);
+  if(its){ for(const n of its) guardarEnMochila(f,kitItem(n,num(o.cant)||1)); return {...o,pack:its}; }
+  o=desempacar(o); f.mochila ||= []; const k=String(o.obj).trim().toLowerCase(); const it=f.mochila.find(m=>String(m.obj).trim().toLowerCase()===k);
   if(it) it.cant=num(it.cant)+num(o.cant); else f.mochila.push({obj:String(o.obj).trim(),eq:'',cant:num(o.cant),peso:num(o.peso),precio:num(o.precio),efecto:o.efecto||''}); return o; }
 function comprar(id){ const r=(D.pre||[]).find(x=>x[3]===id); const cs=compradores(); const k=T.pbuyK&&cs.some(c=>c.k===T.pbuyK)?T.pbuyK:(cs[0]||{}).k; if(!r||!k) return; const [src,uid,fid]=k.split('|');
   const x=poolOf(src,uid||null).find(y=>y.id===fid); if(!x) return; const n=Math.max(1,num(T.pbuyN)||1), tot=r[5]*n; const f=structuredClone(x.f);
@@ -1897,7 +1901,7 @@ function comprar(id){ const r=(D.pre||[]).find(x=>x[3]===id); const cs=comprador
   f.dinero=num(f.dinero)-tot;
   let g=null; if(r[7]!=='Servicio') g=guardarEnMochila(f,{obj:r[4],cant:n,peso:typeof r[10]==='number'?r[10]:0,precio:r[5],efecto:r[9]&&r[9]!=='-'?r[9]:''});
   saveFicha({src,uid:uid||null,id:fid},f); logRoll(charName(f),`Compra: ${n} × ${r[4]} por ${tot.toLocaleString('es-CL')} ₽`,null);
-  const t=mochilaTotals(f); showBanner(`${charName(f)} compró ${n} × ${r[4]} por ${tot.toLocaleString('es-CL')} ₽${g&&g.obj!==r[4]?` (${g.cant} × ${g.obj} en la Mochila)`:''}. Le quedan ${num(f.dinero).toLocaleString('es-CL')} ₽.${t.peso>t.cap?` Ojo: su Mochila pesa ${t.peso} kg y carga ${t.cap} kg.`:''}`);
+  const t=mochilaTotals(f); showBanner(`${charName(f)} compró ${n} × ${r[4]} por ${tot.toLocaleString('es-CL')} ₽${g&&g.pack?` (${g.pack.length} ítems en la Mochila)`:g&&g.obj!==r[4]?` (${g.cant} × ${g.obj} en la Mochila)`:''}. Le quedan ${num(f.dinero).toLocaleString('es-CL')} ₽.${t.peso>t.cap?` Ojo: su Mochila pesa ${t.peso} kg y carga ${t.cap} kg.`:''}`);
   T.pbuy=''; T.pbuyN=1; renderSheet(); }
 function toolPre(){
   const F=T.pfl; const all=(D.pre||[]).filter(r=>vistaVe('pre',r[3]));
