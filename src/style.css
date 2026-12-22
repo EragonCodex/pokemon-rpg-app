@@ -520,3 +520,9 @@ body.incog{--bg:#2a1a42;--panel:#34225a;--sunk:#3d2a68;--ink:#f3eeff;--muted:#c7
 .ac .sug:not(:empty){display:block}
 .ac .sug button{display:block;width:100%;text-align:left;background:none;border:0;padding:6px 10px;color:var(--ink);font:14px/1.4 var(--f-body);text-transform:none;letter-spacing:0;cursor:pointer}
 .ac .sug button:hover,.ac .sug button.on{background:var(--sunk)}
+
+/* Descripción de movimientos (2026-12-22): tinte del tipo o categoría (--tc); claro: texto negro; oscuro: tinte sobre fondo oscuro y texto claro */
+.fxbox{padding:6px 8px;border-radius:6px;margin:4px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:color-mix(in srgb,var(--tc) 35%,#fff);color:#000}
+.fxbox .chip{color:#000!important}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .fxbox{background:color-mix(in srgb,var(--tc) 28%,#1b1f27);color:#f2f2f2}}
+:root[data-theme="dark"] .fxbox{background:color-mix(in srgb,var(--tc) 28%,#1b1f27);color:#f2f2f2}

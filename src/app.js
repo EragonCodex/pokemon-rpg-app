@@ -1216,7 +1216,7 @@ function fillComputed(){
   for(let i=0;i<Math.max(6,(f.moves||[]).length);i++){ const mi=moveInfo(f,(f.moves||[])[i],c);
     if(!mi){ set('mv'+i,''); set('mvfx'+i,''); continue; }
     set('mv'+i, moveMeta(f,mi,c,i<6&&ri(mi.m[5])===R+1));
-    set('mvfx'+i, cnFxHTML(mi.m[0])+esc(mi.m[11]));
+    set('mvfx'+i, fxCombate(mi.m)+fxConcurso(mi.m[0]));
   }
 }
 function moveMeta(f,mi,c,isOR){ const m=mi.m; return `${chip(m[2])} ${claseChip(m[3])} <span>${rankChip(m[5])}${isOR?' <span class="pill">OverRanked</span>':''}</span><span>Prec <b>${mi.prec}%</b></span><span>Daño <b>${mi.dice==='-'?'—':mi.dice+' + '+mi.atr}</b> ${mi.dice==='-'?'':attrChip(mi.ak)}${mi.stab?' <span class="pill">STAB</span>':''}</span>${typeof m[12]==='number'?`<span>R. Extra <b>${pct(m[12])}</b></span>`:''}${num(m[8])?`<span>Prioridad <b>${m[8]>0?'+':''}${m[8]}</b></span>`:''}<span>${esc(m[10])}</span>${m[14]&&m[14]!=='-'?`<span>Concurso ${socialChip(m[14])}</span>`:''}${m[13]&&m[13]!=='-'?`<span class="pill">${esc(m[13])}</span>`:''}`; }
@@ -1842,7 +1842,7 @@ function toolMov(){
       if(A===null||B===null){ if(A===null&&B===null) return x[1].localeCompare(y[1],'es'); return A===null?1:-1; }
       const an=typeof A==='number', bn=typeof B==='number'; let r;
       if(an&&bn) r=A-B; else if(an) r=-1; else if(bn) r=1; else r=String(A).localeCompare(String(B),'es',{sensitivity:'base',numeric:true}); return r*dir||x[1].localeCompare(y[1],'es'); }); }
-  for(const a of res.slice(0,150)) h+=`<tr class="main"><td>${S.canWrite?`<button class="btn sm asig" data-asig-kind="mov" data-asig-id="${esc(a[0])}">Aprender</button>`:''}</td><td>${vistaBtn('mov',a[0])}<button class="linkbtn" data-movopen="${esc(a[0])}" aria-expanded="${T.mopen===a[0]}"><b>${esc(a[1])}</b></button></td><td>${chip(a[2])}</td><td>${claseChip(a[3])}</td><td>${rankChip(a[5])}</td><td class="num">${a[6]>0?'+':''}${esc(a[6])}</td><td class="num">${esc(a[7])}${typeof a[7]==='number'&&a[7]>0?' <span class="note">'+dice(a[7])+'</span>':''}</td><td>${attrChip(short(a[4]))}</td><td>${esc(a[10])}</td><td class="num">${typeof a[12]==='number'?pct(a[12]):'—'}</td><td>${socialChip(a[14])}</td><td class="num">${typeof a[16]==='number'?a[16].toLocaleString('es-CL')+' ₽':'—'}</td></tr>${T.mopen===a[0]?`<tr class="fx"><td colspan="12"><b>Combate:</b> ${attrChip(short(a[4]))} ${esc(a[11])}${a[13]&&a[13]!=='-'?' <span class="pill">'+esc(a[13])+'</span>':''}${cnFxHTML(a[0]).replace('<div class="cnfx">','<div class="cnfx"><b>Concurso:</b> ')}</td></tr>`:''}`;
+  for(const a of res.slice(0,150)) h+=`<tr class="main"><td>${S.canWrite?`<button class="btn sm asig" data-asig-kind="mov" data-asig-id="${esc(a[0])}">Aprender</button>`:''}</td><td>${vistaBtn('mov',a[0])}<button class="linkbtn" data-movopen="${esc(a[0])}" aria-expanded="${T.mopen===a[0]}"><b>${esc(a[1])}</b></button></td><td>${chip(a[2])}</td><td>${claseChip(a[3])}</td><td>${rankChip(a[5])}</td><td class="num">${a[6]>0?'+':''}${esc(a[6])}</td><td class="num">${esc(a[7])}${typeof a[7]==='number'&&a[7]>0?' <span class="note">'+dice(a[7])+'</span>':''}</td><td>${attrChip(short(a[4]))}</td><td>${esc(a[10])}</td><td class="num">${typeof a[12]==='number'?pct(a[12]):'—'}</td><td>${socialChip(a[14])}</td><td class="num">${typeof a[16]==='number'?a[16].toLocaleString('es-CL')+' ₽':'—'}</td></tr>${T.mopen===a[0]?`<tr class="fx"><td colspan="12">${fxCombate(a)}${fxConcurso(a[0])}</td></tr>`:''}`;
   h+=`</tbody></table></div>${res.length>150?'<p class="note">Se muestran los primeros 150. Afina los filtros para ver el resto.</p>':''}</div>`;
   return h;
 }
@@ -2426,7 +2426,7 @@ function indefensoEnCombate(){ return combatants().find(t=>habRowsOf(t.f,['Siemp
 /* Quién ya usó su Acción en la ronda (se reinicia sola al cambiar de ronda) */
 const actedKeys=()=>CB.acted&&num(CB.acted.r)===num(CB.ronda)?(CB.acted.k||[]):[];
 /* tn: {r, prest:[quien tomó prestada la Acción de la ronda siguiente], extra:[quien puede atacar otra vez], debt:{clave: rondas que empezará sin Acción}} */
-function TN(){ const t=CB.tn||{}; const same=num(t.r)===num(CB.ronda); return {r:num(CB.ronda),prest:same?[...(t.prest||[])]:[],extra:same?[...(t.extra||[])]:[],colLibre:same?[...(t.colLibre||[])]:[],debt:{...(t.debt||{})}}; }
+function TN(){ const t=CB.tn||{}; const same=num(t.r)===num(CB.ronda); return {r:num(CB.ronda),prest:same?[...(t.prest||[])]:[],extra:same?[...(t.extra||[])]:[],colLibre:same?[...(t.colLibre||[])]:[],cambio:same?[...(t.cambio||[])]:[],debt:{...(t.debt||{})}}; }
 function markActed(k){ if(!k) return; const t=TN(); if(t.extra.includes(k)){ t.extra=t.extra.filter(x=>x!==k); cbWrite({tn:t}); return; } /* Esquiva crítica: este ataque no gasta la Acción */
   const ks=actedKeys(); if(!ks.includes(k)) cbWrite({acted:{r:num(CB.ronda),k:[...ks,k]}}); }
 function esquivaCritica(k){ if(!inCombat(k)) return 'Esquiva crítica.'; if(actedKeys().includes(k)){ unAct(k); return 'Esquiva crítica: recupera su Acción y puede atacar otra vez esta ronda.'; }
@@ -2438,10 +2438,10 @@ function accionPerdida(k){ if(!inCombat(k)) return ''; const t=TN(); if(t.extra.
 /* Marcas de Estado de Acción en la tarjeta de Iniciativa */
 function cbMarksHTML(x){ const t=TN(), k=x.key; let h=''; if(t.extra.includes(k)) h+='<span class="pill sel" title="Su próxima acción de esta ronda no se gasta">Acción adicional</span>'; if(t.prest.includes(k)) h+='<span class="pill" title="Usó la Acción de la ronda siguiente">Acción prestada</span>'; const dz=num(t.debt[k]); const ap=dz>0?` +${dz}`:''; h+=actedKeys().includes(k)?`<span class="pill" title="Ya usó su Acción esta ronda">Acción agotada${ap}</span>`:`<span class="pill" title="Puede actuar esta ronda">Acción libre${ap}</span>`; return h; }
 /* Cambiar: solo Pokémon con Entrenador; con Acción libre, o debilitado (0 PS) aunque ya no tenga Acción */
-function cbCambiarBtn(x){ if(x.f.tipo!=='P'||!x.f.entrenador||!canGlove(x)||!CB.parts.length) return ''; const c=calc(x.f); if(actedKeys().includes(x.key)&&c.act>0) return ''; return `<button class="btn sm" data-cb="cambiar" data-k="${esc(x.key)}">Cambiar</button>`; }
+function cbCambiarBtn(x){ if(x.f.tipo!=='P'||!x.f.entrenador||!canGlove(x)||!CB.parts.length) return ''; const c=calc(x.f); if(actedKeys().includes(x.key)&&c.act>0&&!TN().cambio.includes(x.key)) return ''; return `<button class="btn sm" data-cb="cambiar" data-k="${esc(x.key)}">Cambiar</button>`; }
 function cbCambiarModal(k){
   const x=combatant(k); if(!x||x.f.tipo!=='P') return;
-  const zero=calc(x.f).act<=0;
+  const zero=calc(x.f).act<=0||TN().cambio.includes(k);
   const cands=teamOf({src:x.src,uid:x.uid||null,id:x.f.entrenador}).filter(p=>refKey(p)!==k&&!inCombat(refKey(p))&&p.f.lugar!=='caja');
   if(!cands.length){ showBanner('No hay otro Pokémon de este Entrenador disponible fuera del combate.'); return; }
   const opts=cands.map(p=>`<label class="row" style="gap:6px"><input type="radio" name="cbcamb" value="${esc(refKey(p))}"> ${esc(charName(p.f))} <span class="note">(${esc(especieTxt(p.f))})</span></label>`).join('');
@@ -2459,7 +2459,7 @@ function cambiarPokemon(outK,inK,zero){
   const parts=CB.parts.map(k=>k===outK?inK:k);
   const snaps={...CB.snaps}; delete snaps[outK]; if(inn.src==='master') snaps[inK]=snapOf(inn.f);
   const ks=actedKeys().filter(x=>x!==outK&&x!==inK); if(!zero) ks.push(outK);
-  const t=TN(); t.extra=t.extra.filter(x=>x!==outK); t.prest=t.prest.filter(x=>x!==outK); delete t.debt[outK];
+  const t=TN(); t.extra=t.extra.filter(x=>x!==outK); t.prest=t.prest.filter(x=>x!==outK); t.cambio=t.cambio.filter(x=>x!==outK); delete t.debt[outK];
   cbWrite({parts,snaps,acted:{r:num(CB.ronda),k:[...ks,inK]},tn:t},true);
   logRoll(charName(out.f),`Cambia ${charName(out.f)} por ${charName(inn.f)}${zero?' (debilitado)':''}`,null); renderSheet();
 }
@@ -2510,6 +2510,8 @@ function targetMode(m){ const b=m[9], dist=String(m[10]);
   if(['Area','Oponentes','Equipo','Campo','Aliados'].includes(b)) return 'multi';
   if(/^(cono|l[ií]nea)/i.test(dist)) return 'multi'; /* Cono y Línea: se eligen varios objetivos, como Área */
   return 'single'; }
+/* Categoría Sacrificio (2026-12-22): 1 PS y cambio manual; +5 a Colisionar. Sacrificio, Danza Lunar, Deseo Cura, Explosión, Autodestrucción y Bruma Explosiva */
+const SACRIFICIO=new Set(['M0350','M0621','M0623','M0447','M0379','M0250']);
 const hasCat=(m,c)=>String(m[13]||'').split(/[;,]\s*/).map(x=>x.trim().toLowerCase()).includes(c.toLowerCase());
 /* Movimientos de tramo: Bis (2–3 usos), Recurrente (4–5), Multiple (más de 5). La primera vez no gasta la Acción */
 const recTier=m=>hasCat(m,'Bis')||hasCat(m,'Recurrente')||hasCat(m,'Multiple');
@@ -2796,7 +2798,7 @@ function cbAttackHTML(){
         <label class="mini" title="Bonus a la Clase de Dado">CD <input type="number" data-cbf="bonus" data-mv="${id}" value="${num(CBU.bon[id])}" aria-label="Bonus CD de ${esc(m[1])}"></label>
         <label class="mini" title="Repeticiones seguidas">Rep. <input type="number" min="0" data-cbf="rep" data-mv="${id}" value="${ai.n}" aria-label="Repeticiones de ${esc(m[1])}"></label></div>
       <div class="mvdata">${chip(ai.mi.tipo)} ${claseChip(m[3])} <span>Prec <b>${ai.prec}%</b>${ai.pen?` <span class="ko">(−${ai.pen})</span>`:''}</span><span>CD <b>${ai.mi.dice==='-'?'—':ai.mi.dice}</b></span><span>Prio <b>${ai.mi.prio>0?'+':''}${ai.mi.prio}</b></span><span>${esc(m[10])}</span>${m[14]&&m[14]!=='-'?socialChip(m[14]):''}</div>
-      <div class="mvfx">${CN.fase===4?cnFxHTML(m[0]):''}${esc(m[11])}${ai.reR!==null?`<div class="re">R. Extra <b>${pct(ai.reR)}</b></div>`:''}</div>`;
+      <div class="mvfx">${fxCombate(m)}${CN.fase===4?fxConcurso(m[0]):''}${ai.reR!==null?`<div class="re">R. Extra <b>${pct(ai.reR)}</b></div>`:''}</div>`;
     if(on){ const others=combatants().filter(y=>y.key!==x.key);
       h+=`<div class="mvpick">${mode==='none'?'':`<div class="note">${mode==='single'?'Elige el objetivo':'Elige los objetivos'}</div><div class="grid g2" style="margin-top:6px">${others.map(y=>`<label class="row" style="gap:6px"><input type="${mode==='single'?'radio':'checkbox'}" name="cbt" data-cbt="${esc(y.key)}" ${CBU.targets.includes(y.key)?'checked':''}> ${esc(charName(y.f))} <span class="note">${esc(ownerLabel(y))}</span></label>`).join('')||'<p class="note">No hay otros combatientes.</p>'}</div>`}
         <div class="row" style="margin-top:8px"><button class="btn pri" data-cb="roll" ${mode!=='none'&&!CBU.targets.length?'disabled':''}>Lanzar dados</button><button class="btn" data-cb="cancel">Cancelar</button></div></div>`; }
@@ -3003,7 +3005,7 @@ function doAttack(){
       if(!siempre&&r>pT(k)){ res.push({key:k,name:charName(t.f),val:null,det:`Falla contra este Blanco: d100 [${r}] > ${pT(k)}%`,immune:true}); continue; }
       const oc=t.f.oculto; let ocx2=false;
       if(oc&&oc.l!=='carga'&&k!==x.key){ if(!(ALCANZA[oc.l]||[]).includes(m[1])){ res.push({key:k,name:charName(t.f),val:null,det:`No lo alcanza: está ${LUGAR[oc.l].toLowerCase()}`,immune:true}); continue; } ocx2=(DOBLE_OC[oc.l]||[]).includes(m[1]); }
-      const dr=rollDamage(ai,t,crit,bonus);
+      const dr=mvId==='M0350'?{val:Math.max(0,calc(x.f).act),det:`PS actuales del usuario (${calc(x.f).act})`}:rollDamage(ai,t,crit,bonus); /* Sacrificio: sin tirada de daño */
       if(ocx2&&num(dr.val)>0&&!dr.heal){ dr.val*=2; dr.det+=` × 2 (${LUGAR[oc.l].toLowerCase()})`; }
       const ck=dr.crit??crit; let est=''; if(ck&&!dr.heal&&!dr.immune){ const ce=critEstado(m); if(ce) est=estImmune(t.f,ce)?`Inmune a ${ce}`:`Crítico: aplica ${ce}`; }
       const ign=ai.mi.hm.ignEv&&!siempre?habOf(x.f):''; /* Ojomental: el Blanco puede evadir, pero sin sus cambios de Evasión */
@@ -3023,6 +3025,7 @@ function doAttack(){
   CBU.picking=false; CBU.targets=[]; CBU.colFor='';
   if(dmgMoves(x.f).includes(mvId)){ CL.am=mvId; CL.ca=crit; }
   cbWrite({last}); if(reac) reactUsada(x.key); else if(!(recTier(m)&&ai.n===0)) markActed(x.key);
+  if(!reac&&SACRIFICIO.has(mvId)){ mutate(x.key,f=>{ f.dano=Math.max(num(f.dano),calc(f).ps-1); }); const t=TN(); if(!t.cambio.includes(x.key)) t.cambio=[...t.cambio,x.key]; cbWrite({tn:t}); }
   if(recarga){ const t=TN(); t.debt[x.key]=num(t.debt[x.key])+1; cbWrite({tn:t}); }
   logRoll(charName(x.f),`${m[1]}: d100 [${r}] vs ${ai.prec}% · ${!hit?'falla':!go?'pierde la acción':crit?'crítico':'conecta'}${res.length?' · '+res.map(z=>`${z.name} ${z.heal?'+':''}${z.val??'—'}`).join(' · '):''}`,r);
   renderSheet();
@@ -3107,6 +3110,7 @@ function clashSide(x,mv,other,isAtk,crit){
   const c=calc(x.f), mi=moveInfo(x.f,mv,c); if(!mi) return null; const m=mi.m;
   const rows=[]; let tot=0; const add=(t,v)=>{ rows.push([t,v]); tot+=v; };
   if(isAtk) add('Ser el atacante',1);
+  if(SACRIFICIO.has(mv)) add('Categoría Sacrificio',5);
   add(`Nivel ${m[5]}`,ri(m[5])+1);
   const sz=clashSize(m[10]); add(`Tamaño: ${sz.t}`,sz.p);
   const om=atkById.get(other); const e=om?effectiveness(m[2],[om[2]]):{steps:0,immune:false};
@@ -3121,6 +3125,7 @@ function clashSide(x,mv,other,isAtk,crit){
 function clashMovePts(m,om,isAtk,crit){
   const rows=[]; let tot=0; const add=(t,v)=>{ rows.push([t,v]); tot+=v; };
   if(isAtk) add('Ser el atacante',1);
+  if(SACRIFICIO.has(m[0])) add('Categoría Sacrificio',5);
   add(`Nivel ${m[5]}`,ri(m[5])+1);
   const sz=clashSize(m[10]); add(`Tamaño: ${sz.t}`,sz.p);
   const e=om?effectiveness(m[2],[om[2]]):{steps:0,immune:false};
@@ -3323,6 +3328,8 @@ const juezCat=j=>CN_SOC[j.slice(1).indexOf(100)]||'';
 const CN_JITEMS=['nom','arte',...CN_SOC];
 const cnVe=(n,it)=>{ if(isMaster()) return true; const l=(CN.jv||{})[`${n}:${it}`]||[]; return l.includes('*')||l.includes(S.uid); };
 const cnArteChip=j=>badge(j[0],SOCIAL_BG[juezCat(j)]||'CCCCCC');
+function fxCombate(m){ return `<div class="fxbox" style="--tc:#${TYPE_BG[m[2]]||'CCCCCC'}">${chip(m[2])} <span>${esc(m[11])}</span> ${attrChip(short(m[4]))}${m[13]&&m[13]!=='-'?` <span class="pill">${esc(m[13])}</span>`:''}</div>`; }
+function fxConcurso(id){ const m=atkById.get(id); if(!m||!CN_SOC.includes(m[14])) return ''; const e=cefDe(id); return `<div class="fxbox" style="--tc:#${SOCIAL_BG[m[14]]}">${socialChip(m[14])} <b>${esc(e[0])}</b> <span>${esc(e[4])}</span> <span class="note">Clamor ${num(e[2])}${num(e[3])?` · Tropiezo ${num(e[3])}`:''}</span></div>`; }
 const cnFxHTML=id=>{ const m=atkById.get(id); if(!m||!CN_SOC.includes(m[14])) return ''; const e=cefDe(id), col=SOCIAL_BG[m[14]]; return `<div class="cnfx" style="border-left:4px solid #${col}"><div class="row">${chip(m[2])} ${socialChip(m[14])} <b>${esc(e[0])}</b> <span class="note">Clamor ${num(e[2])}${num(e[3])?` · Tropiezo ${num(e[3])}`:''}</span></div><div>${esc(e[4])}</div></div>`; };
 const catSty=id=>{ const c=SOCIAL_BG[(atkById.get(id)||[])[14]]; return c?` style="background:#${c};color:#111"`:''; };
 const teamItemHTML=p=>itemHTML(p).replace('<span class="s">',`<span class="s">${tiposDe(p.f).map(chip).join(' ')} `);
