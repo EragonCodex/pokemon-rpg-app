@@ -520,3 +520,6 @@ body.incog{--bg:#2a1a42;--panel:#34225a;--sunk:#3d2a68;--ink:#f3eeff;--muted:#c7
 .ac .sug:not(:empty){display:block}
 .ac .sug button{display:block;width:100%;text-align:left;background:none;border:0;padding:6px 10px;color:var(--ink);font:14px/1.4 var(--f-body);text-transform:none;letter-spacing:0;cursor:pointer}
 .ac .sug button:hover,.ac .sug button.on{background:var(--sunk)}
+
+/* Descripción de movimientos: chip del tipo o categoría + efecto con tinte claro (2026-12-22) */
+.fxbox{padding:6px 8px;border-radius:6px;margin:4px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
