@@ -3328,8 +3328,8 @@ const juezCat=j=>CN_SOC[j.slice(1).indexOf(100)]||'';
 const CN_JITEMS=['nom','arte',...CN_SOC];
 const cnVe=(n,it)=>{ if(isMaster()) return true; const l=(CN.jv||{})[`${n}:${it}`]||[]; return l.includes('*')||l.includes(S.uid); };
 const cnArteChip=j=>badge(j[0],SOCIAL_BG[juezCat(j)]||'CCCCCC');
-function fxCombate(m){ return `<div class="fxbox" style="background:color-mix(in srgb,#${TYPE_BG[m[2]]||'CCCCCC'} 35%,#fff)">${chip(m[2])} <span>${esc(m[11])}</span> ${attrChip(short(m[4]))}${m[13]&&m[13]!=='-'?` <span class="pill">${esc(m[13])}</span>`:''}</div>`; }
-function fxConcurso(id){ const m=atkById.get(id); if(!m||!CN_SOC.includes(m[14])) return ''; const e=cefDe(id); return `<div class="fxbox" style="background:color-mix(in srgb,#${SOCIAL_BG[m[14]]} 35%,#fff)">${socialChip(m[14])} <b>${esc(e[0])}</b> <span>${esc(e[4])}</span> <span class="note">Clamor ${num(e[2])}${num(e[3])?` · Tropiezo ${num(e[3])}`:''}</span></div>`; }
+function fxCombate(m){ return `<div class="fxbox" style="--tc:#${TYPE_BG[m[2]]||'CCCCCC'}">${chip(m[2])} <span>${esc(m[11])}</span> ${attrChip(short(m[4]))}${m[13]&&m[13]!=='-'?` <span class="pill">${esc(m[13])}</span>`:''}</div>`; }
+function fxConcurso(id){ const m=atkById.get(id); if(!m||!CN_SOC.includes(m[14])) return ''; const e=cefDe(id); return `<div class="fxbox" style="--tc:#${SOCIAL_BG[m[14]]}">${socialChip(m[14])} <b>${esc(e[0])}</b> <span>${esc(e[4])}</span> <span class="note">Clamor ${num(e[2])}${num(e[3])?` · Tropiezo ${num(e[3])}`:''}</span></div>`; }
 const cnFxHTML=id=>{ const m=atkById.get(id); if(!m||!CN_SOC.includes(m[14])) return ''; const e=cefDe(id), col=SOCIAL_BG[m[14]]; return `<div class="cnfx" style="border-left:4px solid #${col}"><div class="row">${chip(m[2])} ${socialChip(m[14])} <b>${esc(e[0])}</b> <span class="note">Clamor ${num(e[2])}${num(e[3])?` · Tropiezo ${num(e[3])}`:''}</span></div><div>${esc(e[4])}</div></div>`; };
 const catSty=id=>{ const c=SOCIAL_BG[(atkById.get(id)||[])[14]]; return c?` style="background:#${c};color:#111"`:''; };
 const teamItemHTML=p=>itemHTML(p).replace('<span class="s">',`<span class="s">${tiposDe(p.f).map(chip).join(' ')} `);
