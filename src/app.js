@@ -1680,7 +1680,7 @@ function toolBloq(){
 /* ---------- Kits de Recompensas (solo Master): paquetes de ₽ y objetos que se regalan a las Mochilas sin costo ---------- */
 S.kits=null; /* {lista:[{id,nombre,dinero,items:[{obj,cant,peso,precio,efecto}]}]}; null = aún no se guarda nada */
 function kitItem(nombre,cant){ const r=(D.pre||[]).find(x=>String(x[4]).trim()===nombre); return {obj:nombre,cant,peso:r&&typeof r[10]==='number'?r[10]:0,precio:r&&typeof r[5]==='number'?r[5]:0,efecto:r&&r[9]&&r[9]!=='-'?String(r[9]):''}; }
-const KIT_BASICO=[['Mochila Básica',1],['Saco de dormir',1],['Toldo ligero',1],['Ración de viaje (5 días)',1],['Ración de campo (día)',2],['Pienso de campo (día)',14],['Golosinas de entrenamiento (10)',1],['Cantimplora',1],['Pastillas potabilizadoras (10)',2],['Linterna',1],
+const KIT_BASICO=[['Mochila Básica',1],['Saco de dormir',1],['Toldo ligero',1],['Ración de viaje (5 días)',1],['Ración de campo (día)',2],['Ración Pokémon de campo (día)',14],['Golosinas de entrenamiento (10)',1],['Cantimplora',1],['Pastillas potabilizadoras (10)',2],['Linterna',1],
   ['Jabón corporal 120 g',1],['Cepillo de dientes',1],['Pasta dental 100 ml',1],['Toalla de manos',1],['Papel higiénico (4)',1],['Repelente de insectos',1],['Cepillo de pelaje Pokémon',1],['Jabón Pokémon',1],['Vendas limpias',1],['Desinfectante',1],['Poké Ball',10],['Poción',2]];
 function kitsData(){ return S.kits&&Array.isArray(S.kits.lista)&&S.kits.lista.length?S.kits:{lista:[{id:'kit-basico',nombre:'Kit Básico',dinero:0,items:KIT_BASICO.map(([n,c])=>kitItem(n,c))}]}; }
 function saveKits(k){ S.kits=k; queueSave('config/kits',structuredClone(k),400); }
