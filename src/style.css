@@ -523,3 +523,5 @@ body.incog{--bg:#2a1a42;--panel:#34225a;--sunk:#3d2a68;--ink:#f3eeff;--muted:#c7
 
 /* Descripción de movimientos: chip del tipo o categoría + efecto con tinte claro (2026-12-22) */
 .fxbox{padding:6px 8px;border-radius:6px;margin:4px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fxbox .chip{color:#000!important}
+.fxbox{color:#000}
