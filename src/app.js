@@ -3215,7 +3215,7 @@ function cbClick(b){
   const act=b.dataset.cb;
   if(act==='tie'){ const ord=cbOrder(); const tied=ord.filter(a=>ord.some(z=>z!==a&&z.c.ini===a.c.ini)); const ties={}; const parts=[]; tied.forEach(t=>{ ties[t.x.key]=d(20); parts.push(`${charName(t.x.f)} ${ties[t.x.key]}`); }); if(parts.length){ cbWrite({ties}); logRoll('Iniciativa','Desempate 1d20: '+parts.join(' · '),null); } renderSheet(); }
   else if(act==='cambiar'){ cbCambiarModal(b.dataset.k); }
-  else if(act==='undo'){ if(!(CB.undoStack||[]).length) return; cbAsk('¿Deshacer el último cambio de combate? Vuelve al estado anterior.','undoYes'); }
+  else if(act==='undo'){ if(!(CB.undoStack||[]).length) return; cbAsk('¿Deshacer la última acción?','undoYes'); }
   else if(act==='cbNo'){ cbClearConfirm(); }
   else if(act==='undoYes'){ undoLast(); }
   else if(act==='end'){ cbAsk('¿Terminar el combate?','endYes'); }
