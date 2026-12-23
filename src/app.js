@@ -821,7 +821,7 @@ function mochilaHTML(f){
     <td style="width:80px"><input type="number" min="0" step="0.1" data-f="mochila.${i}.peso" value="${num(it.peso)}" ${lk} aria-label="Peso en kg"></td>
     <td style="width:110px"><span class="money"><input type="number" min="0" data-f="mochila.${i}.precio" value="${num(it.precio)}" ${lk} aria-label="Precio unitario en Pokepesos"><i aria-hidden="true">₽</i></span></td>
     <td style="min-width:200px"><input data-f="mochila.${i}.efecto" value="${esc(it.efecto)}" ${lk} aria-label="Efecto"></td>
-    ${S.ro?'':`<td style="white-space:nowrap">${usoDe(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="useOpen" data-i="${i}" aria-expanded="${T.useI===i}">Usar</button> `:''}<button class="btn sm" data-act="rmItem" data-i="${i}" aria-label="Quitar objeto">✕</button></td>`}</tr>${T.useI===i&&usoDe(it.obj)?usoHTML(i,it,8):''}`; });
+    ${S.ro?'':`<td style="white-space:nowrap">${packItems(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="openPack" data-i="${i}" title="Separa el kit en sus ítems">Abrir</button> `:''}${usoDe(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="useOpen" data-i="${i}" aria-expanded="${T.useI===i}">Usar</button> `:''}<button class="btn sm" data-act="rmItem" data-i="${i}" aria-label="Quitar objeto">✕</button></td>`}</tr>${T.useI===i&&usoDe(it.obj)?usoHTML(i,it,8):''}`; });
   if(!items.length) h+=`<tr><td colspan="8" class="note">La mochila está vacía.</td></tr>`; else if(!vis.length) h+=`<tr><td colspan="8" class="note">Ningún objeto cumple los filtros.</td></tr>`;
   const ordBar=S.ro?'':sorted?`<span class="note">Ordenada por columna: quita el orden (clic en el encabezado hasta que no tenga flecha) para arrastrar.</span><button class="btn sm" data-act="mochFijarOrden">Guardar este orden</button>`:items.length>1?'<span class="note">Arrastra ⋮⋮ para cambiar el orden.</span>':'';
   h+=`</tbody></table></div><div class="row" style="margin-top:8px">${S.ro||lockJug(f)?'':'<button class="btn" data-act="addItem">+ Objeto</button>'}${ordBar}</div><p class="note">El Entrenador carga 20 kg más 5 kg por cada punto de Fuerza, más lo que suma la mochila que marque con 🎒 (solo una a la vez). El objeto que lleva equipado un Pokémon no cuenta en el peso. Si el objeto está en la Tienda, su peso, precio y efecto se llenan solos (se agrega sin cobrar; para cobrarlo, usa «Comprar» en la Tienda). Los packs se guardan como unidades: «Ración de viaje (5 días)» queda como 5 × «Ración humana (día)».${lockJug(f)?' Ficha fijada: puedes usar (bajar la cantidad), equipar o quitar objetos y comprar en la Tienda, pero no agregar ni editar objetos aquí.':''} Cada personaje (Entrenador y cada Pokémon del equipo) puede tener 1 objeto equipado; el objeto equipado aparece en su ficha.</p></div>`;
@@ -1394,7 +1394,8 @@ function onField(e){
   else if(p==='entrenador'){ if(v){ const team=teamOf({...S.open,id:v}).filter(x=>x.id!==S.open.id&&x.f.lugar!=='caja'); f.lugar= team.length>=6?'caja':''; } else f.lugar=''; f.entrenador=v; if(v&&isMaster()&&f.cat==='salvaje') f.cat='npc'; full=true; }
   else if(p==='lugar'){ if(!v){ const team=teamOf({...S.open,id:f.entrenador}).filter(x=>x.id!==S.open.id&&x.f.lugar!=='caja'); if(team.length>=6){ showBanner('El equipo ya tiene 6 Pokémon. Pasa uno a la caja primero.'); el.value='caja'; return;} } f.lugar=v; }
   else if(/^mochila\.\d+\.obj$/.test(p)){ const it=f.mochila[num(p.split('.')[1])]; const antes=preDe(it.obj), r=preDe(v); it.obj=r?String(r[4]).trim():v;
-    if(r){ const u=desempacar({obj:it.obj,cant:num(it.cant)||1,peso:typeof r[10]==='number'?r[10]:0,precio:typeof r[5]==='number'?r[5]:0,efecto:r[9]&&r[9]!=='-'?r[9]:''}); Object.assign(it,{obj:u.obj,cant:u.cant,peso:u.peso,precio:u.precio,efecto:u.efecto}); }
+    if(r&&packItems(it.obj)){ abrirPack(f,num(p.split('.')[1]),num(it.cant)||1); }
+    else if(r){ const u=desempacar({obj:it.obj,cant:num(it.cant)||1,peso:typeof r[10]==='number'?r[10]:0,precio:typeof r[5]==='number'?r[5]:0,efecto:r[9]&&r[9]!=='-'?r[9]:''}); Object.assign(it,{obj:u.obj,cant:u.cant,peso:u.peso,precio:u.precio,efecto:u.efecto}); }
     else if(antes){ it.peso=0; it.precio=0; it.efecto=''; }
     full=!!(r||antes); }
   else if(/^mochila\.\d+\.eq$/.test(p)){ if(v) (f.mochila||[]).forEach(it=>{ if(it.eq===v) it.eq=''; }); setPath(f,p,v); full=true; }
@@ -2041,6 +2042,9 @@ function desempacar(o){ const r=preNombre(o.obj); const pk=r&&(D.packs||{})[r[3]
   return {...o, obj:uni, cant:num(o.cant)*u, peso:ur&&typeof ur[10]==='number'?ur[10]:Math.max(0.01,Math.round(num(o.peso)/u*100)/100), precio:ur&&typeof ur[5]==='number'?ur[5]:Math.round(num(o.precio)/u), efecto:ef}; }
 /* Pack de oficio: D.packs[ID] = [ítem fijo, material, …] (nombres de la Tienda); cada uno entra por separado a la Mochila */
 function packItems(n){ const r=preNombre(n), pk=r&&(D.packs||{})[r[3]]; return pk&&typeof pk[0]==='string'?pk:null; }
+/* Separa n unidades de un pack que está en la fila i de la Mochila */
+function abrirPack(f,i,n){ const it=(f.mochila||[])[i], its=it&&packItems(it.obj); if(!its) return; const nom=it.obj, q=num(it.cant)-n; if(q>0) it.cant=q; else f.mochila.splice(i,1);
+  T.useI=null; guardarEnMochila(f,{obj:nom,cant:n}); showBanner(`${nom}${n>1?` ×${n}`:''}: ${its.length} ítems en la Mochila.`); }
 function guardarEnMochila(f,o){ const its=packItems(o.obj);
   if(its){ for(const n of its) guardarEnMochila(f,kitItem(n,num(o.cant)||1)); return {...o,pack:its}; }
   o=desempacar(o); f.mochila ||= []; const k=String(o.obj).trim().toLowerCase(); const it=f.mochila.find(m=>String(m.obj).trim().toLowerCase()===k);
@@ -4083,6 +4087,7 @@ document.addEventListener('click',async e=>{
   else if(act==='copyOpen'){ const c=$('#copyConfirm'); if(!c) return; const ms=misMesas().filter(x=>num(x.id)===MESA||S.open.src!=='master'||S.owner);
     c.innerHTML=`<select id="copyMesaSel" class="btn" aria-label="Campaña de destino">${ms.map(x=>`<option value="${num(x.id)}"${num(x.id)===MESA?' selected':''}>${esc(x.nombre)}${num(x.id)===MESA?' (esta mesa)':''}</option>`).join('')}</select><button class="btn pri" data-act="copyYes">Confirmar</button><button class="btn" data-act="copyNo">Cancelar</button>`; }
   else if(act==='buyYes'){ comprar(a.dataset.id); }
+  else if(act==='openPack'&&S.cur&&!S.ro){ abrirPack(S.cur,num(a.dataset.i),1); commit(true); }
   else if(act==='useOpen'){ const i=num(a.dataset.i); T.useI=T.useI===i?null:i; T.useM=''; renderSheet(); }
   else if(act==='useT'){ T.useT=a.dataset.t; T.useM=''; renderSheet(); }
   else if(act==='useNo'){ T.useI=null; renderSheet(); }
