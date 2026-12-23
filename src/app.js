@@ -3848,10 +3848,13 @@ function cnChange(el){ const f=el.dataset.cnf, k=el.dataset.k||'', v=el.value; c
   renderSheet(); }
 
 function render(){
+  /* Con una nota abierta, una actualización remota (latido, otro jugador) no debe devolver la página al inicio mientras se lee */
+  const y=window.scrollY, keep=!!(S.open&&S.open.src!=='hist');
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===S.view)));
   $('#tabMaster').hidden=!isMaster();
   if(S.view==='master'&&!isMaster()) S.view='mis';
   renderList(); renderSheet(); renderRP(); cobrarBayas();
+  if(keep&&window.scrollY!==y) window.scrollTo(0,y);
 }
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; S.view=b.dataset.v; S.open=null; S.cur=null; RP=null; try{localStorage.setItem('pkrpg.view',S.view)}catch(_){} render();});
 document.addEventListener('change',e=>{
