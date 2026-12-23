@@ -284,7 +284,9 @@ function usarObjeto(i,tid,mv){ const ref=S.open, f=structuredClone(S.cur); const
   else { const k=refKey(obj.ref); if(inCombat(k)) txt=mutate(k,pf=>aplicarObjeto(spec,pf,mv)); else { const pf=structuredClone(obj.f); txt=aplicarObjeto(spec,pf,mv); saveFicha(obj.ref,pf); } }
   if(/no tiene efecto|Elige un movimiento/.test(txt)){ showBanner(txt); return; }
   it.cant=num(it.cant)-1; if(it.cant<=0){ f.mochila.splice(i,1); }
-  saveFicha(ref,f); logRoll(charName(f),`Usa ${spec.n}: ${txt}`,null); showBanner(`${spec.n}: ${txt}`); T.useI=null; renderSheet(); }
+  saveFicha(ref,f); logRoll(charName(f),`Usa ${spec.n}: ${txt}`,null); if(spec.fx.expVinc&&obj.id!=='E') logBitVinculo(obj,txt); showBanner(`${spec.n}: ${txt}`); T.useI=null; renderSheet(); }
+/* Un objeto que cambia Exp. Vínculo deja una nota en la Bitácora (misma forma que la Herramienta Experiencia), sin abrirla */
+function logBitVinculo(obj,txt){ if(!S.canWrite||!S.db) return; const hoy=new Date().toISOString().slice(0,10); const f={autor:S.uid,vis:'todos',titulo:`Exp. Vínculo · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:`${charName(obj.f)} — ${txt}`,creado:new Date().toISOString()}; const r={src:'bit',uid:null,id:newId()}; putF(r,f); S.db.doc(pathOf(r)).set(f).catch(e=>onWriteError(e)); }
 function usoHTML(i,it,span){ const spec=usoDe(it.obj); const objs=usoObjetivos(spec,S.open,S.cur); if(!objs.some(o=>o.id===T.useT)) T.useT=(objs[0]||{}).id||'';
   const sel=objs.find(o=>o.id===T.useT); const mvs=spec.fx.movRep&&sel?(sel.f.moves||[]).map(id=>atkById.get(id)).filter(Boolean):[];
   return `<tr class="fx"><td colspan="${span}"><div class="row usepanel">
