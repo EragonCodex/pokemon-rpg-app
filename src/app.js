@@ -185,9 +185,18 @@ const OBJ_EQ=new Map();
   eq('Restos',['Fin de ronda','','curaPS','1/16']); eq('Casco Dentado',['Al recibir un ataque','recibe:contacto','dañoAtacante','1/6']);
   eq('Periscopio',['Siempre','','ic',1]); eq('Lupa',['Siempre','','prec',5]); eq('Piedra Pómez',['Siempre','','vel',5]); eq('Incienso Suave',['Siempre','','evasion',10]);
   eq('Banda Focus',['Mientras se cumpla','psMax','sobrevive1PS','—']); eq('Gafas Protectoras',['Siempre','','inmuneCat:Polvo','—']); }
+/* Quién lleva equipado un objeto de la Mochila: it.eq = 'E' (Entrenador) o ids de Pokémon, separados por coma (1 unidad cada uno) */
+const eqIds=it=>String((it&&it.eq)||'').split(',').filter(Boolean), eqHas=(it,id)=>eqIds(it).includes(id);
+const eqQuita=(it,id)=>{ if(eqHas(it,id)) it.eq=eqIds(it).filter(x=>x!==id).join(','); };
+const eqTrim=it=>{ const l=eqIds(it), n=Math.max(0,Math.floor(num(it.cant))); if(l.length>n) it.eq=l.slice(0,n).join(','); }; /* no más portadores que unidades */
+/* Grupo de los objetos propios (los que no están en la Tienda): it.gr = ID de grupo, 'EQ' (equipable) u 'OT' (otro) */
+const GR_PROPIO=new Map([['EQ',['Propio','Equipable']],['OT',['Propio','Otro']]]);
+const GR_EQ=new Set([...GRUPOS.keys()].filter(id=>{ const l=D.pre.filter(r=>r[1]===id); return l.filter(r=>usoTags(r).includes('Equipable')).length*2>l.length; }));
+const gruposMoch=(it,r)=>r?[r[1],...otrosGr(r)].map(id=>GRUPOS.get(id)):it.gr?[GRUPOS.get(it.gr)||GR_PROPIO.get(it.gr)].filter(Boolean):[];
+const esEquipable=it=>{ if(!it||!it.obj) return false; const r=preNombre(it.obj); return r?usoTags(r).includes('Equipable'):it.gr==='EQ'||GR_EQ.has(it.gr); };
 /* objeto que lleva equipado un Pokémon (en la Mochila de su Entrenador) */
 function objEquipado(f){ if(!f||f.tipo!=='P'||!f.entrenador) return null; const K=condKeyOf(f); const id=K?K.split('|')[2]:''; if(!id) return null;
-  const tr=entrenadorDe(f,K||undefined); const it=tr?(tr.mochila||[]).find(it=>it.eq===id&&it.obj&&num(it.cant)>0):null; return it&&!(f.bayaGast&&f.bayaGast.o===it.obj)?it:null; }
+  const tr=entrenadorDe(f,K||undefined); const it=tr?(tr.mochila||[]).find(it=>eqHas(it,id)&&it.obj&&num(it.cant)>0):null; return it&&!(f.bayaGast&&f.bayaGast.o===it.obj)?it:null; }
 const objRows=f=>{ const it=objEquipado(f); return it?(OBJ_EQ.get(String(it.obj).trim().toLowerCase())||[]):[]; };
 /* Bayas (trabajo/Bayas.xlsx). Equipada, cada una se activa sola una vez y se consume:
    est = estados que cura (lista, 'F' físicos, 'M' mentales, 'todos') · um = se activa por debajo de esa fracción de PS ·
@@ -224,8 +233,8 @@ function cobrarBayas(){ if(!S.canWrite) return; const refs=[...Object.entries(S.
   for(const x of refs){ const g=x.f&&x.f.bayaGast; if(!g||!g.o) continue; if(inCombat(refKey(x))&&num(CB.ronda)===num(g.r)) continue;
     if(S.open&&S.open.src===x.src&&(S.open.id===x.id||S.open.id===x.f.entrenador)&&document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) continue;
     const pf=structuredClone(x.f); pf.bayaGast=''; const tr=poolOf(x.src,x.uid).find(y=>y.id===x.f.entrenador);
-    if(tr){ const tf=structuredClone(tr.f), l=tf.mochila||[]; let i=l.findIndex(it=>it.eq===x.id&&it.obj===g.o); if(i<0) i=l.findIndex(it=>it.obj===g.o);
-      if(i>=0){ l[i].cant=num(l[i].cant)-1; l[i].eq=''; if(l[i].cant<=0) l.splice(i,1); saveFicha({src:x.src,uid:x.uid,id:tr.id},tf); } }
+    if(tr){ const tf=structuredClone(tr.f), l=tf.mochila||[]; let i=l.findIndex(it=>eqHas(it,x.id)&&it.obj===g.o); if(i<0) i=l.findIndex(it=>it.obj===g.o);
+      if(i>=0){ l[i].cant=num(l[i].cant)-1; eqQuita(l[i],x.id); eqTrim(l[i]); if(l[i].cant<=0) l.splice(i,1); saveFicha({src:x.src,uid:x.uid,id:tr.id},tf); } }
     saveFicha({src:x.src,uid:x.uid,id:x.id},pf); } }
 /* Efectos al usar: para = P (Pokémon), E (Entrenador) o * · combate = se puede usar con Comandar › Usar Objeto */
 const OBJ_USO=new Map();
@@ -283,7 +292,7 @@ function usarObjeto(i,tid,mv){ const ref=S.open, f=structuredClone(S.cur); const
   let txt=''; if(obj.id==='E') txt=aplicarObjeto(spec,f,mv);
   else { const k=refKey(obj.ref); if(inCombat(k)) txt=mutate(k,pf=>aplicarObjeto(spec,pf,mv)); else { const pf=structuredClone(obj.f); txt=aplicarObjeto(spec,pf,mv); saveFicha(obj.ref,pf); } }
   if(/no tiene efecto|Elige un movimiento/.test(txt)){ showBanner(txt); return; }
-  it.cant=num(it.cant)-1; if(it.cant<=0){ f.mochila.splice(i,1); }
+  it.cant=num(it.cant)-1; eqTrim(it); if(it.cant<=0){ f.mochila.splice(i,1); }
   saveFicha(ref,f); logRoll(charName(f),`Usa ${spec.n}: ${txt}`,null); if(spec.fx.expVinc&&obj.id!=='E') logBitVinculo(obj,txt); showBanner(`${spec.n}: ${txt}`); T.useI=null; renderSheet(); }
 /* Un objeto que cambia Exp. Vínculo deja una nota en la Bitácora (misma forma que la Herramienta Experiencia), sin abrirla */
 function logBitVinculo(obj,txt){ if(!S.canWrite||!S.db) return; const hoy=new Date().toISOString().slice(0,10); const f={autor:S.uid,vis:'todos',titulo:`Exp. Vínculo · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:`${charName(obj.f)} — ${txt}`,creado:new Date().toISOString()}; const r={src:'bit',uid:null,id:newId()}; putF(r,f); S.db.doc(pathOf(r)).set(f).catch(e=>onWriteError(e)); }
@@ -772,11 +781,24 @@ function estOpts(list,sel){ return `<option value="">Ninguno</option>`+list.map(
 function speedOpts(sel){ return SPEEDS.map(s=>`<option value="${esc(s)}"${s===sel?' selected':''}>${esc(s)} ${D.speed[s]>0?'+'+D.speed[s]:D.speed[s]<0?'−'+(-D.speed[s]):'±0'}</option>`).join(''); }
 /* mochila */
 function trainerOf(f){ if(f.tipo==='E') return {ref:S.open,f}; if(!f.entrenador||!S.open) return null; const r={src:S.open.src,uid:S.open.uid,id:f.entrenador}; const tf=r.id===S.open.id?f:getF(r); return tf?{ref:r,f:tf}:null; }
+/* portadores posibles: el Entrenador y sus Pokémon (id → nombre) */
+function eqPort(ref,f){ const m=new Map([['E',charName(f)]]); teamOf(ref).forEach(p=>m.set(p.id,charName(p.f)+(p.f.lugar==='caja'?' (caja)':''))); return m; }
+const eqVivos=(it,H)=>eqIds(it).filter(x=>H.has(x));
+/* Equipa el objeto i a id (1 por personaje). Sin unidades libres, se lo quita a «de» o al único que lo lleva. Devuelve el aviso, o null si no se pudo */
+function equipar(f,H,i,id,de){ const it=(f.mochila||[])[i]; if(!it) return null; let l=eqVivos(it,H), av='';
+  if(!l.includes(id)){ if(l.length>=Math.floor(num(it.cant))){ const q=de&&l.includes(de)?de:l.length===1?l[0]:''; if(!q) return null; l=l.filter(x=>x!==q); av=`${H.get(q)} ya no lleva ${it.obj}: ahora lo lleva ${H.get(id)}.`; } l.push(id); }
+  f.mochila.forEach((x,j)=>{ if(j!==i) eqQuita(x,id); }); it.eq=l.join(','); return av; }
+const libresTxt=n=>n===1?'queda 1':`quedan ${n}`;
 function eqItemHTML(f){
   const tr=trainerOf(f); if(!tr) return '';
-  const holder = f.tipo==='E'?'E':S.open.id;
-  const it=(tr.f.mochila||[]).find(x=>x.eq===holder&&x.obj);
-  return it? `<b>${esc(it.obj)}</b>${it.efecto?` <span class="note">— ${esc(it.efecto)}</span>`:''}` : '<span class="note">Selecciona en Mochila</span>';
+  const holder = f.tipo==='E'?'E':S.open.id, H=eqPort(tr.ref,tr.f), l=tr.f.mochila||[];
+  const it=l.find(x=>eqHas(x,holder)&&x.obj), ab=!S.ro&&T.eqP===S.open.id;
+  let h=`<div class="eqbox"><div>${it?`<b>${esc(it.obj)}</b>${it.efecto?` <span class="note">— ${esc(it.efecto)}</span>`:''}`:'<span class="note">Sin objeto</span>'}</div>${S.ro?'':`<button type="button" class="btn sm" data-act="eqOpen" aria-expanded="${ab}">${ab?'Cerrar':it?'Cambiar':'Equipar'}</button>`}</div>`;
+  if(ab){ const op=[]; l.forEach((x,i)=>{ if(x===it||!esEquipable(x)||num(x.cant)<1) return; const v=eqVivos(x,H), lib=Math.floor(num(x.cant))-v.length;
+      const b=(de,t)=>`<button type="button" class="btn useobj" data-act="eqPick" data-i="${i}" data-n="${esc(x.obj)}"${de?` data-de="${esc(de)}"`:''}><span><b>${esc(x.obj)}</b> <span class="note">· ${esc(t)}</span></span>${x.efecto?`<span class="note">${esc(x.efecto)}</span>`:''}</button>`;
+      if(lib>0) op.push(b('',libresTxt(lib))); else v.forEach(q=>op.push(b(q,`lo lleva ${H.get(q)}, se lo quitas`))); });
+    h+=`<div class="eqlist">${op.join('')||`<p class="note" style="margin:0">No hay ${it?'otros ':''}objetos equipables en la Mochila${f.tipo==='E'?'':' de '+esc(charName(tr.f))}. A un objeto propio se le elige el Grupo en la Mochila.</p>`}${it?'<button type="button" class="btn sm" data-act="eqPick" data-i="-1">Quitar objeto</button>':''}</div>`; }
+  return h;
 }
 /* Carga del Entrenador: 20 kg + 5 kg por punto de FUE (propuesta del 2026-11-09) */
 const CARGA_BASE=20, CARGA_FUE=5;
@@ -787,48 +809,56 @@ function preDe(nombre){ const n=String(nombre||'').trim().toLowerCase(); if(!n) 
 /* Mochilas: «Aumenta en N kg la carga máxima». Solo cuenta la que el Entrenador marca como «en uso» (una a la vez) */
 const cargaDe=it=>{ if(!it||num(it.cant)<1) return 0; const r=preDe(it.obj); const m=/Aumenta en (\d+(?:[.,]\d+)?) kg la carga m[aá]xima/i.exec(String(it.efecto||'')+' '+String(r?r[9]:'')); return m?num(String(m[1]).replace(',','.')):0; };
 const mochilaEnUso=f=>(f.mochila||[]).find(it=>it.uso&&cargaDe(it))||null;
-function mochilaTotals(f){ const c=calc(f); let peso=0,valor=0; (f.mochila||[]).forEach(it=>{ const enPoke=it.eq&&it.eq!=='E'?1:0; peso+=num(it.peso)*Math.max(0,num(it.cant)-enPoke); valor+=num(it.precio)*num(it.cant); }); const mu=mochilaEnUso(f); return {peso:Math.round(peso*100)/100,valor,cap:CARGA_BASE+Math.max(0,c.A.FUE)*CARGA_FUE+(mu?cargaDe(mu):0),mu}; }
+function mochilaTotals(f){ const c=calc(f); let peso=0,valor=0; (f.mochila||[]).forEach(it=>{ const enPoke=eqIds(it).filter(x=>x!=='E').length; peso+=num(it.peso)*Math.max(0,num(it.cant)-enPoke); valor+=num(it.precio)*num(it.cant); }); const mu=mochilaEnUso(f); return {peso:Math.round(peso*100)/100,valor,cap:CARGA_BASE+Math.max(0,c.A.FUE)*CARGA_FUE+(mu?cargaDe(mu):0),mu}; }
 function mochilaHTML(f){
   mkDL('dl-pre',[...preNombres().keys()]);
-  const items=f.mochila||[]; const team=teamOf(S.open).filter(p=>p.f.lugar!=='caja');
-  const holders=[['E',(f.nombre||'Entrenador')+' (Entrenador)'],...team.map(p=>[p.id,charName(p.f)])];
+  const items=f.mochila||[]; const H=eqPort(S.open,f), caja=new Set(teamOf(S.open).filter(p=>p.f.lugar==='caja').map(p=>p.id));
   const dis=S.ro?'disabled':'', lk=S.ro||lockJug(f)?'disabled':''; /* ficha fijada (jugadores): solo usar, equipar o quitar */
   /* filtros de la Tienda (según el ítem de la Tienda con el mismo nombre) y orden por columna o arrastrando */
-  const F=T.bfl, info=items.map(it=>preDe(it.obj));
+  const F=T.bfl, info=items.map(it=>preNombre(it.obj)), gm=items.map((it,i)=>gruposMoch(it,info[i])), sinN=t=>String(t).replace(/^\d+\s+/,'');
   const ord=(arr,ref)=>[...new Set(arr)].sort((a,b)=>{ const x=ref.indexOf(a), y=ref.indexOf(b); return (x<0?99:x)-(y<0?99:y)||String(a).localeCompare(String(b),'es'); });
-  const conInfo=info.filter(Boolean); const etapas=ord(conInfo.flatMap(etapasDe),[]);
-  if(F.e&&!etapas.includes(F.e)) F.e=''; const grupos=ord(conInfo.filter(r=>!F.e||etapasDe(r).includes(F.e)).flatMap(r=>gruposDe(r,F.e)),[]); if(F.g&&!grupos.includes(F.g)) F.g='';
+  const conInfo=info.filter(Boolean); const etapas=ord(gm.flat().map(g=>g[0]),[]);
+  if(F.e&&!etapas.includes(F.e)) F.e=''; const grupos=ord(gm.flat().filter(g=>!F.e||g[0]===F.e).map(g=>g[1]),[]); if(F.g&&!grupos.includes(F.g)) F.g='';
   const rarezas=ord(conInfo.map(r=>r[6]).filter(v=>v&&v!=='-'),RAREZAS), gastos=ord(conInfo.map(r=>r[7]).filter(v=>v&&v!=='-'),[]);
   const catF=F.e||F.g||F.rar||F.gas; const hayF=catF;
-  let vis=items.map((it,i)=>i).filter(i=>{ const r=info[i], it=items[i]; if(catF&&!r) return false;
-    if(r&&((F.e&&!etapasDe(r).includes(F.e))||(F.g&&!gruposDe(r).includes(F.g))||(F.rar&&r[6]!==F.rar)||(F.gas&&r[7]!==F.gas))) return false;
+  let vis=items.map((it,i)=>i).filter(i=>{ const r=info[i], it=items[i]; if((F.e||F.g)&&!gm[i].some(g=>(!F.e||g[0]===F.e)&&(!F.g||g[1]===F.g))) return false;
+    if((F.rar&&(!r||r[6]!==F.rar))||(F.gas&&(!r||r[7]!==F.gas))) return false;
     return true; });
   const st=T.bsort, sorted=st.col!==''&&st.dir;
-  if(sorted){ const k=st.col; const val=i=>k==='eq'?((holders.find(x=>x[0]===items[i].eq)||[,''])[1]):items[i][k];
+  if(sorted){ const k=st.col; const val=i=>k==='et'||k==='gr'?(gm[i][0]||['',''])[k==='et'?0:1]:items[i][k];
     vis.sort((a,b)=>{ const A=val(a),B=val(b); const r=['cant','peso','precio'].includes(k)?num(A)-num(B):String(A??'').localeCompare(String(B??''),'es',{sensitivity:'base',numeric:true}); return r*st.dir||String(items[a].obj).localeCompare(String(items[b].obj),'es'); }); }
   const canDrag=!S.ro&&!sorted&&items.length>1;
-  const BCOLS=[['Objeto','obj'],['Equipado','eq'],['Cant.','cant'],['Peso (kg)','peso'],['Precio (₽)','precio'],['Efecto','efecto']];
+  const BCOLS=[['Objeto','obj'],['Etapa','et'],['Grupo','gr'],['Cant.','cant'],['Peso (kg)','peso'],['Precio (₽)','precio'],['Efecto','efecto']];
   let h=`<div class="card"><h2><span class="row" style="gap:8px;letter-spacing:inherit">Mochila${items.length?`<span class="pill" style="text-transform:none;letter-spacing:0">${vis.length} de ${items.length} objetos</span>${hayF?'<button class="btn sm" data-act="mochLimpiar" style="text-transform:none;letter-spacing:0">Quitar filtros</button>':''}`:''}</span><span class="pill" data-c="mochTot"></span></h2>${items.length?`<div class="grid g4 mfl">
     <label class="f">Etapa<select data-bfl="e">${opts(etapas,F.e,'Todo')}</select></label>
     <label class="f">Grupo<select data-bfl="g">${opts(grupos,F.g,'Todo')}</select></label>
     <label class="f">Rareza<select data-bfl="rar">${opts(rarezas,F.rar,'Todas')}</select></label>
     <label class="f">Tipo de gasto<select data-bfl="gas">${opts(gastos,F.gas,'Todos')}</select></label>
 </div>`:''}
-    <div class="tw"><table class="moch"><thead><tr>${S.ro?'':'<th><span class="sr">Ordenar</span></th>'}${sortHead(BCOLS,st,'bsort')}${S.ro?'':'<th></th>'}</tr></thead><tbody class="dlist" data-scope="moch">`;
-  vis.forEach(i=>{ const it=items[i]; h+=`<tr class="ditem" data-drag="${i}">${S.ro?'':`<td style="width:18px">${canDrag?`<span class="grip" data-grip title="Arrastra para ordenar" aria-label="Arrastrar ${esc(it.obj||'objeto')}">⋮⋮</span>`:''}</td>`}<td style="min-width:140px">${cargaDe(it)?`<div class="row" style="gap:6px;flex-wrap:nowrap"><button class="glove" data-act="mochUso" data-i="${i}" aria-pressed="${!!it.uso}" ${dis} title="${it.uso?'Mochila en uso: +'+cargaDe(it)+' kg de carga. Pulsa para dejar de usarla.':'Usar esta mochila: +'+cargaDe(it)+' kg de carga'}" aria-label="${it.uso?'Dejar de usar':'Usar'} ${esc(it.obj)}">🎒</button><div style="flex:1;min-width:0">`:''}<input data-f="mochila.${i}.obj" list="dl-pre" value="${esc(it.obj)}" placeholder="Escribe un objeto" ${lk} aria-label="Objeto">${cargaDe(it)&&it.uso?`<span class="pill sel" style="margin-top:4px;display:inline-block">En uso · +${cargaDe(it)} kg</span>`:''}${it.eq?`<span class="pill eqpill" title="Lo lleva ${esc((holders.find(x=>x[0]===it.eq)||[,''])[1])}">Equipado${OBJ_EQ.has(String(it.obj).trim().toLowerCase())?' · automático':''}</span>`:''}${cargaDe(it)?'</div></div>':''}</td>
-    <td style="min-width:130px"><select data-f="mochila.${i}.eq" ${dis} aria-label="Equipado por"><option value="">—</option>${holders.map(([id,n])=>`<option value="${esc(id)}"${it.eq===id?' selected':''}>${esc(n)}</option>`).join('')}</select></td>
-    <td style="width:70px"><input type="number" min="0" data-f="mochila.${i}.cant" value="${num(it.cant)}" ${dis} aria-label="Cantidad"></td>
-    <td style="width:80px"><input type="number" min="0" step="0.1" data-f="mochila.${i}.peso" value="${num(it.peso)}" ${lk} aria-label="Peso en kg"></td>
-    <td style="width:110px"><span class="money"><input type="number" min="0" data-f="mochila.${i}.precio" value="${num(it.precio)}" ${lk} aria-label="Precio unitario en Pokepesos"><i aria-hidden="true">₽</i></span></td>
-    <td style="min-width:200px"><input data-f="mochila.${i}.efecto" value="${esc(it.efecto)}" ${lk} aria-label="Efecto"></td>
-    ${S.ro?'':`<td style="white-space:nowrap">${packItems(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="openPack" data-i="${i}" title="Separa el kit en sus ítems">Abrir</button> `:''}${usoDe(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="useOpen" data-i="${i}" aria-expanded="${T.useI===i}">Usar</button> `:''}<button class="btn sm" data-act="rmItem" data-i="${i}" aria-label="Quitar objeto">✕</button></td>`}</tr>${T.useI===i&&usoDe(it.obj)?usoHTML(i,it,8):''}`; });
-  if(!items.length) h+=`<tr><td colspan="8" class="note">La mochila está vacía.</td></tr>`; else if(!vis.length) h+=`<tr><td colspan="8" class="note">Ningún objeto cumple los filtros.</td></tr>`;
+    <div class="tw"><table class="moch bag"><thead><tr>${S.ro?'':'<th class="mx"><span class="sr">Ordenar</span></th>'}${sortHead(BCOLS,st,'bsort')}${S.ro?'':'<th class="mx"></th>'}</tr></thead><tbody class="dlist" data-scope="moch">`;
+  const grOpts=sel=>{ const o=id=>{ const g=GRUPOS.get(id)||GR_PROPIO.get(id); return `<option value="${id}"${id===sel?' selected':''}>${esc(g[1])}</option>`; };
+    return `<option value="">Elegir grupo</option><optgroup label="Se puede equipar">${['EQ',...GR_EQ].map(o).join('')}</optgroup><optgroup label="Otros">${['OT',...[...GRUPOS.keys()].filter(id=>!GR_EQ.has(id))].map(o).join('')}</optgroup>`; };
+  vis.forEach(i=>{ const it=items[i], r=info[i], g=gm[i], v=eqVivos(it,H), lib=Math.max(0,Math.floor(num(it.cant))-v.length), ab=T.mdet===i, pan=!S.ro&&T.eqI===i;
+    const carga=cargaDe(it), auto=OBJ_EQ.has(String(it.obj).trim().toLowerCase())?' Su efecto se aplica solo en combate.':'';
+    const quien=v.map(x=>H.get(x)).join(', ')+(v.length&&lib?` · ${libresTxt(lib)}`:'');
+    const chip=v.length?(S.ro?`<span class="pill eqpill">Lo lleva ${esc(quien)}</span>`:`<button class="pill eqpill" data-act="eqPan" data-i="${i}" aria-expanded="${pan}" title="Cambiar quién lo lleva.${auto}">Lo lleva ${esc(quien)}</button>`):!S.ro&&num(it.cant)>0&&esEquipable(it)?`<button class="pill eqpill no" data-act="eqPan" data-i="${i}" aria-expanded="${pan}" title="Elegir quién lo lleva.${auto}">Equipar</button>`:'';
+    h+=`<tr class="ditem${ab?' ab':''}" data-drag="${i}">${S.ro?'':`<td class="c-g">${canDrag?`<span class="grip" data-grip title="Arrastra para ordenar" aria-label="Arrastrar ${esc(it.obj||'objeto')}">⋮⋮</span>`:''}</td>`}
+    <td class="c-o">${carga?`<div class="row" style="gap:6px;flex-wrap:nowrap"><button class="glove" data-act="mochUso" data-i="${i}" aria-pressed="${!!it.uso}" ${dis} title="${it.uso?'Mochila en uso: +'+carga+' kg de carga. Pulsa para dejar de usarla.':'Usar esta mochila: +'+carga+' kg de carga'}" aria-label="${it.uso?'Dejar de usar':'Usar'} ${esc(it.obj)}">🎒</button><div style="flex:1;min-width:0">`:''}<input data-f="mochila.${i}.obj" list="dl-pre" value="${esc(it.obj)}" title="${esc(it.obj)}" placeholder="Escribe un objeto" ${lk} aria-label="Objeto">${carga&&it.uso?`<span class="pill sel" style="margin-top:4px;display:inline-block">En uso · +${carga} kg</span>`:''}${chip}${carga?'</div></div>':''}</td>
+    <td class="c-e"${g.length>1?` title="También en ${esc(g.slice(1).map(x=>sinN(x[0])+' › '+x[1]).join(', '))}"`:''}>${g.length?esc(sinN(g[0][0])):'—'}${g.length&&(r||S.ro)?`<span class="mgr"> · ${esc(g[0][1])}</span>`:''}</td>
+    <td class="c-r${r||!it.obj||S.ro?' tx':''}">${r||!it.obj?(g.length?esc(g[0][1]):'—'):S.ro?(g.length?esc(g[0][1]):'—'):`<select data-f="mochila.${i}.gr" aria-label="Grupo de ${esc(it.obj)}">${grOpts(it.gr||'')}</select>`}</td>
+    <td class="c-c"><input type="number" min="0" data-f="mochila.${i}.cant" value="${num(it.cant)}" ${dis} aria-label="Cantidad"></td>
+    <td class="c-p" data-l="Peso (kg)"><input type="number" min="0" step="0.1" data-f="mochila.${i}.peso" value="${num(it.peso)}" ${lk} aria-label="Peso en kg"></td>
+    <td class="c-v" data-l="Precio"><span class="money"><input type="number" min="0" data-f="mochila.${i}.precio" value="${num(it.precio)}" ${lk} aria-label="Precio unitario en Pokepesos"><i aria-hidden="true">₽</i></span></td>
+    <td class="c-f" data-l="Efecto"><input data-f="mochila.${i}.efecto" value="${esc(it.efecto)}" title="${esc(it.efecto)}" ${lk} aria-label="Efecto"><span class="eftxt">${esc(it.efecto||'')}</span></td>
+    ${S.ro?'':`<td class="c-a">${packItems(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="openPack" data-i="${i}" title="Separa el kit en sus ítems">Abrir</button> `:''}${usoDe(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="useOpen" data-i="${i}" aria-expanded="${T.useI===i}">Usar</button> `:''}<button class="btn sm rm" data-act="rmItem" data-i="${i}" aria-label="Quitar ${esc(it.obj||'objeto')}">✕</button></td>`}
+    <td class="c-m"><button class="btn sm" data-act="mochDet" data-i="${i}" aria-expanded="${ab}" aria-label="${ab?'Ocultar':'Ver'} detalle de ${esc(it.obj||'objeto')}">${ab?'▴':'▾'}</button></td></tr>${pan?`<tr class="fx"><td colspan="9"><div class="row usepanel"><div class="usebox"><div class="note" style="margin-bottom:6px">¿Quién lleva ${esc(it.obj)}? ${v.length?(lib?libresTxt(lib)[0].toUpperCase()+libresTxt(lib).slice(1)+'.':'No quedan libres.'):''}</div><div class="usegrid" role="group" aria-label="Quién lleva ${esc(it.obj)}">${[...H].filter(([id])=>!caja.has(id)||v.includes(id)).map(([id,n])=>{ const on=v.includes(id), ot=on?null:items.find(x=>x.obj&&eqHas(x,id)); return `<button class="btn useobj" data-act="eqTog" data-i="${i}" data-h="${esc(id)}" aria-pressed="${on}"><b>${esc(n)}</b><span class="note">${on?'Lo lleva · toca para quitar':ot?'Lleva '+esc(ot.obj):id==='E'?'Entrenador':'Sin objeto'}</span></button>`; }).join('')}</div></div><button class="btn" data-act="eqPan" data-i="${i}">Listo</button></div></td></tr>`:''}${T.useI===i&&usoDe(it.obj)?usoHTML(i,it,9):''}`; });
+  if(!items.length) h+=`<tr><td colspan="9" class="note">La mochila está vacía.</td></tr>`; else if(!vis.length) h+=`<tr><td colspan="9" class="note">Ningún objeto cumple los filtros.</td></tr>`;
   const ordBar=S.ro?'':sorted?`<span class="note">Ordenada por columna: quita el orden (clic en el encabezado hasta que no tenga flecha) para arrastrar.</span><button class="btn sm" data-act="mochFijarOrden">Guardar este orden</button>`:items.length>1?'<span class="note">Arrastra ⋮⋮ para cambiar el orden.</span>':'';
-  h+=`</tbody></table></div><div class="row" style="margin-top:8px">${S.ro||lockJug(f)?'':'<button class="btn" data-act="addItem">+ Objeto</button>'}${ordBar}</div><p class="note">El Entrenador carga 20 kg más 5 kg por cada punto de Fuerza, más lo que suma la mochila que marque con 🎒 (solo una a la vez). El objeto que lleva equipado un Pokémon no cuenta en el peso. Si el objeto está en la Tienda, su peso, precio y efecto se llenan solos (se agrega sin cobrar; para cobrarlo, usa «Comprar» en la Tienda). Los packs se guardan como unidades: «Ración de viaje (5 días)» queda como 5 × «Ración humana (día)».${lockJug(f)?' Ficha fijada: puedes usar (bajar la cantidad), equipar o quitar objetos y comprar en la Tienda, pero no agregar ni editar objetos aquí.':''} Cada personaje (Entrenador y cada Pokémon del equipo) puede tener 1 objeto equipado; el objeto equipado aparece en su ficha.</p></div>`;
+  h+=`</tbody></table></div><div class="row" style="margin-top:8px">${S.ro||lockJug(f)?'':'<button class="btn" data-act="addItem">+ Objeto</button>'}${ordBar}</div><p class="note">El Entrenador carga 20 kg más 5 kg por cada punto de Fuerza, más lo que suma la mochila que marque con 🎒 (solo una a la vez). El objeto que lleva equipado un Pokémon no cuenta en el peso. Si el objeto está en la Tienda, su peso, precio y efecto se llenan solos (se agrega sin cobrar; para cobrarlo, usa «Comprar» en la Tienda). Los packs se guardan como unidades: «Ración de viaje (5 días)» queda como 5 × «Ración humana (día)».${lockJug(f)?' Ficha fijada: puedes usar (bajar la cantidad), equipar, clasificar o quitar objetos y comprar en la Tienda, pero no agregar ni editar objetos aquí.':''} Cada personaje (Entrenador y cada Pokémon del equipo) puede llevar 1 objeto: se elige en su ficha o aquí, con «Equipar», y cada uno ocupa 1 unidad. A un objeto propio (que no está en la Tienda) se le elige el Grupo; si es de «Se puede equipar», también se puede equipar.</p></div>`;
   return h;
 }
 /* nuevo orden de los objetos visibles (índices originales): ocupan, en ese orden, los mismos lugares que tenían */
-function moverMochila(orden){ const f=S.cur; if(!f||S.ro||!f.mochila) return; const pos=[...orden].sort((a,b)=>a-b); const src=f.mochila.slice(); pos.forEach((p,k)=>{ f.mochila[p]=src[orden[k]]; }); commit(true); }
+function moverMochila(orden){ const f=S.cur; if(!f||S.ro||!f.mochila) return; const pos=[...orden].sort((a,b)=>a-b); const src=f.mochila.slice(); pos.forEach((p,k)=>{ f.mochila[p]=src[orden[k]]; }); T.eqI=T.useI=T.mdet=null; commit(true); }
 function fillMochila(){ const f=S.cur; if(!f||f.tipo!=='E') return; const t=mochilaTotals(f); const el=document.querySelector('[data-c="mochTot"]'); if(el){ el.textContent=`Peso ${t.peso}/${t.cap} kg${t.mu?' (🎒 +'+cargaDe(t.mu)+')':''} · Valor ${t.valor.toLocaleString('es-CL')}\u00a0₽`; el.classList.toggle('ko',t.peso>t.cap); } }
 
 /* ---------- plantillas ---------- */
@@ -1076,7 +1106,7 @@ function renderSheet(){
     h+=field('Entrenador','entrenador',trOpts,'sel');
     if(f.entrenador) h+=field('Lugar','lugar',`<option value="">Equipo</option><option value="caja"${f.lugar==='caja'?' selected':''}>Caja</option>`,'sel');
     if(S.open.src==='master'){ h+=field('Categoría','cat',`<option value="npc">De NPC</option><option value="salvaje"${f.cat==='salvaje'?' selected':''}>Salvaje</option>`,'sel'); if(!f.entrenador) h+=`<label class="f">Carpeta<input data-f="carpeta" list="dl-fold" value="${esc(f.carpeta||'')}" ${S.ro?'disabled':''}></label>`; }
-    h+=`<div class="fstack">${f.entrenador? `<label class="f">Objeto<span class="fx-box" style="margin:0;text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink)" data-c="eqItem"></span></label>` : field('Objeto','objeto',f.objeto||'','txt')}<div class="note tmov" data-c="tmov"></div></div>`;
+    h+=`<div class="fstack">${f.entrenador? `<div class="fdiv">Objeto equipado<div class="fx-box" data-c="eqItem"></div></div>` : field('Objeto','objeto',f.objeto||'','txt')}<div class="note tmov" data-c="tmov"></div></div>`;
     { const vd=S.ro?'disabled':''; const vn=syncVinc(f), vt=vinTramo(vn);
       h+=`<label class="f">Vínculo<span class="vinrow vinonly"><span class="pill vin ${vt.c}" title="${esc(vt.fx)}">${esc(VIN_FRASE[vn+10])}</span></span></label>`;
       h+=`<label class="f">Exp. Vínculo<input type="number" step="1" data-f="expVinc" value="${num(f.expVinc)}" ${S.ro||!isMaster()?'disabled':''} title="El Vínculo es el log base 2 de esta Exp. (−16 → −4)" aria-label="Exp. Vínculo"></label>`;
@@ -1085,7 +1115,7 @@ function renderSheet(){
     h+=field('Rango','rango',opts(RANGOS,f.rango),'sel');
     h+=field('Tipo primario','tipos.0',opts(D.types,f.tipos?.[0],'—'),'sel');
     h+=field('Tipo secundario','tipos.1',opts(D.types,f.tipos?.[1],'—'),'sel');
-    h+=`<label class="f">Objeto<span class="fx-box" style="margin:0;text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink)" data-c="eqItem"></span></label>`;
+    h+=`<div class="fdiv">Objeto equipado<div class="fx-box" data-c="eqItem"></div></div>`;
     h+=field('Profesión','profesion',f.profesion||'','txt');
     h+=field('Edad','edad',f.edad||'','txt');
     h+=`<label class="f">Dinero (₽)<span class="money"><input type="text" inputmode="text" data-f="dinero" value="${num(f.dinero)}" ${S.ro||!isMaster()?'disabled':''} title="Escribe un número, o +500 / −200 para sumar o restar" aria-label="Dinero en Pokepesos (admite +500 o −200)"><i aria-hidden="true">₽</i></span></label>`;
@@ -1405,8 +1435,9 @@ function onField(e){
     if(r&&packItems(it.obj)){ abrirPack(f,num(p.split('.')[1]),num(it.cant)||1); }
     else if(r){ const u=desempacar({obj:it.obj,cant:num(it.cant)||1,peso:typeof r[10]==='number'?r[10]:0,precio:typeof r[5]==='number'?r[5]:0,efecto:r[9]&&r[9]!=='-'?r[9]:''}); Object.assign(it,{obj:u.obj,cant:u.cant,peso:u.peso,precio:u.precio,efecto:u.efecto}); }
     else if(antes){ it.peso=0; it.precio=0; it.efecto=''; }
-    full=!!(r||antes); }
-  else if(/^mochila\.\d+\.eq$/.test(p)){ if(v) (f.mochila||[]).forEach(it=>{ if(it.eq===v) it.eq=''; }); setPath(f,p,v); full=true; }
+    if(r) delete it.gr; full=true; }
+  else if(/^mochila\.\d+\.gr$/.test(p)){ setPath(f,p,v); full=true; }
+  else if(/^mochila\.\d+\.cant$/.test(p)){ setPath(f,p,v); eqTrim(f.mochila[num(p.split('.')[1])]); full=true; }
   else if(p.startsWith('mochila.')){ setPath(f,p,v); fillMochila(); }
   else if(p.startsWith('tal.')||p==='cat'){ setPath(f,p,v); full=true; }
   else if(/^(defectos|meritos)\.\d+$/.test(p)){ v=v.trim(); const r=RASGOS.get(v); const want=p.startsWith('defectos')?'D':'M';
@@ -1753,7 +1784,7 @@ function visibleRefs(){
   return out;
 }
 const refName = r=>charName(r.f)+(r.src==='master'?' · Master':(S.players[r.uid]?' · '+S.players[r.uid].alias:''));
-const T = {vopen:{}, pq:'', useI:null, useT:'', useM:'', popen:'', pbuy:'', pbuyK:'', pbuyN:1, pfl:{e:null,g:'',min:'',max:'',rar:'',gas:'',ran:'',uso:''}, psort:{col:'',dir:0}, bfl:{e:'',g:'',rar:'',gas:''}, bsort:{col:'',dir:0}, hq:'', hfl:{g:'',a:'',d:''}, hsort:{col:'',dir:0}, rq:'', rfl:{t:'',c:'',a:'',v:''}, rsort:{col:'',dir:0}, atk:'', mv:'', ex:0, riv:[{k:'',t1:'',t2:'',vit:0,sab:0}], roll:null, ini:new Set(), tie:{}, q:'', fl:{niv:'',tipo:'',clase:'',atr:'',cat:'',con:''},
+const T = {vopen:{}, pq:'', useI:null, eqI:null, eqP:null, mdet:null, useT:'', useM:'', popen:'', pbuy:'', pbuyK:'', pbuyN:1, pfl:{e:null,g:'',min:'',max:'',rar:'',gas:'',ran:'',uso:''}, psort:{col:'',dir:0}, bfl:{e:'',g:'',rar:'',gas:''}, bsort:{col:'',dir:0}, hq:'', hfl:{g:'',a:'',d:''}, hsort:{col:'',dir:0}, rq:'', rfl:{t:'',c:'',a:'',v:''}, rsort:{col:'',dir:0}, atk:'', mv:'', ex:0, riv:[{k:'',t1:'',t2:'',vit:0,sab:0}], roll:null, ini:new Set(), tie:{}, q:'', fl:{niv:'',tipo:'',clase:'',atr:'',cat:'',con:''},
   dq:'', dfl:{tipo:'',region:'',rango:'',estado:'',pest:'todos',hab:'',habitat:'',cron:'',comp:'',color:'',etapa:'',bmin:'',bmax:''}, msort:{col:'',dir:0}, dpage:0, dsel:'', g:{especie:'',ent:'',rango:'',attrMode:'max',movMode:'max',t1:'',t2:'',region:'',habitat:'',cron:'',comp:'',color:'',hab:'',etapa:''}, gSave:false, gDest:'', gen:null, ge:{rango:'',t1:'',t2:'',habMode:'',hab:'',attr:'max',tal:'max',ras:'max',mov:'max'}, genE:null, kit:'', kitTo:new Set(), kitDel:false};
 /* ---------- Experiencia y Vínculo (Master): una fila por Entrenador En Mesa; el equipo se despliega entre filas ---------- */
 const EXP_DEF={exp:['Combate','Narración','Logro','Otros'],vin:['Interacción','Narración','Cuidado','Otros']};
@@ -2051,7 +2082,7 @@ function desempacar(o){ const r=preNombre(o.obj); const pk=r&&(D.packs||{})[r[3]
 /* Pack de oficio: D.packs[ID] = [ítem fijo, material, …] (nombres de la Tienda); cada uno entra por separado a la Mochila */
 function packItems(n){ const r=preNombre(n), pk=r&&(D.packs||{})[r[3]]; return pk&&typeof pk[0]==='string'?pk:null; }
 /* Separa n unidades de un pack que está en la fila i de la Mochila */
-function abrirPack(f,i,n){ const it=(f.mochila||[])[i], its=it&&packItems(it.obj); if(!its) return; const nom=it.obj, q=num(it.cant)-n; if(q>0) it.cant=q; else f.mochila.splice(i,1);
+function abrirPack(f,i,n){ const it=(f.mochila||[])[i], its=it&&packItems(it.obj); if(!its) return; const nom=it.obj, q=num(it.cant)-n; if(q>0){ it.cant=q; eqTrim(it); } else f.mochila.splice(i,1);
   T.useI=null; guardarEnMochila(f,{obj:nom,cant:n}); showBanner(`${nom}${n>1?` ×${n}`:''}: ${its.length} ítems en la Mochila.`); }
 function guardarEnMochila(f,o){ const its=packItems(o.obj);
   if(its){ for(const n of its) guardarEnMochila(f,kitItem(n,num(o.cant)||1)); return {...o,pack:its}; }
@@ -3062,7 +3093,7 @@ function doComandar(i){ const x=combatant(CBU.atk); if(!x||!canEditRef(x)||x.f.t
     if(o[4]==='obj'){ const dif=cmdDif(x); const ok=r!==1&&(r===20||tot>=dif.v);
       steps.push({k:ok?'ok':'ko',t:`${roll} contra ${dif.n} (${dif.v}) → ${ok?'éxito':'falla'}${r===20?' (20 natural)':r===1?' (1 natural)':''}`});
       const os=cmdObjetos(x), ob=os.find(q=>q.i===CBU.objI), dest=ob&&cmdObjDest(x,ob.spec).find(y=>y.key===CBU.objT);
-      if(ok&&ob&&dest){ let txt=''; const gasta=tf=>{ const it=(tf.mochila||[])[ob.i]; if(it){ it.cant=num(it.cant)-1; if(it.cant<=0) tf.mochila.splice(ob.i,1); } };
+      if(ok&&ob&&dest){ let txt=''; const gasta=tf=>{ const it=(tf.mochila||[])[ob.i]; if(it){ it.cant=num(it.cant)-1; eqTrim(it); if(it.cant<=0) tf.mochila.splice(ob.i,1); } };
         const nada=t=>/no tiene efecto/.test(t);
         if(dest.key===x.key) mutate(x.key,tf=>{ txt=aplicarObjeto(ob.spec,tf,''); if(!nada(txt)) gasta(tf); });
         else { txt=mutate(dest.key,pf=>aplicarObjeto(ob.spec,pf,'')); if(!nada(txt)) mutate(x.key,gasta); }
@@ -3076,7 +3107,7 @@ function doComandar(i){ const x=combatant(CBU.atk); if(!x||!canEditRef(x)||x.f.t
       else steps.push({k:'ko',t:'La Orden no se cumple.'});
       short=`${o[0]} (${charName(y.f)}): ${roll} vs ${dif.v} · ${ok?'éxito':'falla'}`; }
     else if(o[4]==='ball'){ if(!bl){ steps.push({k:'ko',t:'Elige una Ball de la Mochila y un objetivo.'}); short=`${o[0]}: sin Ball`; }
-      else { mutate(x.key,tf=>{ const it=(tf.mochila||[])[bl.ob.i]; if(it){ it.cant=num(it.cant)-1; if(it.cant<=0) tf.mochila.splice(bl.ob.i,1); } });
+      else { mutate(x.key,tf=>{ const it=(tf.mochila||[])[bl.ob.i]; if(it){ it.cant=num(it.cant)-1; eqTrim(it); if(it.cant<=0) tf.mochila.splice(bl.ob.i,1); } });
         steps.push({k:'',t:roll}); steps.push({k:'ok',t:`Gasta 1 ${bl.ob.it.obj}.${bl.segura?' Captura segura.':''} El Master define si la captura prospera.`});
         short=`${o[0]} (${bl.ob.it.obj}): ${roll}`; } }
     else { steps.push({k:'',t:roll}); steps.push({k:'fx',t:o[3]}); short=`${o[0]}: ${roll}`; } }
@@ -4086,7 +4117,17 @@ document.addEventListener('click',async e=>{
   else if(act==='evade'&&S.cur&&!S.ro){ const L=CB.last; const ev=doEvade(S.open,S.cur,a.dataset.k,L?{d100:L.d100,mv:L.mv,by:L.by}:null); if(ev.crit){ const k=refKey(S.open); if(inCombat(k)) ev.txt+=' · '+esquivaCritica(k); } renderSheet(); openRP({kind:'res',title:a.dataset.k==='esq'?'Esquiva':'Temple',res:{v:ev.r,cls:ev.ok?'ok':'ko',html:esc(ev.txt)}}); }
   else if(act==='addItem'&&S.cur&&!S.ro&&!lockJug(S.cur)){ (S.cur.mochila ||= []).push({obj:'',eq:'',cant:1,peso:0,precio:0,efecto:''}); commit(true); }
   else if(act==='mochUso'&&S.cur&&!S.ro){ const i=num(a.dataset.i), on=!(S.cur.mochila[i]||{}).uso; (S.cur.mochila||[]).forEach((it,j)=>{ if(j===i&&on) it.uso=true; else delete it.uso; }); commit(true); }
-  else if(act==='rmItem'&&S.cur&&!S.ro){ S.cur.mochila.splice(num(a.dataset.i),1); commit(true); }
+  else if(act==='mochDet'){ const i=num(a.dataset.i); T.mdet=T.mdet===i?null:i; renderSheet(); }
+  else if(act==='eqPan'){ const i=num(a.dataset.i); T.eqI=T.eqI===i?null:i; T.useI=null; renderSheet(); }
+  else if(act==='eqTog'&&S.cur&&!S.ro){ const i=num(a.dataset.i), id=a.dataset.h, it=(S.cur.mochila||[])[i]; if(!it) return;
+    if(eqHas(it,id)) eqQuita(it,id); else { const av=equipar(S.cur,eqPort(S.open,S.cur),i,id); if(av===null){ showBanner(`No quedan unidades libres de ${it.obj}. Quítaselo primero a alguien.`); return; } if(av) showBanner(av); }
+    commit(true); }
+  else if(act==='eqOpen'&&S.cur&&!S.ro){ T.eqP=T.eqP===S.open.id?null:S.open.id; fillComputed(); }
+  else if(act==='eqPick'&&S.cur&&!S.ro){ const tr=trainerOf(S.cur); if(!tr) return; const yo=S.cur.tipo==='E', id=yo?'E':S.open.id, i=num(a.dataset.i), tf=yo?S.cur:structuredClone(tr.f); T.eqP=null;
+    if(i<0) (tf.mochila||[]).forEach(x=>eqQuita(x,id));
+    else { const x=(tf.mochila||[])[i], av=x&&x.obj===a.dataset.n?equipar(tf,eqPort(tr.ref,tf),i,id,a.dataset.de):null; if(av===null){ showBanner('La Mochila cambió. Elige de nuevo.'); fillComputed(); return; } if(av) showBanner(av); }
+    if(yo) commit(true); else { saveFicha(tr.ref,tf); renderSheet(); } }
+  else if(act==='rmItem'&&S.cur&&!S.ro){ T.eqI=T.useI=T.mdet=null; S.cur.mochila.splice(num(a.dataset.i),1); commit(true); }
   else if(act==='rmRoll'){ delRoll(a.dataset.u,num(a.dataset.ts)); }
   else if(act==='clearRolls'){ const c=$('#clrConfirm'); if(c) c.innerHTML='<button class="btn sm danger" data-act="clearYes">Sí, vaciar</button> <button class="btn sm" data-act="clearNo">Cancelar</button>'; }
   else if(act==='clearNo'){ const c=$('#clrConfirm'); if(c) c.innerHTML=''; }
@@ -4096,7 +4137,7 @@ document.addEventListener('click',async e=>{
     c.innerHTML=`<select id="copyMesaSel" class="btn" aria-label="Campaña de destino">${ms.map(x=>`<option value="${num(x.id)}"${num(x.id)===MESA?' selected':''}>${esc(x.nombre)}${num(x.id)===MESA?' (esta mesa)':''}</option>`).join('')}</select><button class="btn pri" data-act="copyYes">Confirmar</button><button class="btn" data-act="copyNo">Cancelar</button>`; }
   else if(act==='buyYes'){ comprar(a.dataset.id); }
   else if(act==='openPack'&&S.cur&&!S.ro){ abrirPack(S.cur,num(a.dataset.i),1); commit(true); }
-  else if(act==='useOpen'){ const i=num(a.dataset.i); T.useI=T.useI===i?null:i; T.useM=''; renderSheet(); }
+  else if(act==='useOpen'){ const i=num(a.dataset.i); T.useI=T.useI===i?null:i; T.eqI=null; T.useM=''; renderSheet(); }
   else if(act==='useT'){ T.useT=a.dataset.t; T.useM=''; renderSheet(); }
   else if(act==='useNo'){ T.useI=null; renderSheet(); }
   else if(act==='useYes'){ const mvSel=$('#useM'); usarObjeto(num(a.dataset.i),T.useT,mvSel?mvSel.value:''); }
@@ -4173,7 +4214,7 @@ async function releasePokemon(){
     await S.db.doc(pathOf(from)).delete(); delLocal(from);
     if(isMaster()) putF(to,f);
     if(oldTr){ const tref={src:'jug',uid:from.uid,id:oldTr}; const tf=getF(tref);
-      if(tf&&(tf.mochila||[]).some(it=>it.eq===from.id)){ const t2=structuredClone(tf); t2.mochila.forEach(it=>{ if(it.eq===from.id) it.eq=''; }); putF(tref,t2); await S.db.doc(pathOf(tref)).set(t2); } }
+      if(tf&&(tf.mochila||[]).some(it=>eqHas(it,from.id))){ const t2=structuredClone(tf); t2.mochila.forEach(it=>eqQuita(it,from.id)); putF(tref,t2); await S.db.doc(pathOf(tref)).set(t2); } }
     logRoll(charName(f),'Fue liberado',null);
     setStatus('Guardado'); S.open=null; S.cur=null; render();
   }catch(e){ onWriteError(e); showBanner('No se pudo liberar: solo quien tiene permiso de edición en la app puede pasar Pokémon a los Salvajes del Master.'); }
