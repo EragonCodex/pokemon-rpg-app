@@ -553,3 +553,6 @@ body.incog{--bg:#2a1a42;--panel:#34225a;--sunk:#3d2a68;--ink:#f3eeff;--muted:#c7
 .emopanel .emogrid button{border:0;background:none;font-size:20px;cursor:pointer;padding:4px 0;border-radius:6px}
 .emopanel .emogrid button:hover,.emopanel .emogrid button:focus-visible{background:var(--sunk)}
 .fmtbar .btn.on{background:var(--sunk);box-shadow:inset 0 0 0 2px var(--accent,#4c9ef5)}
+/* Mochila: asa más grande para arrastrar */
+table.moch td .grip{width:26px;height:34px;font-size:16px}
+@media (pointer:coarse){table.moch td .grip{width:34px;height:40px}}

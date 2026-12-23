@@ -935,15 +935,22 @@ function groupHTML(pool,scope='mis'){
 let DRAG=null, DRAG_END=0;
 function sortByOrder(list,scope,idOf){ const o=loadOrder(scope); const pos=x=>{ const i=o.indexOf(idOf(x)); return i<0?1e9:i; }; return list.map((x,i)=>[x,i]).sort((a,b)=>pos(a[0])-pos(b[0])||a[1]-b[1]).map(a=>a[0]); }
 document.addEventListener('pointerdown',e=>{ const g=e.target.closest('[data-grip]'); if(!g||(e.button!==undefined&&e.button>0)) return; const el=g.closest('.ditem'); const box=el&&el.parentElement; if(!el||!box||!box.classList.contains('dlist')) return;
-  e.preventDefault(); DRAG={el,box,id:e.pointerId,moved:false}; el.classList.add('dragging'); document.body.classList.add('is-dragging'); });
-window.addEventListener('pointermove',e=>{ if(!DRAG||e.pointerId!==DRAG.id) return; e.preventDefault();
-  const sibs=[...DRAG.box.children].filter(x=>x!==DRAG.el&&x.classList.contains('ditem'));
-  const after=sibs.find(x=>{ const r=x.getBoundingClientRect(); return e.clientY<r.top+r.height/2; });
-  const ref=after||null; if(DRAG.el.nextElementSibling!==ref||(!ref&&DRAG.box.lastElementChild!==DRAG.el)){ DRAG.box.insertBefore(DRAG.el,ref); DRAG.moved=true; } },{passive:false});
-function endDrag(e){ if(!DRAG||e.pointerId!==DRAG.id) return; const {el,box,moved}=DRAG; DRAG=null; el.classList.remove('dragging'); document.body.classList.remove('is-dragging'); DRAG_END=Date.now();
-  if(box.dataset.scope==='moch'){ if(moved) moverMochila([...box.children].filter(x=>x.classList.contains('ditem')).map(x=>num(x.dataset.drag))); return; }
-  if(moved) saveOrder(box.dataset.scope,[...box.children].filter(x=>x.classList.contains('ditem')).map(x=>x.dataset.drag)); renderList(); }
-window.addEventListener('pointerup',endDrag); window.addEventListener('pointercancel',endDrag);
+  e.preventDefault(); DRAG={el,box,id:e.pointerId,moved:false,y:e.clientY,late:false}; el.classList.add('dragging'); document.body.classList.add('is-dragging'); requestAnimationFrame(dragScroll); });
+function dragPlace(){ const y=DRAG.y; const sibs=[...DRAG.box.children].filter(x=>x!==DRAG.el&&x.classList.contains('ditem'));
+  const ref=sibs.find(x=>{ const r=x.getBoundingClientRect(); return y<r.top+r.height/2; })||null;
+  if(DRAG.el.nextElementSibling!==ref||(!ref&&DRAG.box.lastElementChild!==DRAG.el)){ DRAG.box.insertBefore(DRAG.el,ref); DRAG.moved=true; } }
+/* Cerca del borde de arriba o de abajo, la página se desplaza sola mientras se arrastra */
+function dragScroll(){ if(!DRAG) return; const top=Math.max(0,...[...document.querySelectorAll('header')].filter(h=>/sticky|fixed/.test(getComputedStyle(h).position)).map(h=>h.getBoundingClientRect().bottom))+56, bot=innerHeight-56, y=DRAG.y;
+  const v=y<top?-Math.min(16,3+(top-y)/5):y>bot?Math.min(16,3+(y-bot)/5):0; if(v&&DRAG.moved){ let c=DRAG.box.parentElement; while(c&&c!==document.body&&!(c.scrollHeight>c.clientHeight+1&&/auto|scroll/.test(getComputedStyle(c).overflowY))) c=c.parentElement; (c&&c!==document.body?c:window).scrollBy(0,v); dragPlace(); }
+  requestAnimationFrame(dragScroll); }
+window.addEventListener('pointermove',e=>{ if(!DRAG||e.pointerId!==DRAG.id) return; if(e.pointerType==='mouse'&&!e.buttons){ endDrag(e); return; } e.preventDefault(); DRAG.y=e.clientY; dragPlace(); },{passive:false});
+function endDrag(e){ if(!DRAG||e.pointerId!==DRAG.id) return; const {el,box,moved,late}=DRAG; DRAG=null; el.classList.remove('dragging'); document.body.classList.remove('is-dragging'); DRAG_END=Date.now();
+  if(box.dataset.scope==='moch'){ const orden=[...box.children].filter(x=>x.classList.contains('ditem')).map(x=>num(x.dataset.drag));
+    if(late&&S.open&&S.cur){ const f=getF(S.open), path=pathOf(S.open), ids=m=>JSON.stringify((m||[]).map(it=>it.obj)); /* llegó algo mientras se arrastraba: se ordena sobre lo último guardado */
+      if(f&&!pend[path]&&!inflight[path]){ const igual=ids(f.mochila)===ids(S.cur.mochila); S.cur=structuredClone(f); if(!igual){ if(moved) showBanner('La Mochila cambió mientras la ordenabas. Inténtalo de nuevo.'); render(); return; } } }
+    if(moved) moverMochila(orden); if(late) onRemote(); return; }
+  if(moved) saveOrder(box.dataset.scope,[...box.children].filter(x=>x.classList.contains('ditem')).map(x=>x.dataset.drag)); if(late) onRemote(); else renderList(); }
+window.addEventListener('pointerup',endDrag); window.addEventListener('pointercancel',endDrag); window.addEventListener('blur',()=>{ if(DRAG) endDrag({pointerId:DRAG.id}); });
 /* tocar el asa no abre ni pliega nada */
 /* menú del perfil: nombre, foto y mesa */
 document.addEventListener('click',e=>{ const m=$('#whoMenu'); if(!m) return; const b=e.target.closest('#whoBtn');
@@ -1034,6 +1041,7 @@ function field(lbl,path,val,kind,extra=''){
   return `<label class="f">${lbl}<input data-f="${path}" ${kind==='num'?'type="number"':kind==='date'?'type="date"':''} value="${esc(val)}" ${extra} ${dis}></label>`;
 }
 function renderSheet(){
+  if(DRAG){ DRAG.late=true; return; }
   const el=$('#sheet'); cbTint();
   if(S.view==='tools'){ el.innerHTML=renderTool(); bindTool(); return; }
   if(S.view==='glos'){ el.innerHTML=glosHTML(); return; }
@@ -4184,6 +4192,7 @@ function safeSheet(){ if(!busy()) renderSheet(); }
 function missingSpecies(){ const all=[...Object.values(S.fichas).flatMap(o=>Object.values(o)),...Object.values(S.master),...Object.values(CB.snaps||{}),...Object.values(CN.snaps||{}).flatMap(s=>Object.values((s||{}).team||{}))];
   return all.some(f=>f&&f.especie&&!(dexById.get(f.especie)||[])[1]); }
 function onRemote(){
+  if(DRAG){ DRAG.late=true; return; } /* no redibujar mientras se arrastra: se hace al soltar */
   if(missingSpecies()) reloadEspecies();
   if(S.view==='tools'||S.view==='glos'||S.view==='combate'||S.view==='concurso'){ renderList(); if(S.view==='combate'||S.view==='concurso'||S.view==='tools'&&S.tool!=='mov') safeSheet(); return; }
   if(S.open&&S.open.src!=='hist'){ const f=getF(S.open); const path=pathOf(S.open);
