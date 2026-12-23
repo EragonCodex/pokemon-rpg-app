@@ -1209,21 +1209,43 @@ function visHTML(f,isBit){
 /* Formato de notas: **negrita** y *cursiva* se ven formateados mientras escribes (capa de vista sobre el cuadro); emojis en un panel flotante */
 const EMO_DATA=['😀 cara sonrisa feliz risa','😂 risa llorar reir','😍 amor ojos corazon','🥺 pena ruego suplica','😎 gafas cool','🤔 pensar duda','😱 miedo grito sorpresa','😡 enojo rabia','😢 llorar triste pena','😭 llanto triste','😴 dormir sueño','🤩 emocion estrella','😇 angel inocente','😈 diablo travieso','🤗 abrazo','🙄 ojos rodar','😏 picaro','😬 nervioso mueca','🥳 fiesta celebrar','😤 orgullo bufido','👍 ok bien pulgar','👎 mal pulgar','👏 aplausos','🙏 gracias rezar','💪 fuerza musculo','👀 ojos mirar','🤝 acuerdo trato','✌️ paz victoria','👋 hola adios saludo','❤️ corazon amor','🧡 corazon naranja','💛 corazon amarillo','💚 corazon verde','💙 corazon azul','💜 corazon morado','🖤 corazon negro','💔 corazon roto','💕 corazones amor','✨ brillo magia','🌟 estrella brillo','⭐ estrella','🔥 fuego llama','⚡ rayo electricidad','💧 agua gota','🌊 ola mar','🍃 hoja viento','🌱 planta brote','🌳 arbol bosque','🌸 flor sakura','🌹 rosa flor amor','🌙 luna noche','☀️ sol dia','⛅ nube clima','❄️ nieve hielo frio','🌈 arcoiris','💤 dormir zzz','🎉 fiesta confeti','🎁 regalo','🏆 trofeo victoria','🥇 oro primero','💎 diamante gema','🔮 bola magia cristal','📜 pergamino carta','📖 libro leer','✉️ carta correo','🗝️ llave','⚔️ espada batalla','🛡️ escudo','🏹 arco flecha','🧭 brujula','🗺️ mapa','🏰 castillo','⛺ campamento tienda','🍎 manzana','🍓 fresa','🍕 pizza','🍪 galleta','☕ cafe','🍵 te','🧃 jugo','🍯 miel','🥚 huevo','🐶 perro','🐱 gato','🐭 raton','🐰 conejo','🦊 zorro','🐻 oso','🐼 panda','🐸 rana','🐵 mono','🐔 pollo','🐧 pinguino','🐢 tortuga','🐍 serpiente','🐙 pulpo','🐬 delfin','🦋 mariposa','🐝 abeja','🐞 mariquita','🦉 buho','🦄 unicornio','🐉 dragon','🐾 huellas','⚽ futbol','🎮 videojuego','🎵 musica nota','🎶 musica notas','📷 foto camara','💡 idea bombilla','📌 chincheta','✅ listo check','❌ no cruz','⚠️ advertencia','❓ pregunta','❗ importante','💬 chat mensaje','🕰️ reloj tiempo','⏳ espera arena','🔒 candado cerrado','🔓 candado abierto','💰 dinero bolsa','🪙 moneda','🎲 dado','🃏 carta comodin']
 .map(x=>{ const i=x.indexOf(' '); return {e:x.slice(0,i), k:x.slice(i+1).toLowerCase()}; });
-function mdMirror(t){ const h=esc(t||'').replace(/\*\*(?=[^*\s])([^*\n]+?)\*\*|\*(?=[^*\s])([^*\n]+?)\*/g,(m,b,i)=> b!==undefined?`<span class="mk">**</span><b>${b}</b><span class="mk">**</span>`:`<span class="mk">*</span><i>${i}</i><span class="mk">*</span>`); return h+'\u200b'; }
+/* Editor de notas tipo chat: el texto se escribe con formato. Al cerrar **x** o *x* se convierte en negrita o cursiva.
+   El texto en formato simple vive en un campo oculto (data-f="texto") para guardarlo como siempre. */
+function mdHTML(t){ return esc(t||'').replace(/\*\*(?=[^*\s])([^*\n]+?)\*\*|\*(?=[^*\s])([^*\n]+?)\*/g,(m,b,i)=> b!==undefined?`<b>${b}</b>`:`<i>${i}</i>`).replace(/\n/g,'<br>'); }
+function rteSer(n){ let out=''; n.childNodes.forEach(c=>{
+  if(c.nodeType===3){ out+=c.nodeValue.replace(/\u200b/g,''); return; }
+  const t=c.nodeName; if(t==='BR'){ out+='\n'; return; }
+  const inner=rteSer(c);
+  if(t==='B'||t==='STRONG'){ if(inner) out+='**'+inner+'**'; }
+  else if(t==='I'||t==='EM'){ if(inner) out+='*'+inner+'*'; }
+  else if(t==='DIV'||t==='P'){ if(out&&!out.endsWith('\n')) out+='\n'; out+=inner; if(c.nextSibling) out+='\n'; }
+  else out+=inner; }); return out; }
+const curRTE=()=>document.querySelector('#sheet .rte');
+function rteSync(rte){ const ta=rte&&rte.parentElement.querySelector('textarea[data-f="texto"]'); if(ta) ta.value=rteSer(rte); }
+function rteSave(rte){ rteSync(rte); const ta=rte&&rte.parentElement.querySelector('textarea[data-f="texto"]'); if(ta) ta.dispatchEvent(new Event('change',{bubbles:true})); }
+/* Convierte **x** o *x* recién cerrados en el texto junto al cursor */
+function rteConvert(rte){ const sel=getSelection(); if(!sel.rangeCount||!sel.isCollapsed) return; const node=sel.anchorNode; if(!node||node.nodeType!==3||!rte.contains(node)) return;
+  const off=sel.anchorOffset, before=node.nodeValue.slice(0,off); let tag='b', m=/\*\*([^*\n]+)\*\*$/.exec(before);
+  if(!m){ m=/(^|[^*])\*([^*\n]+)\*$/.exec(before); tag='i'; if(!m) return; }
+  const inner=tag==='b'?m[1]:m[2]; const markerStart=off-m[0].length+(tag==='i'?m[1].length:0);
+  const pre=document.createTextNode(node.nodeValue.slice(0,markerStart)), el=document.createElement(tag), post=document.createTextNode('\u200b'+node.nodeValue.slice(off));
+  el.textContent=inner; const par=node.parentNode; par.insertBefore(pre,node); par.insertBefore(el,node); par.insertBefore(post,node); par.removeChild(node);
+  const r=document.createRange(); r.setStart(post,1); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); }
 function fmtBar(){ return `<div class="fmtbar" role="toolbar" aria-label="Formato del texto"><button type="button" class="btn sm" data-fmt="b" title="Negrita" aria-label="Negrita"><b>B</b></button><button type="button" class="btn sm" data-fmt="i" title="Cursiva" aria-label="Cursiva"><i>I</i></button><button type="button" class="btn sm" data-fmt="emo" title="Emojis" aria-label="Emojis" aria-expanded="false">😀</button></div>`; }
-const curTA=()=>document.querySelector('#sheet textarea.fmtta');
-function syncMirror(ta){ const m=ta&&ta.parentElement.querySelector('.fmtmirror'); if(m){ m.innerHTML=mdMirror(ta.value); m.scrollTop=ta.scrollTop; } }
-let EMO_SEL=null, EMO_DIRTY=false;
+function wrapSel(tag){ const rte=curRTE(); if(!rte) return; rte.focus(); const sel=getSelection(); let r=sel.rangeCount?sel.getRangeAt(0):null;
+  if(!r||!rte.contains(r.commonAncestorContainer)){ r=document.createRange(); r.selectNodeContents(rte); r.collapse(false); }
+  const el=document.createElement(tag); if(r.collapsed) el.textContent='texto'; else el.appendChild(r.extractContents());
+  r.insertNode(el); const nr=document.createRange(); nr.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(nr); rteSync(rte); }
+let EMO_RANGE=null, EMO_DIRTY=false;
 function recentEmo(){ try{ return JSON.parse(localStorage.getItem('pkrpg.emoRec')||'[]'); }catch(_){ return []; } }
 function addRecentEmo(e){ const r=[e,...recentEmo().filter(x=>x!==e)].slice(0,16); try{ localStorage.setItem('pkrpg.emoRec',JSON.stringify(r)); }catch(_){} }
 function emoGridHTML(list){ return list.map(x=>`<button type="button" data-pick="${x}" aria-label="Insertar ${x}">${x}</button>`).join(''); }
 function renderEmoPanel(){ const p=$('#emoPanel'); if(!p) return; const q=(p.querySelector('#emoSearch').value||'').trim().toLowerCase();
-  const rec=recentEmo(); const recBox=p.querySelector('#emoRecBox');
-  recBox.hidden=!!q||!rec.length; p.querySelector('#emoRec').innerHTML=emoGridHTML(rec);
+  const rec=recentEmo(); p.querySelector('#emoRecBox').hidden=!!q||!rec.length; p.querySelector('#emoRec').innerHTML=emoGridHTML(rec);
   const all=q?EMO_DATA.filter(x=>x.k.includes(q)||x.e===q).map(x=>x.e):EMO_DATA.map(x=>x.e);
   p.querySelector('#emoAll').innerHTML=emoGridHTML(all)||'<p class="note">Sin resultados</p>'; }
-function openEmoPanel(btn){ closeEmoPanel(); const ta=curTA(); if(!ta) return;
-  EMO_SEL={st:ta.selectionStart,en:ta.selectionEnd}; EMO_DIRTY=false;
+function openEmoPanel(btn){ closeEmoPanel(); const rte=curRTE(); if(!rte) return;
+  const sel=getSelection(); EMO_RANGE=(sel.rangeCount&&rte.contains(sel.anchorNode))?sel.getRangeAt(0).cloneRange():(()=>{ const r=document.createRange(); r.selectNodeContents(rte); r.collapse(false); return r; })(); EMO_DIRTY=false;
   const p=document.createElement('div'); p.id='emoPanel'; p.className='emopanel'; p.setAttribute('role','dialog'); p.setAttribute('aria-label','Emojis');
   p.innerHTML=`<input id="emoSearch" type="search" placeholder="Buscar emojis" aria-label="Buscar emojis"><div id="emoRecBox"><div class="emolabel">Recientes</div><div class="emogrid" id="emoRec"></div></div><div class="emolabel">Todos</div><div class="emogrid" id="emoAll"></div>`;
   document.body.appendChild(p); btn.setAttribute('aria-expanded','true');
@@ -1231,23 +1253,21 @@ function openEmoPanel(btn){ closeEmoPanel(); const ta=curTA(); if(!ta) return;
   const h=p.offsetHeight; p.style.top=(r.bottom+6+h>innerHeight?Math.max(8,r.top-h-6):r.bottom+6)+'px';
   renderEmoPanel(); p.querySelector('#emoSearch').focus(); }
 function closeEmoPanel(){ const p=$('#emoPanel'); if(!p) return; p.remove(); document.querySelectorAll('[data-fmt="emo"]').forEach(b=>b.setAttribute('aria-expanded','false'));
-  if(EMO_DIRTY){ EMO_DIRTY=false; const ta=curTA(); if(ta) ta.dispatchEvent(new Event('change',{bubbles:true})); } }
-function insertEmoji(e){ const ta=curTA(); if(!ta||ta.disabled||!EMO_SEL) return; const v=ta.value; const st=Math.min(EMO_SEL.st,v.length), en=Math.min(EMO_SEL.en,v.length);
-  ta.value=v.slice(0,st)+e+v.slice(en); const pos=st+e.length; EMO_SEL={st:pos,en:pos}; EMO_DIRTY=true; syncMirror(ta); addRecentEmo(e); ta.focus(); ta.setSelectionRange(pos,pos); renderEmoPanel(); }
-document.addEventListener('input',e=>{ if(e.target.id==='emoSearch') return renderEmoPanel(); if(e.target.classList&&e.target.classList.contains('fmtta')) syncMirror(e.target); });
-document.addEventListener('scroll',e=>{ if(e.target.classList&&e.target.classList.contains('fmtta')){ const m=e.target.parentElement.querySelector('.fmtmirror'); if(m) m.scrollTop=e.target.scrollTop; } },true);
-document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('#emoPanel')) closeEmoPanel(); });
+  if(EMO_DIRTY){ EMO_DIRTY=false; rteSave(curRTE()); } }
+function insertEmoji(e){ const rte=curRTE(); if(!rte||!EMO_RANGE) return; rte.focus(); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(EMO_RANGE);
+  document.execCommand('insertText',false,e); EMO_RANGE=sel.getRangeAt(0).cloneRange(); EMO_DIRTY=true; rteSync(rte); addRecentEmo(e); renderEmoPanel(); }
+document.addEventListener('mousedown',e=>{ if(e.target.closest('[data-fmt],[data-pick]')) e.preventDefault(); });
+document.addEventListener('input',e=>{ if(e.target.id==='emoSearch') return renderEmoPanel(); const rte=e.target.closest&&e.target.closest('.rte'); if(!rte) return; if(e.inputType==='insertText') rteConvert(rte); rteSync(rte); });
+document.addEventListener('focusout',e=>{ const rte=e.target.closest&&e.target.closest('.rte'); if(!rte) return; if($('#emoPanel')) rteSync(rte); else rteSave(rte); },true);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('#emoPanel')) return closeEmoPanel(); const rte=e.target.closest&&e.target.closest('.rte'); if(rte&&e.key==='Enter'){ e.preventDefault(); document.execCommand('insertLineBreak'); } });
+document.addEventListener('paste',e=>{ const rte=e.target.closest&&e.target.closest('.rte'); if(!rte) return; e.preventDefault(); const t=(e.clipboardData||window.clipboardData).getData('text/plain');
+  t.split('\n').forEach((line,i)=>{ if(i) document.execCommand('insertLineBreak'); if(line) document.execCommand('insertText',false,line); }); });
 document.addEventListener('click',e=>{
   const pick=e.target.closest('[data-pick]'); if(pick&&$('#emoPanel')&&$('#emoPanel').contains(pick)){ insertEmoji(pick.dataset.pick); return; }
   const b=e.target.closest('[data-fmt]');
-  if(b&&e.target.closest('#sheet')){
-    const k=b.dataset.fmt;
+  if(b&&e.target.closest('#sheet')){ const k=b.dataset.fmt;
     if(k==='emo'){ $('#emoPanel')?closeEmoPanel():openEmoPanel(b); return; }
-    const ta=curTA(); if(!ta||ta.disabled) return;
-    const st=ta.selectionStart, en=ta.selectionEnd, v=ta.value; const mk=k==='b'?'**':'*'; const sel=v.slice(st,en)||'texto';
-    ta.value=v.slice(0,st)+mk+sel+mk+v.slice(en); const a=st+mk.length, z=a+sel.length;
-    ta.focus(); ta.setSelectionRange(a,z); syncMirror(ta); ta.dispatchEvent(new Event('change',{bubbles:true})); return;
-  }
+    if(k==='b') wrapSel('b'); else if(k==='i') wrapSel('i'); return; }
   if($('#emoPanel')&&!e.target.closest('#emoPanel')&&!e.target.closest('[data-fmt="emo"]')) closeEmoPanel();
 });
 function noteHTML(f){
@@ -1255,7 +1275,7 @@ function noteHTML(f){
   return `<div class="card"><div class="kind">${isBit?'Bitácora del Master':'Nota de '+esc(S.players[S.open.uid]?.alias||'jugador')}${S.ro?' · solo lectura':''}</div>
     <div class="headline"><input class="name" data-f="titulo" value="${esc(f.titulo||'')}" placeholder="Título" aria-label="Título" ${S.ro?'disabled':''}>${!isBit&&!S.ro?'<button class="btn sm" data-act="avisar" title="Resalta la nota en la lista de los jugadores que elijas hasta que la abran">🔔 Avisar</button>':''}</div>
     <div class="grid g3" style="margin-top:12px">${field('Fecha','fecha',f.fecha||'','date')}${isBit?field('Tipo','clase',opts(['Sesión','Nota','Trama','Lugar','Personaje'],f.clase||'Sesión'),'sel'):''}<label class="f">Carpeta<input data-f="carpeta" list="dl-nfold" value="${esc(f.carpeta||'')}" placeholder="Sin carpeta" ${S.ro?'disabled':''} title="Agrupa la entrada en esa carpeta; vacío la deja suelta"></label></div>
-    <div style="margin-top:10px"><label class="f">Texto<div class="fmtwrap"><div class="fmtmirror" aria-hidden="true">${mdMirror(f.texto)}</div><textarea class="fmtta" data-f="texto" rows="16" ${S.ro?'disabled':''} aria-label="Texto">${esc(f.texto||'')}</textarea></div></label>${S.ro?'':fmtBar()}</div>
+    <div style="margin-top:10px"><div class="rte-wrap"><span>Texto</span><div class="rte" contenteditable="${S.ro?'false':'true'}" role="textbox" aria-multiline="true" aria-label="Texto" spellcheck="true">${mdHTML(f.texto)}</div><textarea data-f="texto" hidden>${esc(f.texto||'')}</textarea></div>${S.ro?'':fmtBar()}</div>
     ${visHTML(f,isBit)}</div>
     ${S.ro||(!isBit&&S.open.uid!==S.uid&&!isMaster())?'':`<div class="row"><button class="btn danger" data-act="del">Borrar</button><span id="delConfirm"></span></div>`}`;
 }
@@ -4118,7 +4138,7 @@ function buildFolderList(){ mkDL('dl-fold',[...new Set(Object.values(S.master).m
 buildDexList(); mkDL('dl-atk',D.atk.map(a=>a[1])); mkDL('dl-hab',D.hab.map(h=>h[0])); mkDL('dl-def',(D.rasgos||[]).filter(r=>r[1]==='D').map(r=>r[0])); mkDL('dl-mer',(D.rasgos||[]).filter(r=>r[1]==='M').map(r=>r[0])); mkDL('dl-tipos',D.types);
 
 /* ---------- conexión ---------- */
-function busy(){ const a=document.activeElement; return !!(a&&a.closest&&a.closest('#sheet')&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)); }
+function busy(){ const a=document.activeElement; return !!(a&&a.closest&&a.closest('#sheet')&&(/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)||a.isContentEditable)); }
 function safeSheet(){ if(!busy()) renderSheet(); }
 function missingSpecies(){ const all=[...Object.values(S.fichas).flatMap(o=>Object.values(o)),...Object.values(S.master),...Object.values(CB.snaps||{}),...Object.values(CN.snaps||{}).flatMap(s=>Object.values((s||{}).team||{}))];
   return all.some(f=>f&&f.especie&&!(dexById.get(f.especie)||[])[1]); }
