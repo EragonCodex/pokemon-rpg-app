@@ -542,7 +542,8 @@ body.incog{--bg:#2a1a42;--panel:#34225a;--sunk:#3d2a68;--ink:#f3eeff;--muted:#c7
 .fmtwrap .fmtmirror{position:absolute;inset:0;z-index:0;background:var(--sunk);color:var(--ink);white-space:pre-wrap;overflow-wrap:break-word;overflow:hidden;pointer-events:none;resize:none}
 .fmtwrap textarea.fmtta,.fmtwrap textarea.fmtta:disabled{position:relative;z-index:1;background:transparent;color:transparent;caret-color:var(--ink);text-transform:none;letter-spacing:0}
 .fmtwrap textarea.fmtta:disabled{-webkit-text-fill-color:transparent;opacity:1}
-.fmtmirror .mk{opacity:.35}
+.fmtmirror .mk{color:transparent}
+.fmtmirror b{font-weight:400;text-shadow:.45px 0 currentColor,-.45px 0 currentColor}
 .fmtbar{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
 .fmtbar .btn.sm{min-width:32px}
 /* Panel flotante de emojis */
