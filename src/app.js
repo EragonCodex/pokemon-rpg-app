@@ -284,7 +284,9 @@ function usarObjeto(i,tid,mv){ const ref=S.open, f=structuredClone(S.cur); const
   else { const k=refKey(obj.ref); if(inCombat(k)) txt=mutate(k,pf=>aplicarObjeto(spec,pf,mv)); else { const pf=structuredClone(obj.f); txt=aplicarObjeto(spec,pf,mv); saveFicha(obj.ref,pf); } }
   if(/no tiene efecto|Elige un movimiento/.test(txt)){ showBanner(txt); return; }
   it.cant=num(it.cant)-1; if(it.cant<=0){ f.mochila.splice(i,1); }
-  saveFicha(ref,f); logRoll(charName(f),`Usa ${spec.n}: ${txt}`,null); showBanner(`${spec.n}: ${txt}`); T.useI=null; renderSheet(); }
+  saveFicha(ref,f); logRoll(charName(f),`Usa ${spec.n}: ${txt}`,null); if(spec.fx.expVinc&&obj.id!=='E') logBitVinculo(obj,txt); showBanner(`${spec.n}: ${txt}`); T.useI=null; renderSheet(); }
+/* Un objeto que cambia Exp. Vínculo deja una nota en la Bitácora (misma forma que la Herramienta Experiencia), sin abrirla */
+function logBitVinculo(obj,txt){ if(!S.canWrite||!S.db) return; const hoy=new Date().toISOString().slice(0,10); const f={autor:S.uid,vis:'todos',titulo:`Exp. Vínculo · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:`${charName(obj.f)} — ${txt}`,creado:new Date().toISOString()}; const r={src:'bit',uid:null,id:newId()}; putF(r,f); S.db.doc(pathOf(r)).set(f).catch(e=>onWriteError(e)); }
 function usoHTML(i,it,span){ const spec=usoDe(it.obj); const objs=usoObjetivos(spec,S.open,S.cur); if(!objs.some(o=>o.id===T.useT)) T.useT=(objs[0]||{}).id||'';
   const sel=objs.find(o=>o.id===T.useT); const mvs=spec.fx.movRep&&sel?(sel.f.moves||[]).map(id=>atkById.get(id)).filter(Boolean):[];
   return `<tr class="fx"><td colspan="${span}"><div class="row usepanel">
@@ -1069,8 +1071,8 @@ function renderSheet(){
     h+=`<div class="fstack">${f.entrenador? `<label class="f">Objeto<span class="fx-box" style="margin:0;text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink)" data-c="eqItem"></span></label>` : field('Objeto','objeto',f.objeto||'','txt')}<div class="note tmov" data-c="tmov"></div></div>`;
     { const vd=S.ro?'disabled':''; const vn=syncVinc(f), vt=vinTramo(vn);
       h+=`<label class="f">Vínculo<span class="vinrow vinonly"><span class="pill vin ${vt.c}" title="${esc(vt.fx)}">${esc(VIN_FRASE[vn+10])}</span></span></label>`;
-      h+=`<label class="f">Exp. Vínculo<input type="number" step="1" data-f="expVinc" value="${num(f.expVinc)}" ${vd} title="El Vínculo es el log base 2 de esta Exp. (−16 → −4)" aria-label="Exp. Vínculo"></label>`;
-      h+=`<label class="f">Experiencia<input type="text" inputmode="text" data-f="exp" value="${num(f.exp)}" ${vd} title="Bolsa propia del Pokémon. Escribe un número, o +15 / −5 para sumar o restar" aria-label="Experiencia del Pokémon (admite +15 o −5)"></label>`; }
+      h+=`<label class="f">Exp. Vínculo<input type="number" step="1" data-f="expVinc" value="${num(f.expVinc)}" ${S.ro||!isMaster()?'disabled':''} title="El Vínculo es el log base 2 de esta Exp. (−16 → −4)" aria-label="Exp. Vínculo"></label>`;
+      h+=`<label class="f">Experiencia<input type="text" inputmode="text" data-f="exp" value="${num(f.exp)}" ${S.ro||!isMaster()?'disabled':''} title="Bolsa propia del Pokémon. Escribe un número, o +15 / −5 para sumar o restar" aria-label="Experiencia del Pokémon (admite +15 o −5)"></label>`; }
   } else {
     h+=field('Rango','rango',opts(RANGOS,f.rango),'sel');
     h+=field('Tipo primario','tipos.0',opts(D.types,f.tipos?.[0],'—'),'sel');
@@ -1078,8 +1080,8 @@ function renderSheet(){
     h+=`<label class="f">Objeto<span class="fx-box" style="margin:0;text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink)" data-c="eqItem"></span></label>`;
     h+=field('Profesión','profesion',f.profesion||'','txt');
     h+=field('Edad','edad',f.edad||'','txt');
-    h+=`<label class="f">Dinero (₽)<span class="money"><input type="text" inputmode="text" data-f="dinero" value="${num(f.dinero)}" ${S.ro?'disabled':''} title="Escribe un número, o +500 / −200 para sumar o restar" aria-label="Dinero en Pokepesos (admite +500 o −200)"><i aria-hidden="true">₽</i></span></label>`;
-    h+=`<label class="f">Experiencia<input type="text" inputmode="text" data-f="exp" value="${num(f.exp)}" ${S.ro?'disabled':''} title="Escribe un número, o +15 / −5 para sumar o restar" aria-label="Experiencia (admite +15 o −5)"></label>`;
+    h+=`<label class="f">Dinero (₽)<span class="money"><input type="text" inputmode="text" data-f="dinero" value="${num(f.dinero)}" ${S.ro||!isMaster()?'disabled':''} title="Escribe un número, o +500 / −200 para sumar o restar" aria-label="Dinero en Pokepesos (admite +500 o −200)"><i aria-hidden="true">₽</i></span></label>`;
+    h+=`<label class="f">Experiencia<input type="text" inputmode="text" data-f="exp" value="${num(f.exp)}" ${S.ro||!isMaster()?'disabled':''} title="Escribe un número, o +15 / −5 para sumar o restar" aria-label="Experiencia (admite +15 o −5)"></label>`;
     if(S.open.src==='master') h+=`<label class="f">Carpeta<input data-f="carpeta" list="dl-fold" value="${esc(f.carpeta||'')}" ${S.ro?'disabled':''}></label>`;
   }
   h+=`</div><div class="note" data-c="sub" style="margin-top:8px"></div></div></div></div>`;
@@ -1278,6 +1280,7 @@ function commit(full){
 }
 function onField(e){
   const el=e.target; const p=el.dataset.f; if(!p||!S.cur||S.ro) return;
+  if(!isMaster()&&(p==='exp'||p==='dinero'||p==='expVinc')){ showBanner('Experiencia, Exp. Vínculo y Dinero solo los ajusta el Master.'); renderSheet(); return; }
   const mab=/^attr\.(\w+)\.b$/.exec(p); if(mab&&!isLocked(S.cur)){ const f=S.cur, k=mab[1]; f.attr ||= blankAttr(); f.attr[k] ||= {r:'',b:0}; f.attr[k].b=clamp(num(el.value)-tempT(f,k),-6,6); commit(false); renderSheet(); return; }
   if(isLocked(S.cur)&&(LOCK_RX.test(p)||(!isMaster()&&LOCK_JUG_RX.test(p)))){ showBanner('Esta ficha está fijada por el Master.'); renderSheet(); return; }
   if(lockJug(S.cur)&&/^mochila\.\d+\.cant$/.test(p)&&num(el.value)>num(((S.cur.mochila||[])[num(p.split('.')[1])]||{}).cant)){ showBanner('Ficha fijada: la cantidad solo puede bajar. Para tener más, cómpralo en la Tienda.'); renderSheet(); return; }
@@ -1706,7 +1709,7 @@ function renderTool(){
 const LOCK_SVG=on=>on?'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>'
   :'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7"/></svg>';
 const isLocked=f=>!!(f&&f.bloq);
-const LOCK_RX=/^(habilidad|attr\.[A-Z]{3}\.r|tal\.|meritos\.|defectos\.|rasgoOp\.|moves\.)/;
+const LOCK_RX=/^(habilidad|nat$|attr\.[A-Z]{3}\.r|tal\.|meritos\.|defectos\.|rasgoOp\.|moves\.)/;
 /* Mochila, Vínculo y Experiencia: con la ficha fijada se bloquean solo para jugadores, nunca para los Masters */
 const LOCK_JUG_RX=/^(mochila\.\d+\.(obj|peso|precio|efecto))$/;
 const lockJug=f=>isLocked(f)&&!isMaster();
