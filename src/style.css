@@ -573,12 +573,12 @@ button.eqpill:focus-visible{outline:2px solid var(--teal)}
 .tw:has(>.bag){overflow:visible}
 .bag,.bag tbody,.bag thead,.bag tfoot{display:block;width:100%}
 .bag thead tr{display:flex;flex-wrap:wrap;gap:2px 12px;padding:0 0 6px}.bag thead th{padding:4px 0;border:0}.bag thead .mx{display:none}
-.bag tr.ditem{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,1fr) 58px 40px;grid-template-areas:"g o o c m" "g e e a a" "g r r r r";column-gap:6px;row-gap:2px;align-items:start;padding:8px 0;border-top:1px solid var(--line)}
-.bag tr.ditem.ab{grid-template-areas:"g o o c m" "g e e a a" "g r r r r" "g p p v v" "g f f f f"}
+.bag tr.ditem{display:grid;grid-template-columns:30px auto minmax(0,1fr) 52px 40px;grid-template-areas:"g u o c m" "g e e a a" "g r r r r";column-gap:6px;row-gap:2px;align-items:start;padding:8px 0;border-top:1px solid var(--line)}
+.bag tr.ditem.ab{grid-template-areas:"g u o c m" "g e e a a" "g r r r r" "g p p v v" "g f f f f"}
 .bag tr.ditem>td{display:block;padding:0;border:0;width:auto;min-width:0}
 .bag tr.fx,.bag tr.fx>td,.bag tr:not(.ditem)>td{display:block;border:0;padding:4px 0}
 .bag tr.fx .usepanel{width:100%}
-.bag .c-g{grid-area:g}.bag .c-o{grid-area:o}.bag .c-e{grid-area:e}.bag .c-r{grid-area:r}.bag .c-c{grid-area:c}.bag tr.ditem>.c-a{grid-area:a;display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}.bag .c-p{grid-area:p}.bag .c-v{grid-area:v}.bag .c-f{grid-area:f}.bag tr.ditem>.c-m{grid-area:m}
+.bag .c-g{grid-area:g}.bag tr.ditem>.c-u{grid-area:u}.bag .c-u:empty{margin-right:-6px}.bag .c-o{grid-area:o}.bag .c-e{grid-area:e}.bag .c-r{grid-area:r}.bag .c-c{grid-area:c}.bag tr.ditem>.c-a{grid-area:a;display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}.bag .c-p{grid-area:p}.bag .c-v{grid-area:v}.bag .c-f{grid-area:f}.bag tr.ditem>.c-m{grid-area:m}
 .bag .c-e,.bag .c-r{font-size:12px;line-height:1.3;color:var(--muted);padding-top:4px!important}
 .bag tr.ditem:not(.ab)>.c-p,.bag tr.ditem:not(.ab)>.c-v,.bag tr.ditem:not(.ab)>.c-f,.bag tr.ditem:not(.ab) .rm{display:none}
 .bag .ab>[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted);margin:4px 0 2px}
@@ -587,3 +587,8 @@ button.eqpill:focus-visible{outline:2px solid var(--teal)}
 .bag .c-m .btn{min-width:40px;min-height:34px;padding:0}
 .bag .c-o .eqpill{min-height:28px}
 }
+.bag .c-u{white-space:nowrap}
+.ballm{max-height:86vh;overflow:auto}
+.ballm label.f select,.ballm label.f input{min-height:40px}
+.ballm .rs-ask label{display:block;padding:4px 0}
+.balltot{font:600 18px/1.3 var(--f-display);text-align:center}

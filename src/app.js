@@ -835,7 +835,7 @@ function mochilaHTML(f){
     <label class="f">Rareza<select data-bfl="rar">${opts(rarezas,F.rar,'Todas')}</select></label>
     <label class="f">Tipo de gasto<select data-bfl="gas">${opts(gastos,F.gas,'Todos')}</select></label>
 </div>`:''}
-    <div class="tw"><table class="moch bag"><thead><tr>${S.ro?'':'<th class="mx"><span class="sr">Ordenar</span></th>'}${sortHead(BCOLS,st,'bsort')}${S.ro?'':'<th class="mx"></th>'}</tr></thead><tbody class="dlist" data-scope="moch">`;
+    <div class="tw"><table class="moch bag"><thead><tr>${S.ro?'':'<th class="mx"><span class="sr">Ordenar</span></th><th class="mx"><span class="sr">Usar</span></th>'}${sortHead(BCOLS,st,'bsort')}${S.ro?'':'<th class="mx"></th>'}</tr></thead><tbody class="dlist" data-scope="moch">`;
   const grOpts=sel=>{ const o=id=>{ const g=GRUPOS.get(id)||GR_PROPIO.get(id); return `<option value="${id}"${id===sel?' selected':''}>${esc(g[1])}</option>`; };
     return `<option value="">Elegir grupo</option><optgroup label="Se puede equipar">${['EQ',...GR_EQ].map(o).join('')}</optgroup><optgroup label="Otros">${['OT',...[...GRUPOS.keys()].filter(id=>!GR_EQ.has(id))].map(o).join('')}</optgroup>`; };
   vis.forEach(i=>{ const it=items[i], r=info[i], g=gm[i], v=eqVivos(it,H), lib=Math.max(0,Math.floor(num(it.cant))-v.length), ab=T.mdet===i, pan=!S.ro&&T.eqI===i;
@@ -843,6 +843,7 @@ function mochilaHTML(f){
     const quien=v.map(x=>H.get(x)).join(', ')+(v.length&&lib?` · ${libresTxt(lib)}`:'');
     const chip=v.length?(S.ro?`<span class="pill eqpill">Lo lleva ${esc(quien)}</span>`:`<button class="pill eqpill" data-act="eqPan" data-i="${i}" aria-expanded="${pan}" title="Cambiar quién lo lleva.${auto}">Lo lleva ${esc(quien)}</button>`):!S.ro&&num(it.cant)>0&&esEquipable(it)?`<button class="pill eqpill no" data-act="eqPan" data-i="${i}" aria-expanded="${pan}" title="Elegir quién lo lleva.${auto}">Equipar</button>`:'';
     h+=`<tr class="ditem${ab?' ab':''}" data-drag="${i}">${S.ro?'':`<td class="c-g">${canDrag?`<span class="grip" data-grip title="Arrastra para ordenar" aria-label="Arrastrar ${esc(it.obj||'objeto')}">⋮⋮</span>`:''}</td>`}
+    ${S.ro?'':`<td class="c-u">${packItems(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="openPack" data-i="${i}" title="Separa el kit en sus ítems">Abrir</button>`:esBall(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="ballOpen" data-i="${i}" aria-haspopup="dialog" aria-label="Usar ${esc(it.obj)}">Usar</button>`:usoDe(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="useOpen" data-i="${i}" aria-expanded="${T.useI===i}" aria-label="Usar ${esc(it.obj)}">Usar</button>`:''}</td>`}
     <td class="c-o">${carga?`<div class="row" style="gap:6px;flex-wrap:nowrap"><button class="glove" data-act="mochUso" data-i="${i}" aria-pressed="${!!it.uso}" ${dis} title="${it.uso?'Mochila en uso: +'+carga+' kg de carga. Pulsa para dejar de usarla.':'Usar esta mochila: +'+carga+' kg de carga'}" aria-label="${it.uso?'Dejar de usar':'Usar'} ${esc(it.obj)}">🎒</button><div style="flex:1;min-width:0">`:''}<input data-f="mochila.${i}.obj" list="dl-pre" value="${esc(it.obj)}" title="${esc(it.obj)}" placeholder="Escribe un objeto" ${S.ro||(lk&&r)?'disabled':''} aria-label="Objeto">${carga&&it.uso?`<span class="pill sel" style="margin-top:4px;display:inline-block">En uso · +${carga} kg</span>`:''}${chip}${carga?'</div></div>':''}</td>
     <td class="c-e"${g.length>1?` title="También en ${esc(g.slice(1).map(x=>sinN(x[0])+' › '+x[1]).join(', '))}"`:''}>${g.length?esc(sinN(g[0][0])):'—'}${g.length&&(r||S.ro)?`<span class="mgr"> · ${esc(g[0][1])}</span>`:''}</td>
     <td class="c-r${r||!it.obj||S.ro?' tx':''}">${r||!it.obj?(g.length?esc(g[0][1]):'—'):S.ro?(g.length?esc(g[0][1]):'—'):`<select data-f="mochila.${i}.gr" aria-label="Grupo de ${esc(it.obj)}">${grOpts(it.gr||'')}</select>`}</td>
@@ -850,9 +851,9 @@ function mochilaHTML(f){
     <td class="c-p" data-l="Peso (kg)"><input type="number" min="0" step="0.1" data-f="mochila.${i}.peso" value="${num(it.peso)}" ${lk} aria-label="Peso en kg"></td>
     <td class="c-v" data-l="Precio"><span class="money"><input type="number" min="0" data-f="mochila.${i}.precio" value="${num(it.precio)}" ${lk} aria-label="Precio unitario en Pokepesos"><i aria-hidden="true">₽</i></span></td>
     <td class="c-f" data-l="Efecto"><input data-f="mochila.${i}.efecto" value="${esc(it.efecto)}" title="${esc(it.efecto)}" ${lk} aria-label="Efecto"><span class="eftxt">${esc(it.efecto||'')}</span></td>
-    ${S.ro?'':`<td class="c-a">${packItems(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="openPack" data-i="${i}" title="Separa el kit en sus ítems">Abrir</button> `:''}${usoDe(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="useOpen" data-i="${i}" aria-expanded="${T.useI===i}">Usar</button> `:''}<button class="btn sm rm" data-act="rmItem" data-i="${i}" aria-label="Quitar ${esc(it.obj||'objeto')}">✕</button></td>`}
-    <td class="c-m"><button class="btn sm" data-act="mochDet" data-i="${i}" aria-expanded="${ab}" aria-label="${ab?'Ocultar':'Ver'} detalle de ${esc(it.obj||'objeto')}">${ab?'▴':'▾'}</button></td></tr>${pan?`<tr class="fx"><td colspan="9"><div class="row usepanel"><div class="usebox"><div class="note" style="margin-bottom:6px">¿Quién lleva ${esc(it.obj)}? ${v.length?(lib?libresTxt(lib)[0].toUpperCase()+libresTxt(lib).slice(1)+'.':'No quedan libres.'):''}</div><div class="usegrid" role="group" aria-label="Quién lleva ${esc(it.obj)}">${[...H].filter(([id])=>!caja.has(id)||v.includes(id)).map(([id,n])=>{ const on=v.includes(id), ot=on?null:items.find(x=>x.obj&&eqHas(x,id)); return `<button class="btn useobj" data-act="eqTog" data-i="${i}" data-h="${esc(id)}" aria-pressed="${on}"><b>${esc(n)}</b><span class="note">${on?'Lo lleva · toca para quitar':ot?'Lleva '+esc(ot.obj):id==='E'?'Entrenador':'Sin objeto'}</span></button>`; }).join('')}</div></div><button class="btn" data-act="eqPan" data-i="${i}">Listo</button></div></td></tr>`:''}${T.useI===i&&usoDe(it.obj)?usoHTML(i,it,9):''}`; });
-  if(!items.length) h+=`<tr><td colspan="9" class="note">La mochila está vacía.</td></tr>`; else if(!vis.length) h+=`<tr><td colspan="9" class="note">Ningún objeto cumple los filtros.</td></tr>`;
+    ${S.ro?'':`<td class="c-a"><button class="btn sm rm" data-act="rmItem" data-i="${i}" aria-label="Quitar ${esc(it.obj||'objeto')}">✕</button></td>`}
+    <td class="c-m"><button class="btn sm" data-act="mochDet" data-i="${i}" aria-expanded="${ab}" aria-label="${ab?'Ocultar':'Ver'} detalle de ${esc(it.obj||'objeto')}">${ab?'▴':'▾'}</button></td></tr>${pan?`<tr class="fx"><td colspan="10"><div class="row usepanel"><div class="usebox"><div class="note" style="margin-bottom:6px">¿Quién lleva ${esc(it.obj)}? ${v.length?(lib?libresTxt(lib)[0].toUpperCase()+libresTxt(lib).slice(1)+'.':'No quedan libres.'):''}</div><div class="usegrid" role="group" aria-label="Quién lleva ${esc(it.obj)}">${[...H].filter(([id])=>!caja.has(id)||v.includes(id)).map(([id,n])=>{ const on=v.includes(id), ot=on?null:items.find(x=>x.obj&&eqHas(x,id)); return `<button class="btn useobj" data-act="eqTog" data-i="${i}" data-h="${esc(id)}" aria-pressed="${on}"><b>${esc(n)}</b><span class="note">${on?'Lo lleva · toca para quitar':ot?'Lleva '+esc(ot.obj):id==='E'?'Entrenador':'Sin objeto'}</span></button>`; }).join('')}</div></div><button class="btn" data-act="eqPan" data-i="${i}">Listo</button></div></td></tr>`:''}${T.useI===i&&usoDe(it.obj)?usoHTML(i,it,10):''}`; });
+  if(!items.length) h+=`<tr><td colspan="10" class="note">La mochila está vacía.</td></tr>`; else if(!vis.length) h+=`<tr><td colspan="10" class="note">Ningún objeto cumple los filtros.</td></tr>`;
   const ordBar=S.ro?'':sorted?`<span class="note">Ordenada por columna: quita el orden (clic en el encabezado hasta que no tenga flecha) para arrastrar.</span><button class="btn sm" data-act="mochFijarOrden">Guardar este orden</button>`:items.length>1?'<span class="note">Arrastra ⋮⋮ para cambiar el orden.</span>':'';
   h+=`</tbody></table></div><div class="row" style="margin-top:8px">${S.ro||lockJug(f)?'':'<button class="btn" data-act="addItem">+ Objeto</button>'}${ordBar}</div><p class="note">El Entrenador carga 20 kg más 5 kg por cada punto de Fuerza, más lo que suma la mochila que marque con 🎒 (solo una a la vez). El objeto que lleva equipado un Pokémon no cuenta en el peso. Si el objeto está en la Tienda, su peso, precio y efecto se llenan solos (se agrega sin cobrar; para cobrarlo, usa «Comprar» en la Tienda). Los packs se guardan como unidades: «Ración de viaje (5 días)» queda como 5 × «Ración humana (día)».${lockJug(f)?' Ficha fijada: puedes usar (bajar la cantidad), equipar o quitar objetos, cambiar el nombre y el Grupo de los propios y comprar en la Tienda, pero no crear objetos ni editar su efecto, peso o precio.':''} Cada personaje (Entrenador y cada Pokémon del equipo) puede llevar 1 objeto: se elige en su ficha o aquí, con «Equipar», y cada uno ocupa 1 unidad. A un objeto propio (que no está en la Tienda) se le elige el Grupo; si es de «Se puede equipar», también se puede equipar.</p></div>`;
   return h;
@@ -3020,7 +3021,7 @@ const COMANDAR=[
   ['¡Muévete!','Presencia','CAR','+1 etapa de Velocidad del Pokémon (+5 ft).','mueve'],
   ['Retrasar Acción','','','El Pokémon espera: el jugador indica cuándo actúa, gastando la Reacción del Entrenador. Si la ronda termina, se pierde.',''],
   ['Usar Objeto','Aplicacion','ENE','Si supera la dificultad, el Entrenador usa un objeto de su mochila.','obj'],
-  ['Lanzar Pokéball','Precision','DES','Usa una Ball de la Mochila (siempre se gasta 1), con sus bonos y los de combate. El Master define la dificultad.','ball']];
+  ['Lanzar Pokéball','Precision','DES','Abre la ventana de Captura: elige la Ball, el objetivo y los bonos. Siempre se gasta 1 Ball. El Master define la dificultad.','ball']];
 const ORDEN_FIJA={apunta:10,esquiva:10,critico:1,mueve:5};
 const DIF_RANGO={Starter:['Fácil',9],Beginner:['Sencilla',13],Amateur:['Media',17],Elite:['Desafiante',21],Master:['Difícil',27],Legend:['Imposible',33]};
 /* Dificultad de Comandar: la del rival de mayor Rango (Starter = Fácil, Beginner = Sencilla…) */
@@ -3030,44 +3031,66 @@ function cmdDif(x){ const riv=combatants().filter(y=>!aliados(y.key,x.key)&&!(y.
 const ORDEN_TXT=o=>o.k==='apunta'?`−${o.v} a su tirada de Precisión`:o.k==='esquiva'?`−${o.v} a su tirada de Esquiva o Temple`:o.k==='critico'?`+${o.v} al Índice de Crítico`:`+1 etapa de Velocidad (+${o.v} ft)`;
 const misPokemon=x=>combatants().filter(y=>y.f.tipo==='P'&&y.src===x.src&&y.uid===x.uid&&(!y.f.entrenador||y.f.entrenador===x.id));
 /* Comandar › Usar Objeto: objetos de su Mochila con efecto usable en combate, y a quién se los da (él o sus Pokémon en combate) */
-/* Pokéball en Comandar: bono de cada Ball. k: 'fijo' (siempre), 'auto' (la app lo calcula) o 'escena' (se marca como un mérito situacional) */
-const BALL_BONO={'Poké Ball':{b:0,k:'fijo'},'Super Ball':{b:1,k:'fijo'},'Ultra Ball':{b:2,k:'fijo'},
-  'Acopio Ball':{b:1,k:'escena',txt:'la especie ya fue capturada antes'},
-  'Buceo Ball':{b:2,k:'escena',txt:'bajo el agua o en zona submarina'},
-  'Malla Ball':{k:'auto',f:y=>tiposDe(y.f).some(t=>t==='Agua'||t==='Bicho')?2:0,txt:'rival de tipo Agua o Bicho'},
-  'Nido Ball':{k:'auto',f:(y,x)=>ri(y.f.rango)<ri(x.f.rango)?1:0,txt:'rival de Rango menor que el Entrenador'},
-  'Ocaso Ball':{b:2,k:'escena',txt:'de noche, en una cueva o con Penumbra'},
-  'Turno Ball':{k:'auto',f:()=>{const r=num(CB.ronda); return r>=10?3:r>=7?2:r>=4?1:0;},txt:'según la ronda (desde la 4.ª +1)'},
-  'Veloz Ball':{k:'auto',f:()=>num(CB.ronda)<=1?3:0,txt:'solo en la primera ronda'},
-  'Cebo Ball':{b:2,k:'escena',txt:'contra un Pokémon pescado'},
-  'Amigo Ball':{b:0,k:'fijo'},
-  'Amor Ball':{b:3,k:'escena',txt:'misma especie y género opuesto que tu Pokémon en combate'},
-  'Luna Ball':{b:3,k:'escena',txt:'especie que evoluciona con Piedra Lunar'},
-  'Nivel Ball':{b:2,k:'escena',txt:'tu Pokémon activo es de Rango mayor'},
-  'Peso Ball':{k:'escena',b:2,txt:'VIT del salvaje mayor a 3 (+1) o a 6 (+2)'},
-  'Rapid Ball':{b:2,k:'escena',txt:'Movimiento base de 35 ft o más'},
-  'Sana Ball':{b:0,k:'fijo'},
-  'Competi Ball':{b:1,k:'escena',txt:'Concurso de Captura de Bichos'},
-  'Lujo Ball':{b:0,k:'fijo'},
-  'Safari Ball':{b:1,k:'escena',txt:'dentro de la Zona Safari'},
-  'Ensueño Ball':{k:'auto',f:y=>(y.f.estF==='Adormilado'||y.f.estM==='Adormilado')?3:0,txt:'rival Adormilado'},
-  'Extraña Ball':{b:0,k:'fijo'},'Gloria Ball':{b:0,k:'fijo'},'Master Ball':{b:0,k:'fijo',segura:1},'Origen Ball':{b:0,k:'fijo',segura:1}};
-const ballsDe=x=>(x.f.mochila||[]).map((it,i)=>({it,i})).filter(o=>BALL_BONO[o.it.obj]&&num(o.it.cant)>0);
-/* Bono total de la Pokéball: bono de la Ball + bonos de combate (barra del rival y estados) */
-function ballCalc(x,y){ const ob=ballsDe(x).find(q=>q.i===CBU.ballI); if(!ob||!y) return null;
-  const bb=BALL_BONO[ob.it.obj]; const why=[]; let v=0;
-  if(bb.k==='auto'){ v=bb.f(y,x); if(v) why.push(`${ob.it.obj} +${v} (${bb.txt})`); }
-  else if(bb.k==='escena'){ if(CBU.ballEsc){ v=bb.b; why.push(`${ob.it.obj} +${v} (${bb.txt})`); } }
-  else { v=bb.b; if(v) why.push(`${ob.it.obj} +${v}`); }
-  const vf=psFrac(y.f); if(vf<VIDA_CRIT){ v+=2; why.push('barra roja +2'); } else if(vf<VIDA_BAJA){ v+=1; why.push('barra amarilla +1'); }
-  const ne=(y.f.estF?1:0)+(y.f.estM?1:0); if(ne){ v+=ne; why.push(`${ne} estado${ne>1?'s':''} alterado${ne>1?'s':''} +${ne}`); }
-  return {ob,v,why,segura:!!bb.segura}; }
+/* Usar una Ball: la misma ventana en la Mochila (fuera de combate) y en Comandar › Lanzar Pokéball. Tira en Mesa y gasta 1.
+   Regla: 1d20 + Atributo + Talento + Bonos de Captura + Ball (wiki/captura.md). La guía es 0 a +6, pero el Master puede dar el que quiera: el campo es libre. El Master compara con la dificultad.
+   En combate se elige Ball y objetivo, y la app suma sola la barra del rival (+1 amarilla, +2 roja) y +1 por estado */
+const esBall=n=>{ const r=preNombre(n); return !!r&&/\bBall\b/.test(r[4])&&usoTags(r).includes('Captura'); };
+/* Bono de la Ball según su texto de la Tienda: fijo, condiciones que se marcan, u opciones excluyentes */
+const ballsDe=x=>(x.f.mochila||[]).map((it,i)=>({it,i})).filter(o=>num(o.it.cant)>0&&esBall(o.it.obj));
+/* Condiciones que la app comprueba sola en combate. El sabor favorito no se marca: es secreto */
+const BALL_AUTO={'Malla Ball':y=>tiposDe(y.f).some(t=>t==='Agua'||t==='Bicho'),'Veloz Ball':()=>num(CB.ronda)<=1,'Ensueño Ball':y=>y.f.estF==='Adormilado'||y.f.estM==='Adormilado'};
+function ballAuto(n,txt,x,y){ if(!y) return false; if(BALL_AUTO[n]) return !!BALL_AUTO[n](y,x);
+  if(/Rango (menor que|inferior al) el? ?Entrenador/i.test(txt)) return ri(y.f.rango)<ri(x.f.rango); if(/Rango superior al Entrenador/i.test(txt)) return ri(y.f.rango)>ri(x.f.rango); return false; }
+function ballCombate(y){ const why=[]; let v=0; if(!y) return {v,why}; const vf=psFrac(y.f); if(vf<VIDA_CRIT){ v+=2; why.push('barra roja +2'); } else if(vf<VIDA_BAJA){ v+=1; why.push('barra amarilla +1'); }
+  const ne=(y.f.estF?1:0)+(y.f.estM?1:0); if(ne){ v+=ne; why.push(`${ne} estado${ne>1?'s':''} alterado${ne>1?'s':''} +${ne}`); } return {v,why}; }
+function ballBono(n){ const r=preNombre(n), N=String(r[4]), tx=String(r[9]||'');
+  if(/captura segura/i.test(tx)) return {segura:true,fijo:0,conds:[],ops:null};
+  if(N==='Turno Ball') return {fijo:0,conds:[],ops:[[0,'Rondas 1 a 3, o fuera de combate'],[1,'Desde la ronda 4'],[2,'Desde la ronda 7'],[3,'Desde la ronda 10']]};
+  if(N==='Peso Ball') return {fijo:0,conds:[],ops:[[0,'VIT del Pokémon de 3 o menos'],[1,'VIT mayor a 3'],[2,'VIT mayor a 6']]};
+  if(N==='Ente Ball') return {fijo:0,conds:[],ops:[[-2,'Cualquier otro Pokémon'],[3,'Es un Ultraente']]};
+  const o={fijo:0,conds:[],ops:null};
+  for(const m of tx.matchAll(/([+−-]\d+)\s*(?:a la (?:tirada de )?Captura)?([^+]*)/g)){ const v=num(m[1].replace('−','-')), c=m[2].replace(/^[\s,;:.]+|[\s;.]+$/g,''); if(!v) continue; if(!c||c[0]==='(') o.fijo+=v; else o.conds.push([v,c[0].toUpperCase()+c.slice(1)]); }
+  return o; }
+function ballModal(i,ck){ const ref=S.open, cx=()=>ck?combatant(ck):null; let it=((ck?cx().f:S.cur).mochila||[])[i]; if(!it||num(it.cant)<1||!esBall(it.obj)) return; let nom=it.obj, bb;
+  if(!ck&&!isMaster()&&inCombat(refKey(ref))){ showBanner('En combate, la Ball se lanza con la Acción del Entrenador: Combate › Comandar › Lanzar Pokéball.'); return; }
+  const riv=()=>ck?cmdRivales(cx()).filter(y=>y.f.tipo==='P'):[];
+  const st={attr:'DES',tal:'Precision',x:0,op:0,on:[],chk:{},t:ck?(riv()[0]||{}).key||'':''};
+  const inicia=()=>{ bb=ballBono(nom); const y=ck?combatant(st.t):null, r=num(CB.ronda); st.op=!bb.ops?0:ck&&nom==='Turno Ball'?(r>=10?3:r>=7?2:r>=4?1:0):bb.ops[0][0]; st.on=bb.conds.map(q=>!!ck&&ballAuto(nom,q[1],cx(),y)); };
+  inicia();
+  const m=modalOpen('<div class="modal ballm" role="dialog" aria-modal="true" aria-labelledby="bl-t"></div>'), box=m.firstChild;
+  const datos=()=>{ const f=ck?cx().f:S.cur, c=calc(f), cb=ballCombate(ck?combatant(st.t):null), cq=rasgoConsultas(f,st.attr,st.tal).map(x=>/\bBalls?\b/.test(String(x.r[4]))?{...x,auto:true}:x), rs=rasgoSuma(cq,st.chk), a=num(c.A[st.attr]), t=st.tal?talBonus(f,st.tal):0, b=bb.fijo+st.op+bb.conds.reduce((s,q,j)=>s+(st.on[j]?q[0]:0),0); return {f,c,cq,rs,a,t,b,cb,tot:a+t+b+rs.v+st.x+cb.v}; };
+  const pinta=()=>{ const {f,c,cq,rs,b,cb,tot}=datos(), rv=riv(); it=(f.mochila||[]).find(q=>q.obj===nom)||it;
+    box.innerHTML=`<h3 id="bl-t">${ck?'Lanzar Pokéball':'Usar '+esc(nom)}</h3>`+(ck?`<div class="grid g2"><label class="f">Ball<select data-b="ball">${ballsDe({f}).map(o=>`<option value="${o.i}"${o.it.obj===nom?' selected':''}>${esc(o.it.obj)} (${num(o.it.cant)})</option>`).join('')}</select></label><label class="f">Objetivo<select data-b="t">${rv.map(y=>`<option value="${esc(y.key)}"${y.key===st.t?' selected':''}>${esc(charName(y.f))} (${Math.round(psFrac(y.f)*100)} % PS)</option>`).join('')||'<option value="">Sin rivales</option>'}</select></label></div>`:'')+(bb.segura?`<p class="note" style="margin:0">${esc((preNombre(nom)||[])[9])} No necesita tirada.</p>`:`
+    <div class="grid g2"><label class="f">Atributo<select data-b="attr">${ATTR.map(k=>`<option value="${k}"${st.attr===k?' selected':''}>${ATTR_FULL[k]} (${sg(c.A[k])||'+0'})</option>`).join('')}</select></label>
+    <label class="f">Talento<select data-b="tal"><option value="">Ninguno</option>${ALL_TAL.map(t=>`<option value="${t}"${st.tal===t?' selected':''}>${TAL_LABEL(t)} (${sg(talBonus(f,t))||'+0'})</option>`).join('')}</select></label></div>
+    ${cq.length?`<div class="rs-ask"><div class="k">Méritos y Defectos</div>${cq.map(x=>`<label><input type="checkbox" data-b="ras" data-rid="${esc(x.id)}"${rasgoOn(x,st.chk)?' checked':''}> <b class="rs-cond">${esc(x.r[0])}</b> ${x.r[2]===-99?'falla automáticamente':sg(x.r[2])}${x.r[4]?` <span class="note">(${esc(x.r[4])})</span>`:''}</label>`).join('')}</div>`:'<div class="rs-ask"><div class="k">Méritos y Defectos</div><span class="note">Ninguno de los suyos se consulta con este Atributo y Talento.</span></div>'}
+    <label class="f">Bono de Captura (lo define el Master)<input type="number" step="1" data-b="x" value="${st.x}"></label>
+    ${ck?`<div class="rs-ask"><div class="k">Bono de combate: ${sg(cb.v)||'+0'}</div><span class="note">${cb.why.length?esc(cb.why.join(' · ')):'El objetivo tiene la mitad o más de sus PS y ningún estado.'}</span></div>`:''}
+    <div class="rs-ask"><div class="k">Bono de la Ball: ${sg(b)||'+0'}</div>${bb.ops?bb.ops.map(q=>`<label><input type="radio" name="blop" data-b="op" value="${q[0]}"${st.op===q[0]?' checked':''}> ${sg(q[0])||'+0'} · ${esc(q[1])}</label>`).join(''):bb.conds.length?bb.conds.map((q,j)=>`<label><input type="checkbox" data-b="on" data-j="${j}"${st.on[j]?' checked':''}> ${sg(q[0])} · ${esc(q[1])}</label>`).join(''):'<span class="note">Fijo, siempre se aplica.</span>'}</div>
+    <div class="balltot">1d20 ${tot<0?'−':'+'} <b>${Math.abs(tot)}</b>${rs.fail?` · <span class="ko">${esc(rs.fail)}: falla automáticamente</span>`:''}</div>`)+
+    `<p class="note" style="margin:0">${ck?'Gasta la Acción y 1 Ball siempre. ':'Se gasta 1 siempre. '}${num(it.cant)>1?`Te quedarán ${num(it.cant)-1}.`:'Es la última.'}</p><div class="row modal-acts"><button class="btn" data-m="x">Cancelar</button><button class="btn pri" data-m="ok"${ck&&!combatant(st.t)?' disabled':''}>${bb.segura?'Usar':'Lanzar'}</button></div>`; };
+  const cierra=()=>{ document.removeEventListener('keydown',tecla); m.remove(); }, tecla=e=>{ if(e.key==='Escape') cierra(); };
+  const lanza=sec=>{ const X=cx(), Y=ck?combatant(st.t):null; if(ck?!X||!canEditRef(X):!S.cur||!S.open||refKey(S.open)!==refKey(ref)) return; if(ck&&(!Y||!riv().some(y=>y.key===st.t))){ showBanner('El objetivo ya no está en el combate.'); return; }
+    const f=structuredClone(ck?X.f:S.cur), l=f.mochila||[]; let j=l[i]&&l[i].obj===nom?i:l.findIndex(q=>q.obj===nom&&num(q.cant)>0); if(j<0||num(l[j].cant)<1){ showBanner(`Ya no queda ${nom} en la Mochila.`); return; }
+    const a_=ck?`Comandar Lanzar Pokéball a ${charName(Y.f)} · `:''; let res, txt, nat='', val=null; if(ck) pushUndo();
+    if(bb.segura){ txt=`${nom}: captura segura`; res={v:'✓',cls:'ok',html:'Captura segura'}; }
+    else { const D_=datos(), r=D_.rs.fail?1:d(20), tot=r+D_.tot; nat=D_.rs.fail?`${D_.rs.fail}: falla automáticamente`:r===20?'20 natural: captura':r===1?'1 natural: falla':'';
+      const mas=(v,n)=>` ${v<0?'−':'+'} ${n?n+' ':''}${Math.abs(v)}`;
+      val=tot; txt=`${nom}: 1d20 [${D_.rs.fail?'—':r}]${mas(D_.a,st.attr)}${st.tal?mas(D_.t,TAL_LABEL(st.tal)):''}${D_.b?mas(D_.b,'Ball'):''}${D_.rs.txt}${D_.cb.v?mas(D_.cb.v,`Combate (${D_.cb.why.join(', ')})`):''}${st.x?mas(st.x,'Bono de Captura'):''}`;
+      res={v:tot,cls:D_.rs.fail||r===1?'ko':r===20?'ok':'',html:esc(txt)+(nat?`<br><b class="${r===20?'ok':'ko'}">${esc(nat)}</b>`:'')}; }
+    logRoll(charName(f),a_+txt+(nat?' · '+nat:''),val,sec);
+    if(ck){ mutate(ck,tf=>{ const l2=tf.mochila||[], q=l2[j]; if(!q||q.obj!==nom) return; q.cant=num(q.cant)-1; eqTrim(q); if(q.cant<=0) l2.splice(j,1); });
+      const steps=[{k:nat?(res.cls||'ko'):'',t:txt+(val!==null?` = ${val}`:'')+(nat?` → ${nat}`:'')},{k:'ok',t:`Gasta 1 ${nom}.${bb.segura?'':' El Master define si la captura prospera.'}`}];
+      cbWrite({last:{ts:Date.now(),by:charName(f),byKey:ck,mv:`Lanzar Pokéball a ${charName(Y.f)}`,mvId:'',cls:'Comandar',cmd:true,go:true,steps,res:[],selfDone:true}}); CBU.cmdOpen=false; markActed(ck); renderSheet(); return; }
+    l[j].cant=num(l[j].cant)-1; eqTrim(l[j]); if(l[j].cant<=0){ l.splice(j,1); T.eqI=T.useI=T.mdet=null; }
+    saveFicha(ref,f); renderSheet(); openRP({kind:'res',title:`Captura · ${nom}`,res}); };
+  m.addEventListener('change',e=>{ const el=e.target, k=el.dataset.b; if(!k) return;
+    if(k==='attr'||k==='tal') st[k]=el.value; else if(k==='ball'){ nom=((cx().f.mochila||[])[num(el.value)]||{obj:nom}).obj; inicia(); } else if(k==='t'){ st.t=el.value; inicia(); } else if(k==='x') st.x=Math.round(num(el.value)); else if(k==='op') st.op=num(el.value); else if(k==='on') st.on[num(el.dataset.j)]=el.checked; else if(k==='ras') st.chk[el.dataset.rid]=el.checked;
+    const q=k==='op'?`[data-b="op"][value="${el.value}"]`:k==='on'?`[data-b="on"][data-j="${el.dataset.j}"]`:k==='ras'?`[data-rid="${CSS.escape(el.dataset.rid)}"]`:`[data-b="${k}"]`; setTimeout(()=>{ if(!m.isConnected) return; const foco=box.contains(document.activeElement)&&document.activeElement===el; pinta(); if(foco){ const n=box.querySelector(q); if(n) n.focus(); } },0); });
+  m.addEventListener('pointerdown',e=>{ if(e.target.closest('[data-m]')) { const x=box.querySelector('[data-b="x"]'); if(x) st.x=Math.round(num(x.value)); } });
+  m.addEventListener('click',e=>{ const b=e.target.closest('[data-m]'); if(!b){ if(e.target===m) cierra(); return; } const x=box.querySelector('[data-b="x"]'); if(x) st.x=Math.round(num(x.value)); cierra(); if(b.dataset.m==='ok'){ if(!ck&&isMaster()&&ref.src==='master') askSecreta(lanza); else lanza(false); } });
+  document.addEventListener('keydown',tecla); pinta(); (box.querySelector('select')||box.querySelector('[data-m="ok"]')).focus(); }
 function cmdRivales(x){ return combatants().filter(y=>!aliados(y.key,x.key)&&!(y.src===x.src&&y.uid===x.uid)); }
-function cmdBallHTML(x,y){ const bs=ballsDe(x); if(!bs.length) return '<div class="note">No tiene Balls en su Mochila.</div>';
-  if(!bs.some(o=>o.i===CBU.ballI)) CBU.ballI=bs[0].i; const rv=cmdRivales(x); if(!rv.some(q=>q.key===CBU.ballT)) CBU.ballT=(rv[0]||{}).key||'';
-  const tgt=`<label class="mini">Objetivo <select data-cmdballt>${rv.map(q=>`<option value="${esc(q.key)}"${q.key===CBU.ballT?' selected':''}>${esc(charName(q.f))} (${Math.round(psFrac(q.f)*100)} % PS)</option>`).join('')||'<option value="">Sin rivales</option>'}</select></label>`; const sel=bs.find(o=>o.i===CBU.ballI); const bb=BALL_BONO[sel.it.obj]; const esc_=bb.k==='escena';
-  return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">${tgt}<label class="mini">Ball <select data-cmdball>${bs.map(o=>`<option value="${o.i}"${o.i===CBU.ballI?' selected':''}>${esc(o.it.obj)} (${num(o.it.cant)})</option>`).join('')}</select></label>${esc_?`<label class="mini"><input type="checkbox" data-cmdballesc${CBU.ballEsc?' checked':''}> Condición de escena: ${esc(bb.txt)}</label>`:''}</div>
-    <div class="note">Se gasta 1 Ball siempre. Bonos de combate: barra amarilla +1, roja +2, +1 por cada estado del rival.${y?'':' Elige un objetivo.'}</div>`; }
 function cmdObjetos(x){ return (x.f.mochila||[]).map((it,i)=>({it,i,spec:usoDe(it.obj)})).filter(o=>o.spec&&o.spec.combate&&num(o.it.cant)>0); }
 function cmdObjDest(x,spec){ const l=[]; if(spec.para!=='P') l.push(x); if(spec.para!=='E') l.push(...misPokemon(x)); return l; }
 function cmdObjHTML(x){ const os=cmdObjetos(x); if(!os.length) return '<div class="note">No tiene objetos usables en combate en su Mochila.</div>';
@@ -3079,19 +3102,22 @@ function cmdHTML(x){ const f=x.f, c=calc(f); const pk=misPokemon(x); CBU.cmdA ||
   const dif=cmdDif(x);
   let h=`<div class="mvpick cmdpick"><p class="note" style="margin:0 0 6px">Las Órdenes y Usar Objeto se tiran contra la dificultad <b>${dif.n} (${dif.v})</b>${dif.by?`, por el rival de mayor Rango: ${esc(dif.by)} (${esc(dif.rk)})`:' (no hay rivales)'}. Si tienen éxito, el bono dura hasta usarse o hasta el final de la siguiente ronda. Una acción de Entrenador por ronda.</p>`;
   h+=pk.length?`<div class="grid g3"><label class="f">Pokémon que recibe la Orden<select data-cmdt>${pk.map(y=>`<option value="${esc(y.key)}"${y.key===CBU.cmdT?' selected':''}>${esc(charName(y.f))}</option>`).join('')}</select></label></div>`:'<p class="note">No tiene Pokémon suyos en el combate: las Órdenes y Retrasar Acción no están disponibles.</p>';
-  h+=`<div class="mvlist">`+COMANDAR.map((o,i)=>{ const t=o[1], orden=!!ORDEN_FIJA[o[4]], need=orden||!o[4]; const ex=orden?ordenExtra(f,combatant(CBU.cmdT)):{b:0,why:[]}, b=t?talBonus(f,t)+ex.b:0, a=CBU.cmdA[i]||o[2];
+  h+=`<div class="mvlist">`+COMANDAR.map((o,i)=>{ if(o[4]==='ball'){ const n=ballsDe(x).reduce((s,q)=>s+num(q.it.cant),0); return `<div class="mvrow"><div class="mvhead"><button class="mvname" data-cb="cmd" data-i="${i}" aria-haspopup="dialog" ${n?'':'disabled'}>${esc(o[0])}</button></div>
+      <div class="mvdata">${badge('Sin Tipo','DDDDDD')} <span class="pill">Comandar</span><span>${n?`${n} ${n===1?'Ball':'Balls'} en la Mochila`:'No tiene Balls en su Mochila'}</span><span>Tirada <b>1d20 + Atributo + Talento</b></span></div>
+      <div class="mvfx">${esc(o[3])}</div></div>`; }
+    const t=o[1], orden=!!ORDEN_FIJA[o[4]], need=orden||!o[4]; const ex=orden?ordenExtra(f,combatant(CBU.cmdT)):{b:0,why:[]}, b=t?talBonus(f,t)+ex.b:0, a=CBU.cmdA[i]||o[2];
     return `<div class="mvrow"><div class="mvhead"><button class="mvname" data-cb="cmd" data-i="${i}" ${need&&!pk.length?'disabled':''}>${esc(o[0])}</button>
       ${t?`<label class="mini">Atributo <select data-cmda="${i}">${ATTR.map(k=>`<option value="${k}"${k===a?' selected':''}>${k} (${sg(c.A[k])||0})</option>`).join('')}</select></label>`:''}</div>
       <div class="mvdata">${badge('Sin Tipo','DDDDDD')} <span class="pill">Comandar</span>${t?`<span>${esc(TAL_LABEL(t))} <b>${sg(b)||0}</b>${ex.why.length?` <span class="note">(${esc(ex.why.join(', '))})</span>`:''}</span><span>Tirada <b>1d20 + ${a} + ${esc(TAL_LABEL(t))}</b></span>`:'<span>Sin tirada</span>'}</div>
-      <div class="mvfx">${esc(o[3])}</div>${t?rasgoAskHTML(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i],`data-cmdr="${i}"`):''}${o[4]==='obj'?cmdObjHTML(x):''}${o[4]==='ball'?cmdBallHTML(x,combatant(CBU.ballT)):''}</div>`; }).join('')+`</div></div>`;
+      <div class="mvfx">${esc(o[3])}</div>${t?rasgoAskHTML(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i],`data-cmdr="${i}"`):''}${o[4]==='obj'?cmdObjHTML(x):''}</div>`; }).join('')+`</div></div>`;
   return h; }
 function doComandar(i){ const x=combatant(CBU.atk); if(!x||!canEditRef(x)||x.f.tipo!=='E') return; const o=COMANDAR[i]; if(!o) return;
+  if(o[4]==='ball'){ const b=ballsDe(x)[0]; if(b) ballModal(b.i,x.key); else showBanner('No tiene Balls en su Mochila.'); return; }
   const orden=!!ORDEN_FIJA[o[4]], need=orden||!o[4]; const y=combatant(CBU.cmdT); if(need&&!y) return;
   pushUndo();
   const f=x.f, c=calc(f), t=o[1], ex=orden?ordenExtra(f,y):{b:0,why:[]}, b=t?talBonus(f,t)+ex.b:0; const steps=[]; let val=null, short;
-  const bl=o[4]==='ball'?ballCalc(x,combatant(CBU.ballT)):null;
-  if(t){ const a=(CBU.cmdA||{})[i]||o[2]; const rs=rasgoSuma(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i]); const r=rs.fail?1:d(20), tot=r+num(c.A[a])+b+rs.v+(bl?bl.v:0); val=tot;
-    const roll=`1d20 [${rs.fail?'—':r}] + ${a} ${sg(c.A[a])||0} + ${TAL_LABEL(t)} ${sg(b)||0}${ex.why.length?` (${ex.why.join(', ')})`:''}${bl?` + Ball y combate ${bl.v}${bl.why.length?` (${bl.why.join(', ')})`:''}`:''}${rs.txt} = ${tot}${rs.fail?` · ${rs.fail}: falla automáticamente`:''}`;
+  if(t){ const a=(CBU.cmdA||{})[i]||o[2]; const rs=rasgoSuma(rasgoConsultas(f,a,t),(CBU.cmdR||{})[i]); const r=rs.fail?1:d(20), tot=r+num(c.A[a])+b+rs.v; val=tot;
+    const roll=`1d20 [${rs.fail?'—':r}] + ${a} ${sg(c.A[a])||0} + ${TAL_LABEL(t)} ${sg(b)||0}${ex.why.length?` (${ex.why.join(', ')})`:''}${rs.txt} = ${tot}${rs.fail?` · ${rs.fail}: falla automáticamente`:''}`;
     if(o[4]==='obj'){ const dif=cmdDif(x); const ok=r!==1&&(r===20||tot>=dif.v);
       steps.push({k:ok?'ok':'ko',t:`${roll} contra ${dif.n} (${dif.v}) → ${ok?'éxito':'falla'}${r===20?' (20 natural)':r===1?' (1 natural)':''}`});
       const os=cmdObjetos(x), ob=os.find(q=>q.i===CBU.objI), dest=ob&&cmdObjDest(x,ob.spec).find(y=>y.key===CBU.objT);
@@ -3108,10 +3134,6 @@ function doComandar(i){ const x=combatant(CBU.atk); if(!x||!canEditRef(x)||x.f.t
       if(ok){ mutate(y.key,pf=>{ pf.orden={k,v,n:o[0],by:charName(f),hasta:num(CB.ronda)+1}; }); steps.push({k:'ok',t:`${charName(y.f)}: ${ORDEN_TXT({k,v})} hasta usarlo o hasta el final de la ronda ${num(CB.ronda)+1}.`}); }
       else steps.push({k:'ko',t:'La Orden no se cumple.'});
       short=`${o[0]} (${charName(y.f)}): ${roll} vs ${dif.v} · ${ok?'éxito':'falla'}`; }
-    else if(o[4]==='ball'){ if(!bl){ steps.push({k:'ko',t:'Elige una Ball de la Mochila y un objetivo.'}); short=`${o[0]}: sin Ball`; }
-      else { mutate(x.key,tf=>{ const it=(tf.mochila||[])[bl.ob.i]; if(it){ it.cant=num(it.cant)-1; eqTrim(it); if(it.cant<=0) tf.mochila.splice(bl.ob.i,1); } });
-        steps.push({k:'',t:roll}); steps.push({k:'ok',t:`Gasta 1 ${bl.ob.it.obj}.${bl.segura?' Captura segura.':''} El Master define si la captura prospera.`});
-        short=`${o[0]} (${bl.ob.it.obj}): ${roll}`; } }
     else { steps.push({k:'',t:roll}); steps.push({k:'fx',t:o[3]}); short=`${o[0]}: ${roll}`; } }
   else { steps.push({k:'fx',t:`${charName(y.f)} espera. ${o[3]}`}); short=`${o[0]} (${charName(y.f)})`; }
   const last={ts:Date.now(),by:charName(f),byKey:x.key,mv:o[0],mvId:'',cls:'Comandar',cmd:true,go:true,steps,res:[],selfDone:true};
@@ -4011,9 +4033,6 @@ document.addEventListener('change',e=>{
   if('cmdt' in e.target.dataset){ CBU.cmdT=e.target.value; return; }
   if('cmdobj' in e.target.dataset){ CBU.objI=num(e.target.value); renderSheet(); return; }
   if('cmdobjt' in e.target.dataset){ CBU.objT=e.target.value; return; }
-  if('cmdballt' in e.target.dataset){ CBU.ballT=e.target.value; renderSheet(); return; }
-  if('cmdball' in e.target.dataset){ CBU.ballI=num(e.target.value); CBU.ballEsc=false; renderSheet(); return; }
-  if('cmdballesc' in e.target.dataset){ CBU.ballEsc=e.target.checked; renderSheet(); return; }
   if(e.target.dataset.cmdr!==undefined&&e.target.dataset.rid){ ((CBU.cmdR ||= {})[e.target.dataset.cmdr] ||= {})[e.target.dataset.rid]=e.target.checked; return; }
   if(e.target.dataset.cmda){ (CBU.cmdA ||= {})[e.target.dataset.cmda]=e.target.value; renderSheet(); return; }
   if(e.target.dataset.rs&&CBU.rs){ CBU.rs[e.target.dataset.rs]=e.target.value; CBU.rs.msg=''; return; }
@@ -4139,6 +4158,7 @@ document.addEventListener('click',async e=>{
     c.innerHTML=`<select id="copyMesaSel" class="btn" aria-label="Campaña de destino">${ms.map(x=>`<option value="${num(x.id)}"${num(x.id)===MESA?' selected':''}>${esc(x.nombre)}${num(x.id)===MESA?' (esta mesa)':''}</option>`).join('')}</select><button class="btn pri" data-act="copyYes">Confirmar</button><button class="btn" data-act="copyNo">Cancelar</button>`; }
   else if(act==='buyYes'){ comprar(a.dataset.id); }
   else if(act==='openPack'&&S.cur&&!S.ro){ abrirPack(S.cur,num(a.dataset.i),1); commit(true); }
+  else if(act==='ballOpen'&&S.cur&&!S.ro) ballModal(num(a.dataset.i));
   else if(act==='useOpen'){ const i=num(a.dataset.i); T.useI=T.useI===i?null:i; T.eqI=null; T.useM=''; renderSheet(); }
   else if(act==='useT'){ T.useT=a.dataset.t; T.useM=''; renderSheet(); }
   else if(act==='useNo'){ T.useI=null; renderSheet(); }
