@@ -1206,12 +1206,28 @@ function visHTML(f,isBit){
   const cur=isBit?bitVis(f):notaVis(f);
   return `<div class="grid g2" style="margin-top:10px"><label class="f">Visibilidad<select data-f="vis" ${dis}>${o.map(([v,t])=>`<option value="${v}"${v===cur?' selected':''}>${t}</option>`).join('')}</select></label>${!isBit&&mine&&!S.ro?`<button class="btn sm" data-act="editores" style="align-self:end">Editores (${(f.editores||[]).length})</button>`:''}</div>
     <p class="note">${isBit?(cur==='yo'?'Solo tú ves esta entrada.':cur==='todos'?'Toda la mesa puede leer esta entrada.':'Solo los Masters ven la bitácora.'):cur==='pub'?'Toda la mesa puede leer esta nota.':cur==='yo'?'Solo tú ves esta nota.':'Solo tú y los Masters ven esta nota.'}${mine?'':' Solo su autor cambia la visibilidad.'}</p>`; }
+/* Formato de notas: **negrita**, *cursiva* y emojis. El texto se guarda como texto plano; la vista lo muestra formateado */
+const MD_EMOJI=['😀','😂','😍','🥺','😎','🤔','😱','😡','👍','👏','🔥','✨','❤️','🎉','🌟','💤','⚡','🍃','💧','🌙'];
+function mdLite(t){ let h=esc(t||''); h=h.replace(/\*\*([^*\n]+?)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g,'$1<i>$2</i>'); return h.replace(/\n/g,'<br>'); }
+function fmtBar(){ return `<div class="fmtbar" role="toolbar" aria-label="Formato del texto"><button type="button" class="btn sm" data-fmt="b" title="Negrita" aria-label="Negrita"><b>B</b></button><button type="button" class="btn sm" data-fmt="i" title="Cursiva" aria-label="Cursiva"><i>I</i></button><button type="button" class="btn sm" data-fmt="emo" title="Emojis" aria-label="Emojis" aria-expanded="false">😀</button></div><div class="emorow" hidden>${MD_EMOJI.map(e=>`<button type="button" class="emo" data-fmt="ins" data-emo="${e}" aria-label="Insertar ${e}">${e}</button>`).join('')}</div>`; }
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-fmt]'); if(!b||!e.target.closest('#sheet')) return;
+  const k=b.dataset.fmt;
+  if(k==='emo'){ const row=b.parentElement.nextElementSibling; row.hidden=!row.hidden; b.setAttribute('aria-expanded',String(!row.hidden)); return; }
+  const ta=document.querySelector('#sheet textarea[data-f="texto"]'); if(!ta||ta.disabled) return;
+  const st=ta.selectionStart, en=ta.selectionEnd, v=ta.value; let a, z;
+  if(k==='ins'){ const t=b.dataset.emo; ta.value=v.slice(0,st)+t+v.slice(en); a=z=st+t.length; }
+  else { const mk=k==='b'?'**':'*'; const sel=v.slice(st,en)||'texto'; ta.value=v.slice(0,st)+mk+sel+mk+v.slice(en); a=st+mk.length; z=a+sel.length; }
+  ta.focus(); ta.setSelectionRange(a,z);
+  ta.dispatchEvent(new Event('change',{bubbles:true}));
+  const pv=document.querySelector('#sheet .fmtview'); if(pv) pv.innerHTML=mdLite(ta.value);
+});
 function noteHTML(f){
   const isBit=S.open.src==='bit'; mkDL('dl-nfold',carpetasNotas(isBit?'__bit':S.open.uid));
   return `<div class="card"><div class="kind">${isBit?'Bitácora del Master':'Nota de '+esc(S.players[S.open.uid]?.alias||'jugador')}${S.ro?' · solo lectura':''}</div>
     <div class="headline"><input class="name" data-f="titulo" value="${esc(f.titulo||'')}" placeholder="Título" aria-label="Título" ${S.ro?'disabled':''}>${!isBit&&!S.ro?'<button class="btn sm" data-act="avisar" title="Resalta la nota en la lista de los jugadores que elijas hasta que la abran">🔔 Avisar</button>':''}</div>
     <div class="grid g3" style="margin-top:12px">${field('Fecha','fecha',f.fecha||'','date')}${isBit?field('Tipo','clase',opts(['Sesión','Nota','Trama','Lugar','Personaje'],f.clase||'Sesión'),'sel'):''}<label class="f">Carpeta<input data-f="carpeta" list="dl-nfold" value="${esc(f.carpeta||'')}" placeholder="Sin carpeta" ${S.ro?'disabled':''} title="Agrupa la entrada en esa carpeta; vacío la deja suelta"></label></div>
-    <div style="margin-top:10px">${field('Texto','texto',f.texto||'','area',16)}</div>
+    <div style="margin-top:10px">${field('Texto','texto',f.texto||'','area',16)}${S.ro?'':fmtBar()}<details class="fmtprev" ${S.ro?'open':''}><summary>Vista formateada</summary><div class="fmtview">${mdLite(f.texto)}</div></details></div>
     ${visHTML(f,isBit)}</div>
     ${S.ro||(!isBit&&S.open.uid!==S.uid&&!isMaster())?'':`<div class="row"><button class="btn danger" data-act="del">Borrar</button><span id="delConfirm"></span></div>`}`;
 }
