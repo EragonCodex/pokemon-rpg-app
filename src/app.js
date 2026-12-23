@@ -1232,10 +1232,26 @@ function rteConvert(rte){ const sel=getSelection(); if(!sel.rangeCount||!sel.isC
   el.textContent=inner; const par=node.parentNode; par.insertBefore(pre,node); par.insertBefore(el,node); par.insertBefore(post,node); par.removeChild(node);
   const r=document.createRange(); r.setStart(post,1); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); }
 function fmtBar(){ return `<div class="fmtbar" role="toolbar" aria-label="Formato del texto"><button type="button" class="btn sm" data-fmt="b" title="Negrita" aria-label="Negrita"><b>B</b></button><button type="button" class="btn sm" data-fmt="i" title="Cursiva" aria-label="Cursiva"><i>I</i></button><button type="button" class="btn sm" data-fmt="emo" title="Emojis" aria-label="Emojis" aria-expanded="false">😀</button></div>`; }
+/* Sube por el árbol hasta el elemento <B> o <I> del cursor, si lo hay (dentro del editor) */
+function fmtAncestor(node,tag){ const rte=curRTE(); let n=node&&node.nodeType===3?node.parentNode:node; while(n&&n!==rte){ if(n.nodeName===tag) return n; n=n.parentNode; } return null; }
+function setCaret(node,off){ const sel=getSelection(), r=document.createRange(); r.setStart(node,off); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); }
+/* B/I: con texto seleccionado cambia ese texto; sin selección, activa o desactiva el formato para lo que escribas desde el cursor */
 function wrapSel(tag){ const rte=curRTE(); if(!rte) return; rte.focus(); const sel=getSelection(); let r=sel.rangeCount?sel.getRangeAt(0):null;
   if(!r||!rte.contains(r.commonAncestorContainer)){ r=document.createRange(); r.selectNodeContents(rte); r.collapse(false); }
-  const el=document.createElement(tag); if(r.collapsed) el.textContent='texto'; else el.appendChild(r.extractContents());
-  r.insertNode(el); const nr=document.createRange(); nr.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(nr); rteSync(rte); }
+  const T=tag.toUpperCase();
+  if(r.collapsed){
+    const inside=fmtAncestor(r.startContainer,T);
+    if(inside){ const nt=document.createTextNode('\u200b'); inside.parentNode.insertBefore(nt,inside.nextSibling); setCaret(nt,1); }
+    else { const el=document.createElement(tag); el.textContent='\u200b'; r.insertNode(el); setCaret(el.firstChild,1); }
+  } else {
+    const el=document.createElement(tag); el.appendChild(r.extractContents()); r.insertNode(el);
+    const nr=document.createRange(); nr.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(nr);
+  }
+  rteSync(rte); }
+document.addEventListener('selectionchange',()=>{ const rte=curRTE(); if(!rte) return; const sel=getSelection(); if(!sel.rangeCount) return; const n=sel.anchorNode;
+  if(!n||!rte.contains(n)) return;
+  document.querySelectorAll('[data-fmt="b"]').forEach(x=>x.classList.toggle('on',!!fmtAncestor(n,'B')));
+  document.querySelectorAll('[data-fmt="i"]').forEach(x=>x.classList.toggle('on',!!fmtAncestor(n,'I'))); });
 let EMO_RANGE=null, EMO_DIRTY=false;
 function recentEmo(){ try{ return JSON.parse(localStorage.getItem('pkrpg.emoRec')||'[]'); }catch(_){ return []; } }
 function addRecentEmo(e){ const r=[e,...recentEmo().filter(x=>x!==e)].slice(0,16); try{ localStorage.setItem('pkrpg.emoRec',JSON.stringify(r)); }catch(_){} }
