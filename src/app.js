@@ -1206,28 +1206,56 @@ function visHTML(f,isBit){
   const cur=isBit?bitVis(f):notaVis(f);
   return `<div class="grid g2" style="margin-top:10px"><label class="f">Visibilidad<select data-f="vis" ${dis}>${o.map(([v,t])=>`<option value="${v}"${v===cur?' selected':''}>${t}</option>`).join('')}</select></label>${!isBit&&mine&&!S.ro?`<button class="btn sm" data-act="editores" style="align-self:end">Editores (${(f.editores||[]).length})</button>`:''}</div>
     <p class="note">${isBit?(cur==='yo'?'Solo tú ves esta entrada.':cur==='todos'?'Toda la mesa puede leer esta entrada.':'Solo los Masters ven la bitácora.'):cur==='pub'?'Toda la mesa puede leer esta nota.':cur==='yo'?'Solo tú ves esta nota.':'Solo tú y los Masters ven esta nota.'}${mine?'':' Solo su autor cambia la visibilidad.'}</p>`; }
-/* Formato de notas: **negrita**, *cursiva* y emojis. El texto se guarda como texto plano; la vista lo muestra formateado */
-const MD_EMOJI=['😀','😂','😍','🥺','😎','🤔','😱','😡','👍','👏','🔥','✨','❤️','🎉','🌟','💤','⚡','🍃','💧','🌙'];
-function mdLite(t){ let h=esc(t||''); h=h.replace(/\*\*([^*\n]+?)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g,'$1<i>$2</i>'); return h.replace(/\n/g,'<br>'); }
-function fmtBar(){ return `<div class="fmtbar" role="toolbar" aria-label="Formato del texto"><button type="button" class="btn sm" data-fmt="b" title="Negrita" aria-label="Negrita"><b>B</b></button><button type="button" class="btn sm" data-fmt="i" title="Cursiva" aria-label="Cursiva"><i>I</i></button><button type="button" class="btn sm" data-fmt="emo" title="Emojis" aria-label="Emojis" aria-expanded="false">😀</button></div><div class="emorow" hidden>${MD_EMOJI.map(e=>`<button type="button" class="emo" data-fmt="ins" data-emo="${e}" aria-label="Insertar ${e}">${e}</button>`).join('')}</div>`; }
+/* Formato de notas: **negrita** y *cursiva* se ven formateados mientras escribes (capa de vista sobre el cuadro); emojis en un panel flotante */
+const EMO_DATA=['😀 cara sonrisa feliz risa','😂 risa llorar reir','😍 amor ojos corazon','🥺 pena ruego suplica','😎 gafas cool','🤔 pensar duda','😱 miedo grito sorpresa','😡 enojo rabia','😢 llorar triste pena','😭 llanto triste','😴 dormir sueño','🤩 emocion estrella','😇 angel inocente','😈 diablo travieso','🤗 abrazo','🙄 ojos rodar','😏 picaro','😬 nervioso mueca','🥳 fiesta celebrar','😤 orgullo bufido','👍 ok bien pulgar','👎 mal pulgar','👏 aplausos','🙏 gracias rezar','💪 fuerza musculo','👀 ojos mirar','🤝 acuerdo trato','✌️ paz victoria','👋 hola adios saludo','❤️ corazon amor','🧡 corazon naranja','💛 corazon amarillo','💚 corazon verde','💙 corazon azul','💜 corazon morado','🖤 corazon negro','💔 corazon roto','💕 corazones amor','✨ brillo magia','🌟 estrella brillo','⭐ estrella','🔥 fuego llama','⚡ rayo electricidad','💧 agua gota','🌊 ola mar','🍃 hoja viento','🌱 planta brote','🌳 arbol bosque','🌸 flor sakura','🌹 rosa flor amor','🌙 luna noche','☀️ sol dia','⛅ nube clima','❄️ nieve hielo frio','🌈 arcoiris','💤 dormir zzz','🎉 fiesta confeti','🎁 regalo','🏆 trofeo victoria','🥇 oro primero','💎 diamante gema','🔮 bola magia cristal','📜 pergamino carta','📖 libro leer','✉️ carta correo','🗝️ llave','⚔️ espada batalla','🛡️ escudo','🏹 arco flecha','🧭 brujula','🗺️ mapa','🏰 castillo','⛺ campamento tienda','🍎 manzana','🍓 fresa','🍕 pizza','🍪 galleta','☕ cafe','🍵 te','🧃 jugo','🍯 miel','🥚 huevo','🐶 perro','🐱 gato','🐭 raton','🐰 conejo','🦊 zorro','🐻 oso','🐼 panda','🐸 rana','🐵 mono','🐔 pollo','🐧 pinguino','🐢 tortuga','🐍 serpiente','🐙 pulpo','🐬 delfin','🦋 mariposa','🐝 abeja','🐞 mariquita','🦉 buho','🦄 unicornio','🐉 dragon','🐾 huellas','⚽ futbol','🎮 videojuego','🎵 musica nota','🎶 musica notas','📷 foto camara','💡 idea bombilla','📌 chincheta','✅ listo check','❌ no cruz','⚠️ advertencia','❓ pregunta','❗ importante','💬 chat mensaje','🕰️ reloj tiempo','⏳ espera arena','🔒 candado cerrado','🔓 candado abierto','💰 dinero bolsa','🪙 moneda','🎲 dado','🃏 carta comodin']
+.map(x=>{ const i=x.indexOf(' '); return {e:x.slice(0,i), k:x.slice(i+1).toLowerCase()}; });
+function mdMirror(t){ const h=esc(t||'').replace(/\*\*(?=[^*\s])([^*\n]+?)\*\*|\*(?=[^*\s])([^*\n]+?)\*/g,(m,b,i)=> b!==undefined?`<span class="mk">**</span><b>${b}</b><span class="mk">**</span>`:`<span class="mk">*</span><i>${i}</i><span class="mk">*</span>`); return h+'\u200b'; }
+function fmtBar(){ return `<div class="fmtbar" role="toolbar" aria-label="Formato del texto"><button type="button" class="btn sm" data-fmt="b" title="Negrita" aria-label="Negrita"><b>B</b></button><button type="button" class="btn sm" data-fmt="i" title="Cursiva" aria-label="Cursiva"><i>I</i></button><button type="button" class="btn sm" data-fmt="emo" title="Emojis" aria-label="Emojis" aria-expanded="false">😀</button></div>`; }
+const curTA=()=>document.querySelector('#sheet textarea.fmtta');
+function syncMirror(ta){ const m=ta&&ta.parentElement.querySelector('.fmtmirror'); if(m){ m.innerHTML=mdMirror(ta.value); m.scrollTop=ta.scrollTop; } }
+let EMO_SEL=null, EMO_DIRTY=false;
+function recentEmo(){ try{ return JSON.parse(localStorage.getItem('pkrpg.emoRec')||'[]'); }catch(_){ return []; } }
+function addRecentEmo(e){ const r=[e,...recentEmo().filter(x=>x!==e)].slice(0,16); try{ localStorage.setItem('pkrpg.emoRec',JSON.stringify(r)); }catch(_){} }
+function emoGridHTML(list){ return list.map(x=>`<button type="button" data-pick="${x}" aria-label="Insertar ${x}">${x}</button>`).join(''); }
+function renderEmoPanel(){ const p=$('#emoPanel'); if(!p) return; const q=(p.querySelector('#emoSearch').value||'').trim().toLowerCase();
+  const rec=recentEmo(); const recBox=p.querySelector('#emoRecBox');
+  recBox.hidden=!!q||!rec.length; p.querySelector('#emoRec').innerHTML=emoGridHTML(rec);
+  const all=q?EMO_DATA.filter(x=>x.k.includes(q)||x.e===q).map(x=>x.e):EMO_DATA.map(x=>x.e);
+  p.querySelector('#emoAll').innerHTML=emoGridHTML(all)||'<p class="note">Sin resultados</p>'; }
+function openEmoPanel(btn){ closeEmoPanel(); const ta=curTA(); if(!ta) return;
+  EMO_SEL={st:ta.selectionStart,en:ta.selectionEnd}; EMO_DIRTY=false;
+  const p=document.createElement('div'); p.id='emoPanel'; p.className='emopanel'; p.setAttribute('role','dialog'); p.setAttribute('aria-label','Emojis');
+  p.innerHTML=`<input id="emoSearch" type="search" placeholder="Buscar emojis" aria-label="Buscar emojis"><div id="emoRecBox"><div class="emolabel">Recientes</div><div class="emogrid" id="emoRec"></div></div><div class="emolabel">Todos</div><div class="emogrid" id="emoAll"></div>`;
+  document.body.appendChild(p); btn.setAttribute('aria-expanded','true');
+  const r=btn.getBoundingClientRect(); p.style.left=Math.max(8,Math.min(r.right-300,innerWidth-308))+'px';
+  const h=p.offsetHeight; p.style.top=(r.bottom+6+h>innerHeight?Math.max(8,r.top-h-6):r.bottom+6)+'px';
+  renderEmoPanel(); p.querySelector('#emoSearch').focus(); }
+function closeEmoPanel(){ const p=$('#emoPanel'); if(!p) return; p.remove(); document.querySelectorAll('[data-fmt="emo"]').forEach(b=>b.setAttribute('aria-expanded','false'));
+  if(EMO_DIRTY){ EMO_DIRTY=false; const ta=curTA(); if(ta) ta.dispatchEvent(new Event('change',{bubbles:true})); } }
+function insertEmoji(e){ const ta=curTA(); if(!ta||ta.disabled||!EMO_SEL) return; const v=ta.value; const st=Math.min(EMO_SEL.st,v.length), en=Math.min(EMO_SEL.en,v.length);
+  ta.value=v.slice(0,st)+e+v.slice(en); const pos=st+e.length; EMO_SEL={st:pos,en:pos}; EMO_DIRTY=true; syncMirror(ta); addRecentEmo(e); ta.focus(); ta.setSelectionRange(pos,pos); renderEmoPanel(); }
+document.addEventListener('input',e=>{ if(e.target.id==='emoSearch') return renderEmoPanel(); if(e.target.classList&&e.target.classList.contains('fmtta')) syncMirror(e.target); });
+document.addEventListener('scroll',e=>{ if(e.target.classList&&e.target.classList.contains('fmtta')){ const m=e.target.parentElement.querySelector('.fmtmirror'); if(m) m.scrollTop=e.target.scrollTop; } },true);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('#emoPanel')) closeEmoPanel(); });
 document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-fmt]'); if(!b||!e.target.closest('#sheet')) return;
-  const k=b.dataset.fmt;
-  if(k==='emo'){ const row=b.parentElement.nextElementSibling; row.hidden=!row.hidden; b.setAttribute('aria-expanded',String(!row.hidden)); return; }
-  const ta=document.querySelector('#sheet textarea[data-f="texto"]'); if(!ta||ta.disabled) return;
-  const st=ta.selectionStart, en=ta.selectionEnd, v=ta.value; let a, z;
-  if(k==='ins'){ const t=b.dataset.emo; ta.value=v.slice(0,st)+t+v.slice(en); a=z=st+t.length; }
-  else { const mk=k==='b'?'**':'*'; const sel=v.slice(st,en)||'texto'; ta.value=v.slice(0,st)+mk+sel+mk+v.slice(en); a=st+mk.length; z=a+sel.length; }
-  ta.focus(); ta.setSelectionRange(a,z);
-  ta.dispatchEvent(new Event('change',{bubbles:true}));
-  const pv=document.querySelector('#sheet .fmtview'); if(pv) pv.innerHTML=mdLite(ta.value);
+  const pick=e.target.closest('[data-pick]'); if(pick&&$('#emoPanel')&&$('#emoPanel').contains(pick)){ insertEmoji(pick.dataset.pick); return; }
+  const b=e.target.closest('[data-fmt]');
+  if(b&&e.target.closest('#sheet')){
+    const k=b.dataset.fmt;
+    if(k==='emo'){ $('#emoPanel')?closeEmoPanel():openEmoPanel(b); return; }
+    const ta=curTA(); if(!ta||ta.disabled) return;
+    const st=ta.selectionStart, en=ta.selectionEnd, v=ta.value; const mk=k==='b'?'**':'*'; const sel=v.slice(st,en)||'texto';
+    ta.value=v.slice(0,st)+mk+sel+mk+v.slice(en); const a=st+mk.length, z=a+sel.length;
+    ta.focus(); ta.setSelectionRange(a,z); syncMirror(ta); ta.dispatchEvent(new Event('change',{bubbles:true})); return;
+  }
+  if($('#emoPanel')&&!e.target.closest('#emoPanel')&&!e.target.closest('[data-fmt="emo"]')) closeEmoPanel();
 });
 function noteHTML(f){
   const isBit=S.open.src==='bit'; mkDL('dl-nfold',carpetasNotas(isBit?'__bit':S.open.uid));
   return `<div class="card"><div class="kind">${isBit?'Bitácora del Master':'Nota de '+esc(S.players[S.open.uid]?.alias||'jugador')}${S.ro?' · solo lectura':''}</div>
     <div class="headline"><input class="name" data-f="titulo" value="${esc(f.titulo||'')}" placeholder="Título" aria-label="Título" ${S.ro?'disabled':''}>${!isBit&&!S.ro?'<button class="btn sm" data-act="avisar" title="Resalta la nota en la lista de los jugadores que elijas hasta que la abran">🔔 Avisar</button>':''}</div>
     <div class="grid g3" style="margin-top:12px">${field('Fecha','fecha',f.fecha||'','date')}${isBit?field('Tipo','clase',opts(['Sesión','Nota','Trama','Lugar','Personaje'],f.clase||'Sesión'),'sel'):''}<label class="f">Carpeta<input data-f="carpeta" list="dl-nfold" value="${esc(f.carpeta||'')}" placeholder="Sin carpeta" ${S.ro?'disabled':''} title="Agrupa la entrada en esa carpeta; vacío la deja suelta"></label></div>
-    <div style="margin-top:10px">${field('Texto','texto',f.texto||'','area',16)}${S.ro?'':fmtBar()}<details class="fmtprev" ${S.ro?'open':''}><summary>Vista formateada</summary><div class="fmtview">${mdLite(f.texto)}</div></details></div>
+    <div style="margin-top:10px"><label class="f">Texto<div class="fmtwrap"><div class="fmtmirror" aria-hidden="true">${mdMirror(f.texto)}</div><textarea class="fmtta" data-f="texto" rows="16" ${S.ro?'disabled':''} aria-label="Texto">${esc(f.texto||'')}</textarea></div></label>${S.ro?'':fmtBar()}</div>
     ${visHTML(f,isBit)}</div>
     ${S.ro||(!isBit&&S.open.uid!==S.uid&&!isMaster())?'':`<div class="row"><button class="btn danger" data-act="del">Borrar</button><span id="delConfirm"></span></div>`}`;
 }
