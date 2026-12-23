@@ -1069,7 +1069,7 @@ function renderSheet(){
     h+=`<div class="fstack">${f.entrenador? `<label class="f">Objeto<span class="fx-box" style="margin:0;text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink)" data-c="eqItem"></span></label>` : field('Objeto','objeto',f.objeto||'','txt')}<div class="note tmov" data-c="tmov"></div></div>`;
     { const vd=S.ro?'disabled':''; const vn=syncVinc(f), vt=vinTramo(vn);
       h+=`<label class="f">Vínculo<span class="vinrow vinonly"><span class="pill vin ${vt.c}" title="${esc(vt.fx)}">${esc(VIN_FRASE[vn+10])}</span></span></label>`;
-      h+=`<label class="f">Exp. Vínculo<input type="number" step="1" data-f="expVinc" value="${num(f.expVinc)}" ${vd} title="El Vínculo es el log base 2 de esta Exp. (−16 → −4)" aria-label="Exp. Vínculo"></label>`;
+      h+=`<label class="f">Exp. Vínculo<input type="number" step="1" data-f="expVinc" value="${num(f.expVinc)}" ${S.ro||!isMaster()?'disabled':''} title="El Vínculo es el log base 2 de esta Exp. (−16 → −4)" aria-label="Exp. Vínculo"></label>`;
       h+=`<label class="f">Experiencia<input type="text" inputmode="text" data-f="exp" value="${num(f.exp)}" ${S.ro||!isMaster()?'disabled':''} title="Bolsa propia del Pokémon. Escribe un número, o +15 / −5 para sumar o restar" aria-label="Experiencia del Pokémon (admite +15 o −5)"></label>`; }
   } else {
     h+=field('Rango','rango',opts(RANGOS,f.rango),'sel');
@@ -1278,7 +1278,7 @@ function commit(full){
 }
 function onField(e){
   const el=e.target; const p=el.dataset.f; if(!p||!S.cur||S.ro) return;
-  if(!isMaster()&&(p==='exp'||p==='dinero')){ showBanner('Experiencia y Dinero solo los ajusta el Master.'); renderSheet(); return; }
+  if(!isMaster()&&(p==='exp'||p==='dinero'||p==='expVinc')){ showBanner('Experiencia, Exp. Vínculo y Dinero solo los ajusta el Master.'); renderSheet(); return; }
   const mab=/^attr\.(\w+)\.b$/.exec(p); if(mab&&!isLocked(S.cur)){ const f=S.cur, k=mab[1]; f.attr ||= blankAttr(); f.attr[k] ||= {r:'',b:0}; f.attr[k].b=clamp(num(el.value)-tempT(f,k),-6,6); commit(false); renderSheet(); return; }
   if(isLocked(S.cur)&&(LOCK_RX.test(p)||(!isMaster()&&LOCK_JUG_RX.test(p)))){ showBanner('Esta ficha está fijada por el Master.'); renderSheet(); return; }
   if(lockJug(S.cur)&&/^mochila\.\d+\.cant$/.test(p)&&num(el.value)>num(((S.cur.mochila||[])[num(p.split('.')[1])]||{}).cant)){ showBanner('Ficha fijada: la cantidad solo puede bajar. Para tener más, cómpralo en la Tienda.'); renderSheet(); return; }

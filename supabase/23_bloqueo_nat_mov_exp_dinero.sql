@@ -8,6 +8,8 @@
 -- 2. Experiencia ('exp', 'expHist'): solo la cambia el Master, con la ficha fijada o no.
 -- 3. Dinero ('dinero'): el jugador solo puede bajarlo (compras en la Tienda), nunca subirlo.
 --    Un Master lo ajusta libremente.
+-- Exp. Vínculo ('expVinc') no va en el trigger: los objetos (Bayas, Polvos) la cambian al usarlos
+-- y el trigger no distingue ese uso de una edición a mano. La app bloquea la edición a mano para jugadores.
 -- Nota: como en el SQL 10, el trigger no aplica a los Masters; el bloqueo para Masters
 -- (Naturaleza y Movimientos con el candado) es de la app.
 -- =====================================================================
