@@ -843,7 +843,7 @@ function mochilaHTML(f){
     const quien=v.map(x=>H.get(x)).join(', ')+(v.length&&lib?` · ${libresTxt(lib)}`:'');
     const chip=v.length?(S.ro?`<span class="pill eqpill">Lo lleva ${esc(quien)}</span>`:`<button class="pill eqpill" data-act="eqPan" data-i="${i}" aria-expanded="${pan}" title="Cambiar quién lo lleva.${auto}">Lo lleva ${esc(quien)}</button>`):!S.ro&&num(it.cant)>0&&esEquipable(it)?`<button class="pill eqpill no" data-act="eqPan" data-i="${i}" aria-expanded="${pan}" title="Elegir quién lo lleva.${auto}">Equipar</button>`:'';
     h+=`<tr class="ditem${ab?' ab':''}" data-drag="${i}">${S.ro?'':`<td class="c-g">${canDrag?`<span class="grip" data-grip title="Arrastra para ordenar" aria-label="Arrastrar ${esc(it.obj||'objeto')}">⋮⋮</span>`:''}</td>`}
-    ${S.ro?'':`<td class="c-u">${packItems(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="openPack" data-i="${i}" title="Separa el kit en sus ítems">Abrir</button>`:esBall(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="ballOpen" data-i="${i}" aria-haspopup="dialog" aria-label="Usar ${esc(it.obj)}">Usar</button>`:usoDe(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="useOpen" data-i="${i}" aria-expanded="${T.useI===i}" aria-label="Usar ${esc(it.obj)}">Usar</button>`:''}</td>`}
+    ${S.ro?'':`<td class="c-u">${packItems(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="openPack" data-i="${i}" title="Separa el kit en sus ítems">Abrir</button>`:esBall(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="ballOpen" data-i="${i}" aria-haspopup="dialog" aria-label="Usar ${esc(it.obj)}">Usar</button>`:estucheBlanco(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="estUso" data-i="${i}" aria-label="Usar ${esc(it.obj)}">Usar</button>`:usoDe(it.obj)&&num(it.cant)>0?`<button class="btn sm" data-act="useOpen" data-i="${i}" aria-expanded="${T.useI===i}" aria-label="Usar ${esc(it.obj)}">Usar</button>`:''}</td>`}
     <td class="c-o">${carga?`<div class="row" style="gap:6px;flex-wrap:nowrap"><button class="glove" data-act="mochUso" data-i="${i}" aria-pressed="${!!it.uso}" ${dis} title="${it.uso?'Mochila en uso: +'+carga+' kg de carga. Pulsa para dejar de usarla.':'Usar esta mochila: +'+carga+' kg de carga'}" aria-label="${it.uso?'Dejar de usar':'Usar'} ${esc(it.obj)}">🎒</button><div style="flex:1;min-width:0">`:''}<input data-f="mochila.${i}.obj" list="dl-pre" value="${esc(it.obj)}" title="${esc(it.obj)}" placeholder="Escribe un objeto" ${S.ro||(lk&&r)?'disabled':''} aria-label="Objeto">${carga&&it.uso?`<span class="pill sel" style="margin-top:4px;display:inline-block">En uso · +${carga} kg</span>`:''}${chip}${carga?'</div></div>':''}</td>
     <td class="c-e"${g.length>1?` title="También en ${esc(g.slice(1).map(x=>sinN(x[0])+' › '+x[1]).join(', '))}"`:''}>${g.length?esc(sinN(g[0][0])):'—'}${g.length&&(r||S.ro)?`<span class="mgr"> · ${esc(g[0][1])}</span>`:''}</td>
     <td class="c-r${r||!it.obj||S.ro?' tx':''}">${r||!it.obj?(g.length?esc(g[0][1]):'—'):S.ro?(g.length?esc(g[0][1]):'—'):`<select data-f="mochila.${i}.gr" aria-label="Grupo de ${esc(it.obj)}">${grOpts(it.gr||'')}</select>`}</td>
@@ -861,6 +861,78 @@ function mochilaHTML(f){
 /* nuevo orden de los objetos visibles (índices originales): ocupan, en ese orden, los mismos lugares que tenían */
 function moverMochila(orden){ const f=S.cur; if(!f||S.ro||!f.mochila) return; const pos=[...orden].sort((a,b)=>a-b); const src=f.mochila.slice(); pos.forEach((p,k)=>{ f.mochila[p]=src[orden[k]]; }); T.eqI=T.useI=T.mdet=null; commit(true); }
 function fillMochila(){ const f=S.cur; if(!f||f.tipo!=='E') return; const t=mochilaTotals(f); const el=document.querySelector('[data-c="mochTot"]'); if(el){ el.textContent=`Peso ${t.peso}/${t.cap} kg${t.mu?' (🎒 +'+cargaDe(t.mu)+')':''} · Valor ${t.valor.toLocaleString('es-CL')}\u00a0₽`; el.classList.toggle('ko',t.peso>t.cap); } }
+
+/* ---------- Estuche MT (Entrenador): MT y MO aprendidas o por enseñar. Decisión del 2026-12-24: las MT no son objetos de la Mochila ----------
+   f.estuche = [{c:'MT'|'MO', n:cantidad natural, m:ID del movimiento}]. Las MO son infinitas: enseñar no descuenta. */
+const ESTUCHE_CLASES=['MT','MO'];
+const estucheBlanco=nombre=>{ const k=String(nombre||'').trim().toLowerCase(); return k==='mt blanca'?'MT':k==='mo blanca'?'MO':null; };
+function estucheHTML(f){
+  const lk=S.ro||lockJug(f), items=f.estuche||[];
+  let h=`<div class="card"><h2><span class="row" style="gap:8px;letter-spacing:inherit">Estuche MT${items.length?`<span class="pill" style="text-transform:none;letter-spacing:0">${items.length} ${items.length===1?'fila':'filas'}</span>`:''}</span></h2>
+    <div class="tw"><table class="moch est"><thead><tr><th>Clase</th><th>Cantidad</th><th>Movimiento</th><th class="mx"><span class="sr">Detalles</span></th><th class="mx"><span class="sr">Enseñar</span></th>${S.ro?'':'<th class="mx"></th>'}</tr></thead><tbody>`;
+  items.forEach((r,i)=>{ const m=atkById.get(r.m), dis=lk?'disabled':'', mt=r.c==='MT';
+    h+=`<tr><td><select data-f="estuche.${i}.c" ${dis} aria-label="Clase de la fila ${i+1}">${ESTUCHE_CLASES.map(c=>`<option value="${c}"${r.c===c?' selected':''}>${c}</option>`).join('')}</select></td>
+      <td><input type="number" min="0" step="1" data-f="estuche.${i}.n" value="${num(r.n)}" ${dis} aria-label="Cantidad de la fila ${i+1}"></td>
+      <td><input data-f="estuche.${i}.m" list="dl-atk" value="${esc(m?m[1]:'')}" ${dis} placeholder="Movimiento" aria-label="Movimiento de la fila ${i+1}"></td>
+      <td class="c-m"><button class="btn sm" data-act="estDet" data-i="${i}" ${m?'':'disabled'} aria-label="Ver detalle de ${esc(m?m[1]:'la fila '+(i+1))}">Detalles</button></td>
+      <td class="c-m"><button class="btn sm" data-act="estEns" data-i="${i}" ${!S.ro&&m&&(!mt||num(r.n)>0)?'':'disabled'} aria-label="Enseñar ${esc(m?m[1]:'')}">Enseñar</button></td>
+      ${S.ro?'':`<td class="c-a">${lk?'':`<button class="btn sm rm" data-act="rmEst" data-i="${i}" aria-label="Quitar fila ${i+1}">✕</button>`}</td>`}</tr>`; });
+  if(!items.length) h+=`<tr><td colspan="${S.ro?5:6}" class="note">El Estuche está vacío.</td></tr>`;
+  h+=`</tbody></table></div>${S.ro||lk?'':'<div class="row" style="margin-top:8px"><button class="btn" data-act="addEst">+ Movimiento</button></div>'}
+    <p class="note">Enseñar a un Entrenador o a uno de sus Pokémon le graba el movimiento como en Herramientas › Movimientos. Una MT baja 1 al enseñarse; las MO son infinitas. Las MT Blanca y MO Blanca de la Mochila se usan con «Usar»: escribes el movimiento y se agrega aquí (gasta 1 de la Mochila).${lk?' Ficha fijada: puedes ver los detalles y enseñar, pero no agregar, quitar ni cambiar filas.':''}</p></div>`;
+  return h;
+}
+/* Detalles de un movimiento del Estuche, con su Precio MT */
+function estDetModal(i){ const r=(S.cur.estuche||[])[i], m=r&&atkById.get(r.m); if(!m) return;
+  const precio=typeof m[16]==='number'?m[16].toLocaleString('es-CL')+'\u00a0₽':'—';
+  const cel=(l,v)=>`<div><span class="note">${l}</span><div><b>${esc(v===undefined||v===''||v===null?'—':v)}</b></div></div>`;
+  const md=modalOpen(`<div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="estd-t"><h3 id="estd-t">${esc(m[1])}</h3>
+    <p><span class="pill sel">Precio MT ${precio}</span></p>
+    <div class="grid g4">${cel('Tipo',m[2])}${cel('Clase',m[3])}${cel('Atributo',m[4])}${cel('Nivel',m[5])}${cel('Precisión',m[6])}${cel('Base',m[7])}${cel('Clase de dado',m[8])}${cel('Blanco',m[9])}${cel('Distancia',m[10])}</div>
+    <p><b>Efecto:</b> ${esc(m[11]||'—')}</p>${m[15]?`<p><b>Costos y bonos:</b> ${esc(m[15])}</p>`:''}
+    <div class="row modal-acts"><button class="btn" data-m="x">Cerrar</button></div></div>`);
+  md.addEventListener('click',e=>{ if(e.target===md||e.target.closest('[data-m="x"]')) md.remove(); }); }
+/* Enseñar: elige el Entrenador o uno de sus Pokémon (fuera de la caja). Mismo criterio que Herramientas › Movimientos */
+function estEnsModal(i){ const ref=S.open, r=(S.cur.estuche||[])[i], m=r&&atkById.get(r.m); if(!m||S.ro) return;
+  const mt=r.c==='MT', quedan=num(r.n);
+  const quien=[{id:'E',nom:charName(S.cur),f:S.cur}].concat(teamOf(ref).filter(p=>p.f.lugar!=='caja').map(p=>({id:p.id,nom:charName(p.f),f:p.f})));
+  const body=quien.map(x=>{ const ya=(x.f.moves||[]).includes(r.m), sin=mt&&quedan<1, off=ya||sin;
+    return `<button class="pick" data-est-pick="${esc(x.id)}"${off?' disabled':''}><span>${esc(x.nom)}</span><span class="note">${ya?'Ya conoce este movimiento':sin?'No quedan MT de este movimiento':'Aprende '+esc(m[1])}</span></button>`; }).join('');
+  const md=modalOpen(`<div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="este-t"><h3 id="este-t">Enseñar «${esc(m[1])}»</h3>
+    <p class="note">${mt?`Quedan ${quedan} MT de este movimiento. Al elegir a alguien, baja 1.`:'Las MO son infinitas: no se gastan al enseñar.'} Ocupa su primer espacio libre de movimientos.</p>
+    <div class="pk-list">${body}</div><div class="row modal-acts"><button class="btn" data-m="x">Cerrar</button></div></div>`);
+  md.addEventListener('click',e=>{ if(e.target===md||e.target.closest('[data-m="x"]')){ md.remove(); return; }
+    const b=e.target.closest('[data-est-pick]'); if(!b||b.disabled) return; md.remove(); ensenar(i,b.dataset.estPick); }); }
+function ensenar(i,tid){ const ref=S.open, f=structuredClone(S.cur), r=(f.estuche||[])[i]; if(!r||!atkById.get(r.m)) return;
+  const mv=r.m, mt=r.c==='MT', nombre=atkById.get(mv)[1];
+  if(mt&&num(r.n)<1){ showBanner('No quedan MT de ese movimiento.'); return; }
+  let tf, tref; if(tid==='E'){ tf=f; tref=ref; }
+  else { const p=teamOf(ref).find(x=>x.id===tid); if(!p) return; tf=structuredClone(p.f); tref={src:ref.src,uid:ref.uid,id:p.id}; }
+  if((tf.moves||[]).includes(mv)){ showBanner(`${charName(tf)} ya conoce ${nombre}.`); return; }
+  tf.moves=[...(tf.moves||[])]; const k=tf.moves.findIndex(v=>!v); if(k<0) tf.moves.push(mv); else tf.moves[k]=mv;
+  if(mt) r.n=num(r.n)-1;
+  if(tid!=='E') saveFicha(tref,tf);
+  saveFicha(ref,f); logRoll(charName(tf),`Aprende ${nombre} (Estuche ${mt?'MT':'MO'} de ${charName(f)})`,null);
+  showBanner(`${charName(tf)} aprende ${nombre}.`); renderSheet(); }
+/* Usar MT Blanca o MO Blanca: se escribe el movimiento y se graba en el Estuche de esa clase; gasta 1 de la Mochila */
+function estUsoModal(i){ const it=(S.cur.mochila||[])[i], c=it&&estucheBlanco(it.obj); if(!c||S.ro||num(it.cant)<1) return;
+  const md=modalOpen(`<div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="estu-t"><h3 id="estu-t">Usar ${esc(it.obj)}</h3>
+    <p class="note">Escribe el movimiento que se graba en el Estuche ${c}. Se gasta 1 ${esc(it.obj)}.</p>
+    <input type="search" list="dl-atk" id="estu-q" placeholder="Nombre del movimiento…" aria-label="Movimiento a grabar" style="width:100%;text-align:left;margin-bottom:6px">
+    <p class="note ko" id="estu-err"></p>
+    <div class="row modal-acts"><button class="btn" data-m="x">Cancelar</button><button class="btn pri" data-m="ok">Grabar en el Estuche ${c}</button></div></div>`);
+  const q=md.querySelector('#estu-q'); if(q) q.focus();
+  md.addEventListener('click',e=>{ if(e.target===md||e.target.closest('[data-m="x"]')){ md.remove(); return; }
+    if(!e.target.closest('[data-m="ok"]')) return;
+    const id=atkByName.get(q.value.toLowerCase().trim())||'';
+    if(!id){ md.querySelector('#estu-err').textContent='Movimiento no encontrado.'; return; }
+    md.remove(); usarBlanco(i,c,id); }); }
+function usarBlanco(i,c,mv){ const ref=S.open, f=structuredClone(S.cur), it=(f.mochila||[])[i];
+  if(!it||num(it.cant)<1||estucheBlanco(it.obj)!==c){ showBanner('Ese objeto ya no está en la Mochila.'); renderSheet(); return; }
+  f.estuche ||= []; const r=f.estuche.find(x=>x.c===c&&x.m===mv); if(r) r.n=num(r.n)+1; else f.estuche.push({c,n:1,m:mv});
+  const nombre=atkById.get(mv)[1]; it.cant=num(it.cant)-1; eqTrim(it); if(num(it.cant)<=0) f.mochila.splice(i,1);
+  saveFicha(ref,f); logRoll(charName(f),`Graba ${nombre} en el Estuche ${c} (usa ${it.obj})`,null);
+  showBanner(`${nombre} grabado en el Estuche ${c}.`); T.useI=null; renderSheet(); }
 
 /* ---------- plantillas ---------- */
 function blankAttr(){ const o={}; ATTR.forEach(k=>o[k]={r:'',b:0}); return o; }
@@ -1179,7 +1251,7 @@ function renderSheet(){
   h+=`</div>`;
   if(nMv>6||!S.ro){ h+=`<h3 class="subh">Movimientos adicionales</h3><div class="moves">`; for(let i=6;i<nMv;i++) h+=mvCard(i); h+=`</div>${S.ro?'':'<div class="row" style="margin-top:8px"><button class="btn sm" data-act="addMove">+ Movimiento</button><span class="note">Los adicionales no cuentan para los límites de creación.</span></div>'}`; }
   h+=`<div class="check" data-c="mvChk"></div><p class="note">Precisión = 75 % + 5 % × (precisión del movimiento + modificador). Daño = dado de (Base + STAB) + atributo. Máximo 6. Libres: los de su Rango + 1. El OverRanked (un Rango más, de su tipo; máximo 1) también ocupa un libre.</p></div>`;
-  if(!isP) h+=mochilaHTML(f);
+  if(!isP) h+=mochilaHTML(f)+estucheHTML(f);
   h+=`<div class="card"><h2>Notas</h2>${field('','notas',f.notas||'','area')}</div>`;
   if(!S.ro) h+=`<div class="row">${S.open.src==='jug'||S.open.src==='master'?'<button class="btn" data-act="copyOpen">Copiar</button><span id="copyConfirm" class="row" style="gap:6px"></span>':''}${isP&&S.open.src==='jug'?'<button class="btn" data-act="free">Liberar</button><span id="freeConfirm"></span>':''}${S.cur&&S.cur.tipo==='E'&&isMaster()?'<button class="btn" data-act="mover">Mover</button><span id="moverConfirm"></span>':''}<button class="btn danger" data-act="del">Borrar ficha</button><span id="delConfirm"></span></div>`;
   el.innerHTML=h; fillComputed(); fillMochila(); colorSelects();
@@ -1442,6 +1514,12 @@ function onField(e){
   else if(/^mochila\.\d+\.gr$/.test(p)){ setPath(f,p,v); full=true; }
   else if(/^mochila\.\d+\.cant$/.test(p)){ setPath(f,p,v); eqTrim(f.mochila[num(p.split('.')[1])]); full=true; }
   else if(p.startsWith('mochila.')){ setPath(f,p,v); fillMochila(); }
+  else if(/^estuche\.\d+\.(c|n|m)$/.test(p)){ const k=num(p.split('.')[1]), fld=p.split('.')[2], r=(f.estuche||[])[k];
+    if(!r) return; if(lockJug(f)){ showBanner('Ficha fijada: no se cambian las filas del Estuche MT; puedes ver sus detalles y enseñar.'); renderSheet(); return; }
+    if(fld==='m'){ const id=v?atkByName.get(v.toLowerCase().trim())||'':''; if(v&&!id){ el.setCustomValidity('Movimiento no encontrado'); el.reportValidity(); return; } el.setCustomValidity(''); r.m=id; }
+    else if(fld==='c') r.c=v==='MO'?'MO':'MT';
+    else r.n=Math.max(0,Math.floor(num(v)));
+    full=true; }
   else if(p.startsWith('tal.')||p==='cat'){ setPath(f,p,v); full=true; }
   else if(/^(defectos|meritos)\.\d+$/.test(p)){ v=v.trim(); const r=RASGOS.get(v); const want=p.startsWith('defectos')?'D':'M';
     if(v&&(!r||r[1]!==want)){ el.setCustomValidity(r?(want==='D'?'Ese es un Mérito: va en Méritos':'Ese es un Defecto: va en Defectos'):'No está en la lista de '+(want==='D'?'Defectos':'Méritos')); el.reportValidity(); return; }
@@ -2111,7 +2189,7 @@ function toolPre(){
   const pq=deacc(String(T.pq||'').trim().toLowerCase()); /* buscador: nombre o efecto */
   const res=sortRows(enE.filter(r=>(!pq||deacc(`${r[4]} ${r[9]}`.toLowerCase()).includes(pq))&&(F.g===''||gruposDe(r).includes(F.g))&&(!F.rar||r[6]===F.rar)&&(!F.gas||r[7]===F.gas)&&(!F.ran||r[8]===F.ran)&&(!F.uso||usoTags(r).includes(F.uso))
     &&(mn==null||(typeof r[5]==='number'&&r[5]>=mn))&&(mx==null||(typeof r[5]==='number'&&r[5]<=mx))),T.psort,4);
-  const cols=[['Ítem',4],...(F.g===''?[['Grupo',2]]:[]),...(F.e===''?[['Etapa',0]]:[]),['Precio',5],['Peso',10],['Rareza',6],['Tipo de gasto',7],['Acceso por Rango',8],['Uso',12]];
+  const cols=[['Ítem',4],...(F.e===''?[['Etapa',0]]:[]),...(F.g===''?[['Grupo',2]]:[]),['Precio',5],['Peso',10],['Rareza',6],['Tipo de gasto',7],['Acceso por Rango',8],['Uso',12]];
   const filtros=T.pq||F.min||F.max||F.rar||F.gas||F.ran||F.uso;
   let h=`<div class="card"><div class="row cardhead"><h2>Tienda</h2><div class="row" style="gap:6px;align-items:center"><span class="pill">${res.length} ítems</span>${filtros?'<button class="btn sm" data-act="preLimpiar">Quitar filtros</button>':''}</div></div><div class="grid g4">
     <label class="f" style="grid-column:1/-1">Buscar<input id="pq" type="search" value="${esc(T.pq||'')}" placeholder="Nombre o efecto, p. ej. Vidrio" aria-label="Buscar ítems por nombre o efecto"></label>
@@ -2126,7 +2204,7 @@ function toolPre(){
   if(!etapas.length) return h+'<div class="card"><p class="note">El Master todavía no desbloquea precios.</p></div>';
   const tit=F.g!==''?`${esc(F.g)} <span class="note">${esc(res[0]?res[0][1]:'')}</span>`:F.e!==''?`${esc(F.e)} · todos los grupos`:'Todos los ítems';
   h+=`<div class="card"><h2>${tit}</h2>${res.length?`<div class="tw"><table class="mtable"><thead><tr>${sortHead(cols,T.psort,'psort')}${S.canWrite?'<th><span class="sr">Comprar</span></th>':''}</tr></thead><tbody>`:'<p class="note">Ningún ítem cumple los filtros.</p>'}`;
-  for(const r of res) h+=`<tr class="main"><td>${vistaBtn('pre',r[3])}<button class="linkbtn" data-preopen="${esc(r[3])}" aria-expanded="${T.popen===r[3]}"><b>${esc(r[4])}</b></button></td>${F.g===''?`<td>${esc(r[2])}</td>`:''}${F.e===''?`<td>${esc(r[0])}</td>`:''}<td class="num">${typeof r[5]==='number'?r[5].toLocaleString('es-CL')+' ₽':esc(r[5]??'—')}</td><td class="num">${typeof r[10]==='number'?String(r[10]).replace('.',',')+' kg':'—'}</td><td>${esc(r[6]||'—')}</td><td>${esc(r[7]||'—')}</td><td>${r[8]&&r[8]!=='—'?rankChip(r[8]):'—'}</td><td class="usos">${usoTags(r).map(t=>`<span class="pill">${esc(t)}</span>`).join(' ')||'—'}</td>${S.canWrite?`<td>${typeof r[5]==='number'&&r[7]!=='No venta'?`<button class="btn sm" data-prebuy="${esc(r[3])}" aria-expanded="${T.pbuy===r[3]}">Comprar</button>`:''}</td>`:''}</tr>${T.pbuy===r[3]?compraHTML(r,cols.length+(S.canWrite?1:0)):''}${T.popen===r[3]?`<tr class="fx"><td colspan="${cols.length+(S.canWrite?1:0)}">${r[9]&&r[9]!=='-'?esc(r[9]):'<span class="note">Efecto por definir.</span>'}${otrosGr(r).length?`<div class="note">También en: ${otrosGr(r).map(id=>esc(GRUPOS.get(id)[1])).join(', ')}</div>`:''}</td></tr>`:''}`;
+  for(const r of res) h+=`<tr class="main"><td>${vistaBtn('pre',r[3])}<button class="linkbtn" data-preopen="${esc(r[3])}" aria-expanded="${T.popen===r[3]}"><b>${esc(r[4])}</b></button></td>${F.e===''?`<td>${esc(r[0])}</td>`:''}${F.g===''?`<td>${esc(r[2])}</td>`:''}<td class="num">${typeof r[5]==='number'?r[5].toLocaleString('es-CL')+' ₽':esc(r[5]??'—')}</td><td class="num">${typeof r[10]==='number'?String(r[10]).replace('.',',')+' kg':'—'}</td><td>${esc(r[6]||'—')}</td><td>${esc(r[7]||'—')}</td><td>${r[8]&&r[8]!=='—'?rankChip(r[8]):'—'}</td><td class="usos">${usoTags(r).map(t=>`<span class="pill">${esc(t)}</span>`).join(' ')||'—'}</td>${S.canWrite?`<td>${typeof r[5]==='number'&&r[7]!=='No venta'?`<button class="btn sm" data-prebuy="${esc(r[3])}" aria-expanded="${T.pbuy===r[3]}">Comprar</button>`:''}</td>`:''}</tr>${T.pbuy===r[3]?compraHTML(r,cols.length+(S.canWrite?1:0)):''}${T.popen===r[3]?`<tr class="fx"><td colspan="${cols.length+(S.canWrite?1:0)}">${r[9]&&r[9]!=='-'?esc(r[9]):'<span class="note">Efecto por definir.</span>'}${otrosGr(r).length?`<div class="note">También en: ${otrosGr(r).map(id=>esc(GRUPOS.get(id)[1])).join(', ')}</div>`:''}</td></tr>`:''}`;
   return h+(res.length?`</tbody></table></div>`:'')+`</div>`;
 }
 // rasgos: 0 nombre,1 M/D,2 categoría,3 valor,4 aplicación,5 efecto,6 incompatible
@@ -4132,6 +4210,11 @@ document.addEventListener('click',async e=>{
   else if(act==='rmMer'&&S.cur&&!S.ro){ const m=[...(S.cur.meritos||[])]; if(m.length>N_MER&&m.slice(-3).every(x=>!x)) m.splice(-3,3); S.cur.meritos=m; commit(true); }
   else if(act==='addMove'&&S.cur&&!S.ro){ const mv=[...(S.cur.moves||[])]; while(mv.length<6) mv.push(''); mv.push(''); S.cur.moves=mv; commit(true); }
   else if(act==='rmMove'&&S.cur&&!S.ro){ S.cur.moves.splice(num(a.dataset.i),1); commit(true); }
+  else if(act==='addEst'&&S.cur&&!S.ro&&!lockJug(S.cur)){ S.cur.estuche=[...(S.cur.estuche||[]),{c:'MT',n:0,m:''}]; commit(true); }
+  else if(act==='rmEst'&&S.cur&&!S.ro&&!lockJug(S.cur)){ S.cur.estuche.splice(num(a.dataset.i),1); commit(true); }
+  else if(act==='estDet'&&S.cur){ estDetModal(num(a.dataset.i)); }
+  else if(act==='estEns'&&S.cur&&!S.ro){ estEnsModal(num(a.dataset.i)); }
+  else if(act==='estUso'&&S.cur&&!S.ro){ estUsoModal(num(a.dataset.i)); }
   else if(act==='restore'&&S.cur&&!S.ro){ const c=$('#restoreConfirm'); if(c) c.innerHTML='<button class="btn sm pri" data-act="restoreYes">Sí, restaurar</button> <button class="btn sm" data-act="restoreNo">Cancelar</button>'; }
   else if(act==='restoreNo'){ const c=$('#restoreConfirm'); if(c) c.innerHTML=''; }
   else if(act==='restoreYes'&&S.cur&&!S.ro){ restoreAll(S.cur); commit(true); logRoll(charName(S.cur),'Restaurar Todo: daño, intentos, IC, bonos, estados y repeticiones a 0',null); }
