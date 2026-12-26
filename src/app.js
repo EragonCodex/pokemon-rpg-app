@@ -2802,7 +2802,7 @@ function attackInfo(x,mv,reac){
   const sinRep=hkOf(c.em,/^sinRepeticion$/), menos=hkOf(c.em,/^repMenos$/).reduce((a,h)=>a+(hval(h.v)||1),0); /* Encadenado: no penaliza; Vistalince: penaliza como un movimiento de 1 Rango menos (mínimo Starter) */
   const mr=(f.movRep||{})[mv], libre=(f.repLibre&&n>0)||(f.sinRepHasta!=null&&num(f.sinRepHasta)>=num(CB.ronda)); /* Éter Máximo, Elixir y PP Más/Máximos */
   const RK=Object.keys(PEN), nivPen=RK[Math.max(0,RK.indexOf(mi.m[5])-menos-(mr==='menos'?1:0))]||mi.m[5];
-  const pen = rec||sinRep.length||libre||mr==='sin'?0:n*(PEN[nivPen]||0);
+  const pen = (rec||sinRep.length||libre||mr==='sin'?0:n*(PEN[nivPen]||0))+(ri(mi.m[5])===ri(f.rango)+1?3:0); /* OverRanked: −3 de Precisión en ese movimiento (2026-12-26) */
   const od=f.orden||null; /* Sorpresa (M0526): 100 % la 1.ª ronda de combate y −20 % de la Precisión base por cada ronda que pase; no depende de cuántas veces se use */ const sor=mv==='M0526'&&inCombat(x.key)?Math.max(0,100-20*(num(CB.ronda)-1)):null; const prec=sor!==null?clamp(sor+(od&&od.k==='apunta'?num(od.v):0),0,100):clamp(mi.prec-pen+(od&&od.k==='apunta'?num(od.v):0),0,100);
   let ic=clamp(num(f.ic)+num(c.em.ic)+(hasCat(mi.m,'Preciso')?1:0)+(od&&od.k==='critico'?num(od.v):0),0,5);
   let critR=D.crit[ic]; let reR=typeof mi.m[12]==='number'?mi.m[12]:null;
