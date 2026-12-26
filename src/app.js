@@ -2716,7 +2716,7 @@ function accionAdicional(k){ if(!inCombat(k)) return ''; if(actedKeys().includes
 /* 1 natural: pierde una Acción adicional si la tiene; si no, pierde la Acción de la ronda siguiente (Acción agotada +1) */
 function accionPerdida(k){ if(!inCombat(k)) return ''; const t=TN(); if(t.extra.includes(k)){ t.extra=t.extra.filter(x=>x!==k); cbWrite({tn:t}); return 'Pierde la Acción adicional.'; } t.debt[k]=num(t.debt[k])+1; cbWrite({tn:t}); return 'Pierde la Acción de la ronda siguiente (Acción agotada +1).'; }
 /* Marcas de Estado de Acción en la tarjeta de Iniciativa */
-function cbMarksHTML(x){ const t=TN(), k=x.key; let h=''; if(t.extra.includes(k)) h+='<span class="pill sel" title="Su próxima acción de esta ronda no se gasta">Acción adicional</span>'; if(x.f.regen&&num(x.f.regen.hasta)>=num(CB.ronda)) h+='<span class="pill" title="Recupera PS al final de cada ronda">Regenerando</span>'; if(t.prest.includes(k)) h+='<span class="pill" title="Usó la Acción de la ronda siguiente">Acción prestada</span>'; const dz=num(t.debt[k]); const ap=dz>0?` +${dz}`:''; h+=actedKeys().includes(k)?`<span class="pill" title="Ya usó su Acción esta ronda">Acción agotada${ap}</span>`:`<span class="pill" title="Puede actuar esta ronda">Acción libre${ap}</span>`; return h; }
+function cbMarksHTML(x){ const t=TN(), k=x.key; let h=''; if(t.extra.includes(k)) h+='<span class="pill sel" title="Su próxima acción de esta ronda no se gasta">Acción adicional</span>'; if(x.f.regen&&num(x.f.regen.hasta)>=num(CB.ronda)) h+=`<span class="pill" title="Recupera PS al final de cada ronda">Regenerando · ${num(x.f.regen.hasta)-num(CB.ronda)+1} ronda${num(x.f.regen.hasta)-num(CB.ronda)+1>1?'s':''}</span>`; if(t.prest.includes(k)) h+='<span class="pill" title="Usó la Acción de la ronda siguiente">Acción prestada</span>'; const dz=num(t.debt[k]); const ap=dz>0?` +${dz}`:''; h+=actedKeys().includes(k)?`<span class="pill" title="Ya usó su Acción esta ronda">Acción agotada${ap}</span>`:`<span class="pill" title="Puede actuar esta ronda">Acción libre${ap}</span>`; return h; }
 /* Cambiar: solo Pokémon con Entrenador; con Acción libre, o debilitado (0 PS) aunque ya no tenga Acción */
 function cbCambiarBtn(x){ if(x.f.tipo!=='P'||!x.f.entrenador||!canGlove(x)||!CB.parts.length) return ''; const c=calc(x.f); if(actedKeys().includes(x.key)&&c.act>0&&!TN().cambio.includes(x.key)) return ''; return `<button class="btn sm" data-cb="cambiar" data-k="${esc(x.key)}">Cambiar</button>`; }
 function cbCambiarModal(k){
@@ -3011,6 +3011,13 @@ async function endRound(){
   CB.ronda=cur+1; FIN_R.on=true;
   const lines=[], heals=[];
   try{
+  /* Regenerando (Acua Aro, Arraigo): pasada propia al final de la ronda, 2026-12-26 */
+  for(const x of combatants()){ const rg=x.f.regen; if(!rg) continue;
+    if(num(rg.hasta)<cur){ mutate(x.key,f=>{ delete f.regen; }); continue; }
+    if(rg.arr) continue;
+    const dd=dice(clamp(ri(rg.r)+2,1,24)), rl=rollDice(dd);
+    mutate(x.key,f=>{ f.dano=Math.max(0,num(f.dano)-rl.t); });
+    lines.push({k:'ok',t:`${charName(x.f)}: Regenerando, recupera ${dd} [${rl.r.join(', ')}] = ${rl.t} PS.`}); }
   for(const x of combatants()){
     const f=structuredClone(x.f); CKEY.set(f,x.key); let changed=false; const name=charName(f); const em=estEffects(f,x.key);
     if(f.oculto&&num(f.oculto.hasta)<=cur){ lines.push({k:'',t:`${name}: ya no está ${(LUGAR[f.oculto.l]||'oculto').toLowerCase()}.`}); delete f.oculto; changed=true; }
@@ -3045,8 +3052,6 @@ async function endRound(){
     if(f.tipo==='P'&&f.habilidad==='Mutapetito'){ const dx=dexById.get(f.especie); const alt=formasDe(dx).find(r=>/Saciada|Voraz/i.test(r[2]));
       if(alt){ f.especie=alt[0]; changed=true; lines.push({k:'',t:`${name}: Mutapetito, pasa a ${alt[2]}.`}); } }
     if(num(f.savia)>0){ const c0=calc(f); f.savia=num(f.savia)-1; changed=true; if(c0.act>0){ const v=Math.min(num(f.dano),Math.max(1,Math.floor(c0.ps/8))); f.dano=num(f.dano)-v; lines.push({k:'ok',t:`${name}: Baya Savia, recupera ${v} PS (${f.savia?`quedan ${f.savia} rondas`:'termina'}).`}); } else f.savia=0; }
-    if(f.regen&&num(f.regen.hasta)<cur){ delete f.regen; changed=true; }
-    if(f.regen&&!f.regen.arr&&num(f.regen.hasta)>=cur){ const dd=dice(clamp(ri(f.regen.r)+2,1,24)); const rl=rollDice(dd); f.dano=Math.max(0,num(f.dano)-rl.t); changed=true; lines.push({k:'ok',t:`${name}: Regenerando, recupera ${dd} [${rl.r.join(', ')}] = ${rl.t} PS.`}); }
     if(changed){ const bt=bayaCheck(f); if(bt) lines.push({k:'ok',t:bt}); saveAny(x,f); }
   }
   } finally { FIN_R.on=false; }
