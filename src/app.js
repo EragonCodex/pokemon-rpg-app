@@ -585,7 +585,7 @@ function moveInfo(f,id,c){
   const idx = isNum? clamp(m[7]+stab+num(c.em&&c.em.cdOwn[deacc(tipo)])+cm.cd+hm.cd,1,24):0;
   const prio = hm.prio+cm.prio;
   if(prio>0&&!cm.block&&c.em&&c.em.cond&&c.em.cond.campo==='Campo Psíquico') cm.block='Campo Psíquico bloquea los movimientos con Prioridad';
-  return {m, stab, prec:clamp(prec+cm.prec+hm.prec-(ri(m[5])===ri(f.rango)+1?3:0),0,100), /* OverRanked: −3 de Precisión en ese movimiento (2026-12-26) */ dice: isNum?dice(idx):'-', idx, atr: isNum? (c.A[ak]??0):null, ak, cm, hm, tipo, prio};
+  return {m, stab, prec:clamp(prec+cm.prec+hm.prec-(ri(m[5])===ri(f.rango)+1?15:0),0,100), /* OverRanked: −3 de Precisión = −15 % (cada punto de Precisión son 5 %, precision.md; 2026-12-26) */ dice: isNum?dice(idx):'-', idx, atr: isNum? (c.A[ak]??0):null, ak, cm, hm, tipo, prio};
 }
 /* movimientos que alcanzan a un tipo que sería inmune (Luz Devastadora alcanza a los tipo Hada) */
 const IGNORA_INMUNIDAD={M0832:['Hada']};
