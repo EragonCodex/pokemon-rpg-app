@@ -1107,7 +1107,7 @@ function itemHTML(x,sub,conEsp){
   const nm = f.tipo==='P'?(f.nombre||(dx?dx[1]:'Pokémon sin especie')):(f.nombre||'Entrenador');
   const sub2 = f.tipo==='P'? `${dx?dexLabel(dx):'—'} · ${f.rango||''}${f.lugar==='caja'?' · caja':''}` : `Entrenador · ${f.rango||''}`;
   const cur = S.open&&S.open.id===x.id;
-  const btn=`<button class="item${sub?' sub':''}" data-open="${esc(refKey(x))}" aria-current="${cur}"><span class="n">${inCombat(refKey(x))?'🥊 ':''}${cnIn(refKey(x))?'🎀 ':''}${esc(nm)}${conEsp?` <span class="note">(${esc(especieTxt(f))})</span>`:''}</span><span class="pill">${c.act}/${c.ps}</span><span class="s">${esc(conEsp?statsCombate(f):sub2)}</span><span class="hp"><i class="${r<.25?'low':r<.5?'mid':''}" style="width:${r*100}%"></i></span></button>`;
+  const btn=`<button class="item${sub?' sub':''}" data-open="${esc(refKey(x))}" aria-current="${cur}"><span class="n">${inCombat(refKey(x))?'🥊 ':''}${cnIn(refKey(x))?'🎀 ':''}${esc(nm)}${conEsp?` <span class="note">(${esc(especieTxt(f))})</span>`:''}</span><span class="pill">${c.act}/${c.ps}</span><span class="s">${esc(conEsp?statsCombate(f):sub2)}</span><span class="hp"><i style="width:${r*100}%;background:${vidaColor(r)}"></i></span></button>`;
   const propio=S.canWrite&&((x.src==='jug'&&x.uid===S.uid)||isMaster())&&(S.view==='mis'||S.view==='mesa'||S.view==='master');
   const gl=canGlove(x)&&(S.view==='mesa'||S.view==='master'||S.view==='mis');
   if(gl||propio) return `<div class="irow${sub?' sub':''}">${btn.replace('class="item sub"','class="item"')}<div class="acts">${gl?gloveBtn(refKey(x)):''}${gl&&f.tipo==='E'?ribbonBtn(refKey(x)):''}${propio?mesaBtn(x):''}</div></div>`;
@@ -3436,7 +3436,7 @@ function doAttack(){
   const tx=String(m[11]||''); let recarga=false;
   if(nf.orden&&nf.orden.k!=='esquiva'){ steps.splice(1,0,{k:'ok',t:`Orden ${nf.orden.n} de ${nf.orden.by}: ${ORDEN_TXT(nf.orden)} (se usa en este movimiento).`}); delete nf.orden; }
   let selfNow=false;
-  if(go){ crit=r<=Math.round(ai.critR*100); steps.push({k:crit?'ok':'',t:`Crítico (${pct(ai.critR)}${hasCat(m,'Preciso')?', Preciso +1 IC':''}): ${crit?'¡sí!':'no'}`});
+  if(go){ crit=r<=Math.round(ai.critR*100); steps.push({k:crit?'ok':'',t:`Crítico (IC ${ai.ic} = ${num(ai.f.ic)} de la ficha${num(ai.c.em.ic)?` + ${num(ai.c.em.ic)} de efectos`:''}${hasCat(m,'Preciso')?' + 1 Preciso':''} → ${pct(ai.critR)}): ${crit?'¡sí!':'no'}`});
     if(ai.reR!==null){ re=r<=Math.round(ai.reR*100); steps.push({k:re?'ok':'',t:`Rango Extra ${pct(ai.reR)}: ${re?'se activa el efecto':'no se activa'}`}); }
     steps.push({k:'fx',t:`Efecto: ${m[11]}`});
     if(ai.mi.cm.notes.length) steps.push({k:'',t:`Condición: ${ai.mi.cm.notes.join(' · ')}`});
