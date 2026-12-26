@@ -482,6 +482,7 @@ function condMov(m,P){ const o={cd:0,prec:0,prio:0,x2:false,block:'',notes:[]}; 
   if(P.campo==='Alboroto'&&hasCat(m,'Sonido')){ o.cd+=1; o.notes.push('Alboroto +1 CD'); }
   if((r=/Con ([^,;]+?), aumenta su Precisi[oó]n en (\d+)\s*%; con otro clima, la reduce en (\d+)\s*%/.exec(t))){ if(act(r[1])){ o.prec+=Number(r[2]); o.notes.push(`${r[1]} +${r[2]} % Precisión`); } else if(P.climaMov){ o.prec-=Number(r[3]); o.notes.push(`${P.climaMov} −${r[3]} % Precisión`); } }
   if((r=/Con ([^,;]+?), aumenta la Clase de Dado \(CD\) en (\d+)/.exec(t))&&act(r[1])){ o.cd+=Number(r[2]); o.notes.push(`${r[1]} +${r[2]} CD`); }
+  if((r=/(?:^|\. )Aumenta el CD en \+(\d+)/.exec(t))){ o.cd+=Number(r[1]); o.notes.push(`+${r[1]} CD`); } /* Meteorobola (2026-12-26) */
   if((r=/Con ([^;]+?), reduce la Clase de Dado \(CD\) en (\d+)/.exec(t))&&r[1].split(/,\s*|\s+o\s+/).some(act)){ o.cd-=Number(r[2]); o.notes.push(`${P.climaMov} −${r[2]} CD`); }
   if((r=/Con ([^,;]+?), \+(\d+) CD; con otro (clima|Campo), −(\d+) CD/.exec(t))){ if(act(r[1])){ o.cd+=Number(r[2]); o.notes.push(`${r[1]} +${r[2]} CD`); } else if(r[3]==='clima'?P.climaMov:P.campo){ o.cd-=Number(r[4]); o.notes.push(`${r[3]==='clima'?P.climaMov:P.campo} −${r[4]} CD`); } }
   if((r=/Con ([^,;]+?), gana Prioridad \+(\d+)/.exec(t))&&act(r[1])){ o.prio+=Number(r[2]); o.notes.push(`${r[1]}: Prioridad +${r[2]}`); }
@@ -2687,6 +2688,7 @@ function toggleGlove(k){
   if(parts.includes(k)){ parts=parts.filter(x=>x!==k); delete snaps[k]; }
   else { parts.push(k); const c=combatant(k); if(c&&c.src==='master') snaps[k]=snapOf(c.f); }
   const entra=!CB.parts.includes(k);
+  if(!entra){ const c0=combatant(k); if(c0&&c0.f.regen) mutate(k,f=>{ delete f.regen; }); }
   if(isMaster()) cbWrite({parts,snaps},true); else cbWrite({parts});
   if(entra){ const c=combatant(k); const h=c?c.f.habilidad:'';
     if(/^(Aclimatacion|Esclusadeaire|Prediccion)$/.test(h)) prediccion(); }
@@ -3543,7 +3545,7 @@ function cbClick(b){
   else if(act==='cbNo'){ cbClearConfirm(); }
   else if(act==='undoYes'){ undoLast(); }
   else if(act==='end'){ cbAsk('¿Terminar el combate?','endYes'); }
-  else if(act==='endYes'){ cnFinCombate(); combatants().forEach(x=>{ if(x.f.tmpAttr) mutate(x.key,f=>{ delete f.tmpAttr; }); }); cbWrite({parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:1,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); render(); }
+  else if(act==='endYes'){ cnFinCombate(); combatants().forEach(x=>{ if(x.f.tmpAttr||x.f.regen) mutate(x.key,f=>{ delete f.tmpAttr; delete f.regen; }); }); cbWrite({parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:1,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); render(); }
   else if(act==='round'){ cbAsk(`¿Terminar la ronda ${num(CB.ronda)}?`,'roundYes'); }
 
   else if(act==='roundYes'){ b.disabled=true; endRound(); }
