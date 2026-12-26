@@ -574,9 +574,11 @@ function calc(f){
     esq:ev(f.cEsq,A.DES,em.esq), tem:ev(f.cTem,A.CAR,em.tem), crit:em.noCrit?0:D.crit[clamp(num(f.ic)+num(em.ic),0,5)], prec:clamp(clamp(75+5*num(f.prec),30,100)+em.prec,0,100), tipos:tiposDe(f)};
 }
 const dice = idx=>D.dados[clamp(idx,1,24)-1];
+/* Meteorobola (M0478): tipo según el clima. Interpretación del agente, por confirmar (2026-12-26); sin clima, su tipo base */
+const METEO_TIPO={'Sol Intenso':'Fuego','Llovizna':'Agua','Granizo':'Hielo','Tormenta de Arena':'Roca'};
 function moveInfo(f,id,c){
   const m=atkById.get(id); if(!m) return null;
-  const hm = habMov(m, c.em); const tipo = hm.tipo;
+  const hm = habMov(m, c.em); const tipo = (m[0]==='M0478'&&METEO_TIPO[c.em&&c.em.cond&&c.em.cond.climaMov])||hm.tipo; /* Meteorobola cambia de tipo con el clima (interpretación del agente, por confirmar) */
   const stab = c.tipos.includes(tipo)?(hm.stab??1):0;
   const prec = clamp(clamp(75+5*(num(m[6])+num(f.prec)),30,100)+(c.em?c.em.prec:0),0,100);
   const isNum = typeof m[7]==='number' && m[7]>0;
@@ -585,7 +587,7 @@ function moveInfo(f,id,c){
   const idx = isNum? clamp(m[7]+stab+num(c.em&&c.em.cdOwn[deacc(tipo)])+cm.cd+hm.cd,1,24):0;
   const prio = hm.prio+cm.prio;
   if(prio>0&&!cm.block&&c.em&&c.em.cond&&c.em.cond.campo==='Campo Psíquico') cm.block='Campo Psíquico bloquea los movimientos con Prioridad';
-  return {m, stab, prec:clamp(prec+cm.prec+hm.prec,0,100), dice: isNum?dice(idx):'-', idx, atr: isNum? (c.A[ak]??0):null, ak, cm, hm, tipo, prio};
+  return {m, stab, prec:clamp(prec+cm.prec+hm.prec-(ri(m[5])===ri(f.rango)+1?3:0),0,100), /* OverRanked: −3 de Precisión en ese movimiento (2026-12-26) */ dice: isNum?dice(idx):'-', idx, atr: isNum? (c.A[ak]??0):null, ak, cm, hm, tipo, prio};
 }
 /* movimientos que alcanzan a un tipo que sería inmune (Luz Devastadora alcanza a los tipo Hada) */
 const IGNORA_INMUNIDAD={M0832:['Hada']};
@@ -1480,7 +1482,7 @@ function fillComputed(){
     set('mvfx'+i, fxCombate(mi.m)+fxConcurso(mi.m[0]));
   }
 }
-function moveMeta(f,mi,c,isOR){ const m=mi.m; return `${chip(m[2])} ${claseChip(m[3])} <span>${rankChip(m[5])}${isOR?' <span class="pill">OverRanked</span>':''}</span><span>Prec <b>${mi.prec}%</b></span><span>Daño <b>${mi.dice==='-'?'—':mi.dice+' + '+mi.atr}</b> ${mi.dice==='-'?'':attrChip(mi.ak)}${mi.stab?' <span class="pill">STAB</span>':''}</span>${typeof m[12]==='number'?`<span>R. Extra <b>${pct(m[12])}</b></span>`:''}<span>Prioridad <b>${num(m[8])>0?'+':''}${num(m[8])}</b></span><span>${esc(m[10])}</span>${m[14]&&m[14]!=='-'?`<span>Concurso ${socialChip(m[14])}</span>`:''}${m[13]&&m[13]!=='-'?`<span class="pill">${esc(m[13])}</span>`:''}`; }
+function moveMeta(f,mi,c,isOR){ const m=mi.m; return `${chip(mi.tipo)} ${claseChip(m[3])} <span>${rankChip(m[5])}${isOR?' <span class="pill">OverRanked</span>':''}</span><span>Prec <b>${mi.prec}%</b></span><span>Daño <b>${mi.dice==='-'?'—':mi.dice+' + '+mi.atr}</b> ${mi.dice==='-'?'':attrChip(mi.ak)}${mi.stab?' <span class="pill">STAB</span>':''}</span>${typeof m[12]==='number'?`<span>R. Extra <b>${pct(m[12])}</b></span>`:''}<span>Prioridad <b>${num(m[8])>0?'+':''}${num(m[8])}</b></span><span>${esc(m[10])}</span>${m[14]&&m[14]!=='-'?`<span>Concurso ${socialChip(m[14])}</span>`:''}${m[13]&&m[13]!=='-'?`<span class="pill">${esc(m[13])}</span>`:''}`; }
 function restoreAll(f){ delete f.tmpAttr; if(f.savia) f.savia=0; if(f.inmEst) f.inmEst=''; if(f.primero) f.primero=0; f.dano=0; f.cEsq=0; f.cTem=0; f.ic=0; f.bEv=0; f.prec=0; f.estF=''; f.estM=''; f.estFx={}; f.rep=null;
   ATTR.forEach(k=>{ if(f.attr&&f.attr[k]) f.attr[k].b=0; }); return f; }
 function setPath(o,path,v){ const ks=path.split('.'); let t=o; for(let i=0;i<ks.length-1;i++){ const k=ks[i]; if(t[k]==null) t[k]= /^\d+$/.test(ks[i+1])?[]:{}; t=t[k]; } t[ks.at(-1)]=v; }
@@ -1731,7 +1733,7 @@ const GLOS=[
 {id:'atacar',t:'Atacar, paso a paso',h:()=>`<ol class="steps"><li><b>Declarar</b> el movimiento y su objetivo.</li><li><b>Tirada de Precisión (1d100):</b> conecta si el resultado es menor o igual que la Precisión del movimiento.</li><li><b>Efecto secundario:</b> si la misma tirada es menor o igual que su <b>Rango Extra</b>, el efecto se aplica.</li><li><b>Crítico:</b> si la misma tirada es menor o igual que el Ratio del Índice de Crítico del atacante.</li><li><b>Respuesta del objetivo:</b> tras ver la tirada, decide si esquiva o colisiona.</li><li><b>Daño</b> (o el efecto del movimiento).</li></ol>
 <p><b>Precisión del movimiento = 75 % + 5 % × (Precisión del movimiento + modificador)</b>, entre 30 % y 100 %. Un 100 en el dado siempre es fallo crítico; un 01 da +1 al Bono de Evasión.</p>
 ${tbl(['Penalización por repetición','Starter','Beginner','Amateur','Elite','Master','Legend'],[['Precisión','0','−10','−20','−30','−40','−40']])}
-${tbl(['Índice de Crítico','{0}','{1}','{2}','{3}','{4}','{5}'],[['Ratio','1 %','20 %','40 %','60 %','80 %','99 %']])}
+${tbl(['Índice de Crítico','{0}','{1}','{2}','{3}','{4}','{5}'],[['Ratio','1 %','10 %','20 %','30 %','40 %','50 %']])}
 <p><b>Daño = dado de la Clase de Daño + Atributo del movimiento − defensa del objetivo</b> (VIT contra Físico, SAB contra Especial). STAB +1 CD; cada relación de tipos ±2 CD (x0 = inmune); máximo CD 24. El crítico duplica el daño y aplica el estado del tipo del movimiento.</p>
 ${ej('Un Pokémon de tipo Fuego usa un movimiento Especial de Fuego con Precisión +1 y Base 3, sin modificador: su Precisión es 80 %. Saca 12 en el d100: conecta (12 ≤ 80) y, si el Rango Extra es 20 %, también aplica el efecto secundario (12 ≤ 20). Con IC {0} (1 %) no es crítico. La CD es 3 + 1 por STAB = 4, o sea 2d4. Con ENE 3 contra un rival de SAB 2, el daño es 2d4 + 3 − 2.')}`},
 {id:'tipos',t:'Tabla de tipos',h:()=>`<p>Fila: tipo del <b>movimiento</b>. Columna: tipo del <b>defensor</b>. Cada relación <b>+1</b> sube la Clase de Dado en <b>2</b> (súper eficaz), cada <b>−1</b> la baja en <b>2</b> (poco eficaz) y <b>x0</b> deja inmune. Con dos tipos, se suman.</p>
@@ -1762,7 +1764,7 @@ ${tbl(['Acción','Tirada','Efecto si tiene éxito'],[['¡Apunta!','1d20 + DES + 
 <ul><li>Las Órdenes (¡Apunta!, ¡Esquiva!, ¡Punto débil! y ¡Muévete!) y Usar Objeto se tiran contra la dificultad del rival de mayor Rango: Starter 9 · Beginner 13 · Amateur 17 · Elite 21 · Master 27 · Legend 33. El 1 natural falla y el 20 natural acierta.</li><li>El bono es fijo: dura hasta usarse o hasta el final de la siguiente ronda.</li><li>El Atributo de cada tirada se puede cambiar al ordenar.</li></ul>
 ${ej('En la ronda 2, un Entrenador con DES +2 y Precisión +2 grita «¡Apunta!» contra un rival Beginner (13): saca 11 y suma 15, éxito. Si su Pokémon saca 58 en la Precisión de su siguiente ataque, cuenta como 48. Si no ataca antes del final de la ronda 3, la Orden se pierde.')}`},
 {id:'naturalezas',t:'Naturalezas',h:()=>`<p>Cada naturaleza da <b>+1 a un atributo</b> y <b>−1 a otro</b>, y se asocia a un atributo social. Cada Pokémon tiene además un <b>sabor favorito</b>, que importa para las Bayas y las Balls de Bonguri: se descubre dándole Bayas. El color de la naturaleza es el de su atributo social, y las columnas de la derecha dan su <b>afinidad</b> con cada categoría de Concurso.</p>
-${tbl(['Naturaleza','Bono','Debuff','Dureza','Estilo','Belleza','Dulzura','Astucia'],D.nat.map(n=>[SOCIAL_BG[n[1]]?badge(n[0],SOCIAL_BG[n[1]]):esc(n[0]),attrChip(n[2]),attrChip(n[3]),...[0,1,2,3,4].map(i=>{ const v=((D.natSoc||{})[n[0]]||[])[i]; return v==null?'—':(v>=80?`<b>${v} %</b>`:`${v} %`); })]))}
+${tbl(['Naturaleza','Bono','Debuff','Dureza','Estilo','Belleza','Dulzura','Astucia'],D.nat.map(n=>[SOCIAL_BG[n[1]]?badge(n[0],SOCIAL_BG[n[1]]):esc(n[0]),attrChip(n[2]),attrChip(n[3]),...[0,1,2,3,4].map(i=>{ const v=((D.natSoc||{})[n[0]]||[])[i]; return v==null?'—':(v>=90?`<b>${v} %</b>`:`${v} %`); })]))}
 ${isMaster()?`<p class="note">Solo lo ve el Master:</p>${tbl(['Atributo social','Sabor favorito','Bonguri','Sabores neutros','Sabores que rechaza'],SOC.map(r=>[socialChip(r[0]),...r.slice(1)]))}`:''}
 ${ej('Un Pokémon Alegre gana +1 DES y pierde 1 ENE. Su atributo social es Belleza.')}`},
 {id:'estados',t:'Estados Alterados',h:()=>`<p>18 estados, uno por tipo. Cada criatura puede tener <b>uno Físico y uno Mental</b> a la vez; uno nuevo de la misma clase no reemplaza al anterior, salvo con un crítico. <b>Cada Pokémon es inmune al estado de su propio tipo.</b></p>
@@ -2015,14 +2017,14 @@ function toolDano(){
     mi=moveInfo(atk.f,T.mv,c);
   } else h+=`<div></div>`;
   h+=`<label class="f">CD extra (habilidades, climas…)<input type="number" id="t-ex" value="${T.ex}"></label></div>`;
-  if(mi) h+=`<p class="note" style="margin-top:8px">${chip(mi.m[2])} ${esc(mi.m[3])} · Base ${esc(mi.m[7])} · Precisión ${mi.prec}% · IC ${pct(c.crit)}${typeof mi.m[12]==='number'?' · Rango Extra '+pct(mi.m[12]):''} · ${esc(mi.m[11])}</p>`;
+  if(mi) h+=`<p class="note" style="margin-top:8px">${chip(mi.tipo)} ${esc(mi.m[3])} · Base ${esc(mi.m[7])} · Precisión ${mi.prec}% · IC ${pct(c.crit)}${typeof mi.m[12]==='number'?' · Rango Extra '+pct(mi.m[12]):''} · ${esc(mi.m[11])}</p>`;
   h+=`</div><div class="card"><h2>Rivales <button class="btn sm" id="t-addriv">+ Rival</button></h2><div class="tw"><table><thead><tr><th>Rival</th><th>Tipo 1</th><th>Tipo 2</th><th>VIT</th><th>SAB</th><th>Efectividad</th><th>Daño</th><th></th></tr></thead><tbody>`;
   T.riv.forEach((r,i)=>{
     const rr=refByKey(r.k); let t1=r.t1,t2=r.t2,vit=r.vit,sab=r.sab;
     if(rr){ const cc=calc(rr.f); [t1,t2]=[cc.tipos[0]||'',cc.tipos[1]||'']; vit=cc.A.VIT; sab=cc.A.SAB; }
     let eff='—', dmg='—';
     if(mi && (t1||t2||r.k||vit||sab)){
-      const e=effectiveness(mi.m[2],[t1,t2].filter(Boolean),mi.m[0],undefined,CD_POR_TIPO);
+      const e=effectiveness(mi.tipo,[t1,t2].filter(Boolean),mi.m[0],undefined,CD_POR_TIPO);
       const isNum=typeof mi.m[7]==='number'&&mi.m[7]>0;
       if(e.immune){ eff='<span class="ko">Inmune</span>'; dmg='0'; }
       else { eff = e.steps>0?`<span class="ok">Súper eficaz +${e.steps}</span>`:e.steps<0?`<span class="wa">Poco eficaz ${e.steps}</span>`:'Normal';
@@ -2047,7 +2049,7 @@ function doRoll(){
   const res=[];
   T.riv.forEach((r,i)=>{ const rr=refByKey(r.k); let types=[r.t1,r.t2].filter(Boolean), vit=r.vit, sab=r.sab;
     if(rr){ const cc=calc(rr.f); types=cc.tipos; vit=cc.A.VIT; sab=cc.A.SAB; }
-    const e=effectiveness(mi.m[2],types,mi.m[0],undefined,CD_POR_TIPO); const name=rr?charName(rr.f):`Rival ${i+1}`;
+    const e=effectiveness(mi.tipo,types,mi.m[0],undefined,CD_POR_TIPO); const name=rr?charName(rr.f):`Rival ${i+1}`;
     if(!hit) return;
     if(e.immune){ res.push({name,dmg:0,det:'Inmune'}); return; }
     if(!(typeof mi.m[7]==='number' && mi.m[7]>0)) return;
@@ -2802,7 +2804,7 @@ function attackInfo(x,mv,reac){
   const sinRep=hkOf(c.em,/^sinRepeticion$/), menos=hkOf(c.em,/^repMenos$/).reduce((a,h)=>a+(hval(h.v)||1),0); /* Encadenado: no penaliza; Vistalince: penaliza como un movimiento de 1 Rango menos (mínimo Starter) */
   const mr=(f.movRep||{})[mv], libre=(f.repLibre&&n>0)||(f.sinRepHasta!=null&&num(f.sinRepHasta)>=num(CB.ronda)); /* Éter Máximo, Elixir y PP Más/Máximos */
   const RK=Object.keys(PEN), nivPen=RK[Math.max(0,RK.indexOf(mi.m[5])-menos-(mr==='menos'?1:0))]||mi.m[5];
-  const pen = (rec||sinRep.length||libre||mr==='sin'?0:n*(PEN[nivPen]||0))+(ri(mi.m[5])===ri(f.rango)+1?3:0); /* OverRanked: −3 de Precisión en ese movimiento (2026-12-26) */
+  const pen = (rec||sinRep.length||libre||mr==='sin'?0:n*(PEN[nivPen]||0)); /* el −3 de OverRanked va en moveInfo */
   const od=f.orden||null; /* Sorpresa (M0526): 100 % la 1.ª ronda de combate y −20 % de la Precisión base por cada ronda que pase; no depende de cuántas veces se use */ const sor=mv==='M0526'&&inCombat(x.key)?Math.max(0,100-20*(num(CB.ronda)-1)):null; const prec=sor!==null?clamp(sor+(od&&od.k==='apunta'?num(od.v):0),0,100):clamp(mi.prec-pen+(od&&od.k==='apunta'?num(od.v):0),0,100);
   let ic=clamp(num(f.ic)+num(c.em.ic)+(hasCat(mi.m,'Preciso')?1:0)+(od&&od.k==='critico'?num(od.v):0),0,5);
   let critR=D.crit[ic]; let reR=typeof mi.m[12]==='number'?mi.m[12]:null;
@@ -3087,7 +3089,7 @@ function cbAttackHTML(){
         <label class="mini" title="Bonus a la Clase de Dado">CD <input type="number" data-cbf="bonus" data-mv="${id}" value="${num(CBU.bon[id])}" aria-label="Bonus CD de ${esc(m[1])}"></label>
         <label class="mini" title="Repeticiones seguidas">Rep. <input type="number" min="0" data-cbf="rep" data-mv="${id}" value="${ai.n}" aria-label="Repeticiones de ${esc(m[1])}"></label></div>
       <div class="mvdata">${chip(ai.mi.tipo)} ${claseChip(m[3])} <span>Prec <b>${ai.prec}%</b>${ai.pen?` <span class="ko">(−${ai.pen})</span>`:''}</span><span>CD <b>${ai.mi.dice==='-'?'—':ai.mi.dice}</b></span><span>Prio <b>${ai.mi.prio>0?'+':''}${ai.mi.prio}</b></span><span>${esc(m[10])}</span>${m[14]&&m[14]!=='-'?socialChip(m[14]):''}</div>
-      <div class="mvfx">${fxCombate(m)}${CN.fase===4?fxConcurso(m[0]):''}${ai.reR!==null?`<div class="re">R. Extra <b>${pct(ai.reR)}</b></div>`:''}</div>`;
+      <div class="mvfx">${fxCombate(m,ai.mi.tipo)}${CN.fase===4?fxConcurso(m[0]):''}${ai.reR!==null?`<div class="re">R. Extra <b>${pct(ai.reR)}</b></div>`:''}</div>`;
     if(on){ const others=combatants().filter(y=>y.key!==x.key);
       h+=`<div class="mvpick">${mode==='none'?'':`<div class="note">${mode==='single'?'Elige el objetivo':'Elige los objetivos'}</div><div class="grid g2" style="margin-top:6px">${others.map(y=>`<label class="row" style="gap:6px"><input type="${mode==='single'?'radio':'checkbox'}" name="cbt" data-cbt="${esc(y.key)}" ${CBU.targets.includes(y.key)?'checked':''}> ${esc(charName(y.f))} <span class="note">${esc(ownerLabel(y))}</span></label>`).join('')||'<p class="note">No hay otros combatientes.</p>'}</div>`}
         <div class="row" style="margin-top:8px"><button class="btn pri" data-cb="roll" ${mode!=='none'&&!CBU.targets.length?'disabled':''}>Lanzar dados</button><button class="btn" data-cb="cancel">Cancelar</button></div></div>`; }
@@ -3649,7 +3651,7 @@ const juezCat=j=>CN_SOC[j.slice(1).indexOf(100)]||'';
 const CN_JITEMS=['nom','arte',...CN_SOC];
 const cnVe=(n,it)=>{ if(isMaster()) return true; const l=(CN.jv||{})[`${n}:${it}`]||[]; return l.includes('*')||l.includes(S.uid); };
 const cnArteChip=j=>badge(j[0],SOCIAL_BG[juezCat(j)]||'CCCCCC');
-function fxCombate(m){ return `<div class="fxbox" style="--tc:#${TYPE_BG[m[2]]||'CCCCCC'}">${chip(m[2])} <span>${esc(m[11])}</span> ${attrChip(short(m[4]))}${m[13]&&m[13]!=='-'?` <span class="pill">${esc(m[13])}</span>`:''}</div>`; }
+function fxCombate(m,tp){ const t=tp||m[2]; return `<div class="fxbox" style="--tc:#${TYPE_BG[t]||'CCCCCC'}">${chip(t)} <span>${esc(m[11])}</span> ${attrChip(short(m[4]))}${m[13]&&m[13]!=='-'?` <span class="pill">${esc(m[13])}</span>`:''}</div>`; }
 function fxConcurso(id){ const m=atkById.get(id); if(!m||!CN_SOC.includes(m[14])) return ''; const e=cefDe(id); return `<div class="fxbox" style="--tc:#${SOCIAL_BG[m[14]]}">${socialChip(m[14])} <b>${esc(e[0])}</b> <span>${esc(e[4])}</span> <span class="note">Clamor ${num(e[2])}${num(e[3])?` · Tropiezo ${num(e[3])}`:''}</span></div>`; }
 const cnFxHTML=id=>{ const m=atkById.get(id); if(!m||!CN_SOC.includes(m[14])) return ''; const e=cefDe(id), col=SOCIAL_BG[m[14]]; return `<div class="cnfx" style="border-left:4px solid #${col}"><div class="row">${chip(m[2])} ${socialChip(m[14])} <b>${esc(e[0])}</b> <span class="note">Clamor ${num(e[2])}${num(e[3])?` · Tropiezo ${num(e[3])}`:''}</span></div><div>${esc(e[4])}</div></div>`; };
 const catSty=id=>{ const c=SOCIAL_BG[(atkById.get(id)||[])[14]]; return c?` style="background:#${c};color:#111"`:''; };
@@ -3942,7 +3944,7 @@ ${tbl(['Exigencia',...R6],[['Fase 1 (2 × bonus)','2','4','6','8','10','12'],['F
 <p><b>Artes por categoría</b> (el color del Arte Afín indica la categoría favorita del juez):</p>
 ${tbl(['Categoría','Artes'],CN_SOC.map(c=>[socialChip(c),JUECES.filter(j=>juezCat(j)===c).map(j=>esc(j[0])).join(', ')]))}`},
   {id:'concurso-enf',t:'Enfrentamiento (Fases 3 y 4)',h:()=>`<p>En estas fases cada movimiento tiene un <b>Efecto Concurso</b> y una <b>categoría</b>, y parten con Clamor según la fase: <b>0</b> en la Fase 3 (puede bajar de 0) y <b>15 en Starter, +5 por Rango</b> en la Fase 4.</p>
-${tbl(['Término','Qué es'],[['Afinidad','Lo que le gusta cada categoría al Pokémon, según su naturaleza: 80 % en su categoría y 20 % a 60 % en las demás. Cada Brillo suma 10.'],['Furor','Contador de 0 a 5 que comparten todos. Sube 1 con un movimiento de la categoría del Concurso (2 si es crítico de Clamor) y baja 1 con una categoría que le desagrada al público. Al llegar a 5 da <b>+5 de Clamor</b> a quien lo llenó y vuelve a 0. No cambia el orden de los turnos.'],['Tropiezo','Clamor que un efecto le quita a un rival.'],['Nervioso','Pierde su exhibición de la ronda. Se resiste con 1d100 ≤ 50 + 10 por Brillo.'],['Brillo','Hasta 3. Cada uno da +1 de Clamor en cada exhibición, +10 a la afinidad y ayuda contra los Nervios.'],['Guardia','Anula el próximo Tropiezo de la ronda. <b>Guardia Total</b> anula todos los de la ronda y <b>Concentración</b> protege de Tropiezos y Nervios hasta su próxima exhibición.']])}
+${tbl(['Término','Qué es'],[['Afinidad','Lo que le gusta cada categoría al Pokémon, según su naturaleza: 90 % en su categoría y 50 % a 75 % en las demás (valores de las Fases 3 y 4, 2026-12-26). Cada Brillo suma 10.'],['Furor','Contador de 0 a 5 que comparten todos. Sube 1 con un movimiento de la categoría del Concurso (2 si es crítico de Clamor) y baja 1 con una categoría que le desagrada al público. Al llegar a 5 da <b>+5 de Clamor</b> a quien lo llenó y vuelve a 0. No cambia el orden de los turnos.'],['Tropiezo','Clamor que un efecto le quita a un rival.'],['Nervioso','Pierde su exhibición de la ronda. Se resiste con 1d100 ≤ 50 + 10 por Brillo.'],['Brillo','Hasta 3. Cada uno da +1 de Clamor en cada exhibición, +10 a la afinidad y ayuda contra los Nervios.'],['Guardia','Anula el próximo Tropiezo de la ronda. <b>Guardia Total</b> anula todos los de la ronda y <b>Concentración</b> protege de Tropiezos y Nervios hasta su próxima exhibición.']])}
 <p><b>Tirada de afinidad (1d100):</b> si el resultado <b>supera la afinidad</b> del Pokémon con la categoría del movimiento, gana la <b>mitad</b> del Clamor (hacia abajo); si queda dentro, el Clamor completo. Con <b>10 o menos</b> es crítico de Clamor: el doble. En la <b>Fase 3</b> el movimiento siempre se realiza y solo se tira esto. En la <b>Fase 4</b> la tirada usa la misma d100 del ataque en combate; si el ataque falla, su Efecto Concurso se aplica igual.</p>
 ${tbl(['Categoría del Concurso','Le desagradan (Furor −1)'],CN_SOC.map(c=>[socialChip(c),SOC_NEG[c].map(socialChip).join(' ')]))}
 <p><b>Repetición:</b> repetir el movimiento de la ronda anterior resta 3 de Clamor, y 2 más por cada ronda seguida extra (−3, −5, −7…). Incansable y Bis no penalizan.</p>
