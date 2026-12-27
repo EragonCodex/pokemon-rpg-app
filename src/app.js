@@ -131,7 +131,7 @@ function attrs(f){
   const nat=natMap.get(f.nat);
   ATTR.forEach((k,i)=>{const a=(f.attr||{})[k]||{};
     const nm = nat? (nat[2]===k?1:nat[3]===k?-1:0):0;
-    o[k]=rb(a.r)+num(dx[9+i])+nm+num(a.b)+rb(f.rango);});
+    o[k]=rb(a.r)+num(dx[9+i])+nm+num(a.b)+rb(f.rango)+num((f.evoBon||{})[k]);});
   return o;
 }
 const deacc = x => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -198,6 +198,102 @@ const esEquipable=it=>{ if(!it||!it.obj) return false; const r=preNombre(it.obj)
 function objEquipado(f){ if(!f||f.tipo!=='P'||!f.entrenador) return null; const K=condKeyOf(f); const id=K?K.split('|')[2]:''; if(!id) return null;
   const tr=entrenadorDe(f,K||undefined); const it=tr?(tr.mochila||[]).find(it=>eqHas(it,id)&&it.obj&&num(it.cant)>0):null; return it&&!(f.bayaGast&&f.bayaGast.o===it.obj)?it:null; }
 const objRows=f=>{ const it=objEquipado(f); return it?(OBJ_EQ.get(String(it.obj).trim().toLowerCase())||[]):[]; };
+
+/*EVO-BEGIN*/
+/* Evoluciones (2026-12-27): D.evo = [origen, destino, Tipo, Condición, Rango requerido] (hoja Evoluciones de la BBDD).
+   El rango nunca cambia: solo es prerrequisito (≥). El aviso de dinero no descuenta nada. */
+const evoNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const evoCond=c=>String(c||'').replace(/\s*·\s*popup día\/noche/i,'').trim();
+const evoMarca=c=>/popup día\/noche/i.test(String(c||''));
+const evoHora=c=>/\bde noche\b/i.test(String(c||''))?'noche':/\bde día\b/i.test(String(c||''))?'dia':null;
+const evoGen=c=>{ const m=/solo (macho|hembra)/i.exec(String(c||'')); return m?(m[1].toLowerCase()==='macho'?'M':'F'):null; };
+const evoNombre=id=>{ const r=dexById.get(id); return r?(r[2]?`${r[1]} (${r[2]})`:r[1]):String(id||''); };
+const evoOpciones=f=>f&&f.tipo==='P'&&f.especie?D.evo.filter(r=>r[0]===f.especie):[];
+/* Nombre del objeto que pide la evolución (Objeto o Piedra) */
+const evoItemNombre=(c,tipo)=>(tipo==='Objeto'?c.replace(/^Equipando\s+/i,''):c).split(/ \(| o |,/)[0].trim();
+/* Objeto o Piedra evolutiva: se consume de la Mochila del entrenador al evolucionar */
+function evoConsumir(f,o){
+  const nom=evoItemNombre(evoCond(o[3]),o[2]);
+  const K=condKeyOf(f)||''; const [src,uid,pid]=K.split('|'); if(!pid) return null;
+  const tr=poolOf(src,uid||null).find(y=>y.id===f.entrenador); if(!tr) return null;
+  const tf=structuredClone(tr.f), l=tf.mochila||[];
+  const i=l.findIndex(it=>eqHas(it,pid)&&it.obj&&evoNorm(it.obj)===evoNorm(nom)); if(i<0) return null;
+  l[i].cant=num(l[i].cant)-1; eqQuita(l[i],pid); eqTrim(l[i]); if(l[i].cant<=0) l.splice(i,1);
+  saveFicha({src,uid:uid||null,id:tr.id},tf); return nom;
+}
+/* Requisitos de una fila de evolución para este Pokémon */
+function evoReqs(f,o){
+  const [,,tipo,cnd,rq]=o, c=evoCond(cnd), mot=[], av=[];
+  if(rq&&rq!=='-'&&ri(f.rango)<ri(rq)) mot.push(`Rango ${rq} o más`);
+  const g=evoGen(c); if(g&&f.genero!==g) mot.push(g==='M'?'Solo macho':'Solo hembra');
+  if(tipo==='Amistad'){ const v=f.expVinc!==undefined?vinOf(f.expVinc):num(f.vinculo); if(v<9) mot.push('Vínculo 9 o más'); }
+  else if(tipo==='Objeto'||tipo==='Piedra'){
+    const nomTxt=evoItemNombre(c,tipo);
+    const it=objEquipado(f); if(!it||evoNorm(it.obj)!==evoNorm(nomTxt)) mot.push(`Llevar equipado ${nomTxt}`); }
+  else if(tipo==='Movimiento'){
+    const mvs=(f.moves||[]).map(id=>atkById.get(id)).filter(Boolean), t=/tipo (\w+)/i.exec(c);
+    if(t){ if(!mvs.some(m=>evoNorm(m[2])===evoNorm(t[1]))) mot.push(`Conocer un movimiento tipo ${t[1]}`); }
+    else { const nom=c.replace(/^Conociendo\s+/i,'').split(/ y /)[0].trim(); if(!mvs.some(m=>evoNorm(m[1])===evoNorm(nom))) mot.push(`Conocer ${nom}`); } }
+  else if(tipo==='Intercambio') av.push('Requiere intercambio');
+  if(/₽/.test(c)) av.push(`Requiere dinero: ${c}`);
+  return {ok:!mot.length, mot, av};
+}
+/* Bono de evolución: +1 en los dos atributos más altos (primera evolución) o en el más alto (siguientes); empates al azar */
+function evoAplica(f,o){
+  const old=dexById.get(f.especie), nu=dexById.get(o[1]); if(!old||!nu) return null;
+  const A=attrs(f)||{};
+  const oldH=[old[15],old[16],old[17]]; let idx=oldH.indexOf(f.habilidad); if(idx<0) idx=0;
+  const newH=[nu[15],nu[16],nu[17]].filter(x=>x&&x!=='-');
+  f.habilidad=newH[Math.min(idx,newH.length-1)]||f.habilidad;
+  const primera=!(f.evoHist&&f.evoHist.length);
+  const barajar=a=>{ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+  const orden=barajar(ATTR.map(k=>[k,num(A[k])])).sort((a,b)=>b[1]-a[1]);
+  const top=orden.slice(0,primera?2:1).map(x=>x[0]);
+  f.evoBon={...(f.evoBon||{})}; top.forEach(k=>{ f.evoBon[k]=num(f.evoBon[k])+1; });
+  f.evoHist=[...(f.evoHist||[]),{de:old[0],a:nu[0],bono:top}];
+  f.especie=nu[0];
+  return {top};
+}
+/* Especie en la tabla de atributos: base + bono de evolución en verde */
+const evoSpTxt=(f,k,base)=>{ const b=num((f&&f.evoBon||{})[k]); return b>0?`${base} <span class="ok" title="Bono de evolución">+${b}</span>`:`${base}`; };
+/* Texto de lo que falta: con una sola evolución, todas sus condiciones; con varias, solo el rango mínimo */
+function evoFalta(f,os){
+  if(os.length===1) return evoReqs(f,os[0]).mot.join(', ');
+  const rangos=os.map(o=>o[4]).filter(rq=>rq&&rq!=='-'&&ri(f.rango)<ri(rq));
+  if(!rangos.length) return 'Revisa la condición de evolución';
+  return `Rango ${rangos.reduce((a,b)=>ri(b)<ri(a)?b:a)} o más`;
+}
+function evoHTML(f){
+  if(!f||f.tipo!=='P') return '';
+  const os=evoOpciones(f); if(!os.length) return '';
+  const ok=os.some(o=>evoReqs(f,o).ok);
+  return `<div class="row" style="margin-top:8px"><button class="btn sm${ok?' pri':''}" data-act="evolve" data-c="evoBtn" ${S.ro||!ok?'disabled':''} title="${ok?'Evolucionar':'Requisitos no cumplidos'}">Evolucionar</button><span class="note">${ok?'Elige la especie a la que evoluciona':'Falta: '+esc(evoFalta(f,os))}</span></div>`;
+}
+function evoAbrir(f){
+  if(isLocked(f)) return;
+  const os=evoOpciones(f).map(o=>({o,r:evoReqs(f,o)})).filter(x=>x.r.ok);
+  if(!os.length){ showBanner('Esta ficha no cumple los requisitos para evolucionar.'); return; }
+  if(os.some(x=>evoMarca(x.o[3]))){
+    const m=modalOpen(`<div class="card evo-modal" role="dialog" aria-modal="true" aria-label="Hora de la evolución"><h2>¿Es de día o de noche?</h2><p class="note">Algunas evoluciones dependen de la hora. La app no la verifica: confírmala con el Master.</p><div class="row"><button class="btn pri" data-evo-hora="dia">De día</button><button class="btn pri" data-evo-hora="noche">De noche</button><button class="btn" data-evo-cancel>Cancelar</button></div></div>`);
+    m.addEventListener('click',e=>{ const h=e.target.closest('[data-evo-hora]'); if(h){ m.remove(); evoElegir(f,h.dataset.evoHora); } else if(e.target.closest('[data-evo-cancel]')||e.target===m) m.remove(); });
+  } else evoElegir(f,null);
+}
+function evoElegir(f,hora){
+  const os=evoOpciones(f).map(o=>({o,r:evoReqs(f,o)})).filter(x=>x.r.ok&&(!hora||!evoMarca(x.o[3])||!evoHora(x.o[3])||evoHora(x.o[3])===hora));
+  if(!os.length){ showBanner('Ninguna evolución coincide con esa hora.'); return; }
+  const m=modalOpen(`<div class="card evo-modal" role="dialog" aria-modal="true" aria-label="Elegir especie"><h2>Evolucionar ${esc(evoNombre(f.especie))}</h2><p class="note">Elige la especie. Conserva entrenamiento, movimientos y rango. La habilidad sigue el mismo número (1, 2 o 3).</p><div class="evolist" style="display:grid;gap:6px">${os.map((x,i)=>`<button class="btn" data-evo-i="${i}"><b>${esc(evoNombre(x.o[1]))}</b> <span class="note">${esc(evoCond(x.o[3]))}${x.r.av.length?' · '+esc(x.r.av.join(' · ')):''}</span></button>`).join('')}</div><div class="row" style="margin-top:8px"><button class="btn" data-evo-cancel>Cancelar</button></div></div>`);
+  m.addEventListener('click',e=>{ const b=e.target.closest('[data-evo-i]'); if(b){ const x=os[+b.dataset.evoI]; m.remove(); evoConfirma(f,x.o,x.r); } else if(e.target.closest('[data-evo-cancel]')||e.target===m) m.remove(); });
+}
+function evoConfirma(f,o,r){
+  if(isLocked(f)||S.ro) return;
+  let gastado=null;
+  if(o[2]==='Objeto'||o[2]==='Piedra'){ gastado=evoConsumir(f,o); if(!gastado){ showBanner('No se encontró el objeto evolutivo en la Mochila. No se evolucionó.'); return; } }
+  const res=evoAplica(f,o); if(!res) return;
+  S.formOpen=false; commit(true);
+  logRoll(charName(f),`Evoluciona a ${evoNombre(o[1])} · bono +1 en ${res.top.join(' y ')}${gastado?' · consume '+gastado:''}`,null);
+  showBanner(`${charName(f)} evoluciona a ${evoNombre(o[1])}.${gastado?' Se consume '+gastado+'.':''}${r.av.length?' Aviso: '+r.av.join(' · '):''}`);
+}
+/*EVO-END*/
 /* Bayas (trabajo/Bayas.xlsx). Equipada, cada una se activa sola una vez y se consume:
    est = estados que cura (lista, 'F' físicos, 'M' mentales, 'todos') · um = se activa por debajo de esa fracción de PS ·
    tipo / clase / sup / crit / ko = defensa ante un golpe · golpe = daña a quien lo golpea con esa clase.
@@ -1223,7 +1319,7 @@ function renderSheet(){
   h+=`<div class="card"><h2>Habilidad</h2><div class="grid g2">`;
   if(habOpts) h+=field('De su especie','habilidad',opts(habOpts.includes(f.habilidad)||!f.habilidad?habOpts:[...habOpts,f.habilidad],f.habilidad,'—'),'sel');
   else h+=`<label class="f">Habilidad<input data-f="habilidad" list="dl-hab" value="${esc(f.habilidad||'')}" placeholder="Escribe una habilidad" ${S.ro?'disabled':''}></label>`;
-  h+=`</div><div class="fx-box" data-c="habfx"></div>${isP?formaHTML(f,dx):''}</div>`;
+  h+=`</div><div class="fx-box" data-c="habfx"></div>${isP?formaHTML(f,dx)+evoHTML(f):''}</div>`;
   h=h.slice(0,h0)+lockDis(h.slice(h0)); h0=h.length;
   // atributos
   h+=`<div class="card"><h2>Atributos <span class="pill" data-c="attrPts"></span></h2><div class="tw"><table class="attrt"><thead><tr><th>Atributo</th>${isP?'<th>Especie</th><th>Nat.</th>':''}<th class="wide">Entrenado</th><th>Bonus</th><th>Rango</th><th>Total</th><th>Tirar</th></tr></thead><tbody>`;
@@ -1449,7 +1545,7 @@ function fillComputed(){
   set('estfx',ef+(ap.length?`<p class="note">Ya aplicado en la ficha: ${ap.join(' · ')}.</p>`:'')+(imm.length?`<p class="note">Inmune por su tipo: ${imm.join(', ')}.</p>`:''));
   const nat=natMap.get(f.nat);
   ATTR.forEach((k,i)=>{ set('at'+k, attrs(f)?c.A[k]:'—'); set('tmp'+k, (()=>{ const L=[...(c.em.attr[k]?[{n:(c.em.src[k]||[]).join(', '),v:c.em.attr[k]}]:[]), ...((f.tmpAttr&&f.tmpAttr[k])||[])]; return L.map(x=>`<span class="${x.v>0?'ok':'ko'}" style="font-size:12px" title="${esc(x.n)}">${sg(x.v)}</span>`).join(' '); })()); set('rk'+k,'+'+rb(f.rango));
-    if(isP){ set('sp'+k, dx?dx[9+i]:'—'); set('nt'+k, nat?(nat[2]===k?'<span class="ok">+1</span>':nat[3]===k?'<span class="ko">−1</span>':'0'):'0'); }});
+    if(isP){ set('sp'+k, dx?evoSpTxt(f,k,dx[9+i]):'—'); set('nt'+k, nat?(nat[2]===k?'<span class="ok">+1</span>':nat[3]===k?'<span class="ko">−1</span>':'0'):'0'); }});
   set('habfx', (f.tipo==='P'&&f.estM==='Mareado'?`<b>Mareado: reemplazada por Tumbos mientras dure.</b> ${esc(habMap.get('Tumbos')||'')}<br><span class="note">${f.habilidad?esc(f.habilidad)+' vuelve al terminar Mareado.':''}</span>`:'')||(f.habilidad? esc(habMap.get(f.habilidad)||'Habilidad fuera de la lista.') : '<span class="note">Sin habilidad elegida.</span>'));
   if(isP){ const fb=document.querySelector('[data-c="formaBtn"]'); if(fb){ const ok=formaLista(f,c,dx); fb.classList.toggle('pri',ok); set('formaHint',ok?'Se cumple la condición para cambiar de forma.':''); } }
   const ck=checkSheet(f,c);
@@ -4212,6 +4308,7 @@ document.addEventListener('click',async e=>{
   else if(act==='dexEvento'&&isMaster()&&S.canWrite){ S.evento=!S.evento; saveVis(); }
   else if(act==='rmImg'&&S.cur){ S.cur.img=''; delete S.cur.imgMini; commit(true); }
   else if(act==='gen'&&S.cur&&!S.ro){ const g=S.cur.genero||'M'; S.cur.genero=S.cur.tipo==='P'?(g==='M'?'F':g==='F'?'N':'M'):(g==='F'?'M':'F'); commit(true); }
+  else if(act==='evolve'&&S.cur&&!S.ro){ if(!isLocked(S.cur)) evoAbrir(S.cur); }
   else if(act==='formas'&&S.cur&&!S.ro){ S.formOpen=!S.formOpen; renderSheet(); }
   else if(act==='setForma'&&S.cur&&!S.ro){ const f=S.cur, dx=dexById.get(f.especie); let id=a.dataset.id;
     if(id==='__nucleo'){ const ns=formasDe(dx).filter(r=>/N[uú]cleo/i.test(r[2])); if(!ns.length) return; id=pick(ns)[0]; }
