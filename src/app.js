@@ -1102,7 +1102,7 @@ function teamOf(r){
 
 /* ---------- listas ---------- */
 function itemHTML(x,sub,conEsp){
-  const f=x.f, c=calc(f), dx=f.tipo==='P'?dexById.get(f.especie):null; const oc=cbOcultoKey(refKey(x));
+  const f=x.f, c=calc(f), dx=f.tipo==='P'?dexById.get(f.especie):null; const oc=S.view==='combate'&&cbOcultoKey(refKey(x));
   const r=c.ps?clamp(c.act/c.ps,0,1):0;
   const nm = f.tipo==='P'?(f.nombre||(dx?dx[1]:'Pokémon sin especie')):(f.nombre||'Entrenador');
   const sub2 = f.tipo==='P'? `${dx?dexLabel(dx):'—'} · ${f.rango||''}${f.lugar==='caja'?' · caja':''}` : `Entrenador · ${f.rango||''}`;
@@ -3449,7 +3449,7 @@ function doAttack(){
       if(ally) postCond=()=>crearCond({n:'Arcoíris',r:4},x.key,cl,`${V.name} y ${charName(x.f)} combinan sus Voto`,m[5]);
       cbWrite({voto:ally?null:{ronda:num(CB.ronda),key:x.key,mv:mvId,name:charName(x.f)}}); }
     if(postCond) steps.push({k:'ok',t:'',cl});
-    let atibSinBaya=false; if(mvId==='M0375'){ const b=bayaDe(nf); if(!b){ atibSinBaya=true; steps.push({k:'wa',t:'Atiborramiento: no tiene una Baya equipada, falla.'}); } else { gastarBaya(nf,b.n); steps.push({k:'ok',t:`Atiborramiento: se come ${b.n}.`}); if(b.fx){ const tb=aplicarObjeto({n:b.n,fx:b.fx},nf,''); if(tb) steps.push({k:'ok',t:tb}); } } }
+    let atibSinBaya=false; if(mvId==='M0375'){ const b=bayaDe(nf); if(!b){ atibSinBaya=true; steps.push({k:'wa',t:'Atiborramiento: no tiene una Baya equipada, falla.'}); } else { gastarBaya(nf,b.n); steps.push({k:'ok',t:`Atiborramiento: se come ${b.n}.`}); if(b.fx){ const tb=aplicarObjeto({n:'',fx:b.fx},nf,''); steps.push({k:'ok',t:`${b.n}: ${tb||'efecto aplicado'}`}); } } }
     if(mode==='none'||!tkeys.length){
       if(mvId==='M0622'&&nf.estM==='Adormilado'){ steps.push({k:'wa',t:`${charName(x.f)} ya está Adormilado: Descanso falla.`}); selfNow=true; }
       else {
@@ -3474,8 +3474,8 @@ function doAttack(){
     if(hit&&/queda bajo tierra/.test(tx)){ nf.oculto={l:'tierra',mv:'',hasta:num(CB.ronda)+1}; steps.push({k:'ok',t:`Queda bajo tierra hasta el final de la siguiente ronda: solo lo alcanzan ${ALCANZA.tierra.join(', ')}.`}); }
   }
   if(go&&(mvId==='M0035'||mvId==='M0552')) nf.regen=mvId==='M0552'?{hasta:9999,r:m[5],arr:true}:{hasta:num(CB.ronda)+4,r:m[5],arr:false}; /* Arraigo: Regenerando mientras dure Atrapado (2026-12-27) */
-  if(go&&(mvId==='M0306'||mvId==='M0552')) nf.atrapado={by:m[1]}; /* Bastión Final y Arraigo: Atrapado indefinido */
-  if(go&&hasCat(m,'Reposicionar')&&(nf.atrapado||(nf.regen&&nf.regen.arr))){ delete nf.atrapado; if(nf.regen&&nf.regen.arr) delete nf.regen; steps.push({k:'ok',t:'Reposicionar: quita Atrapado y el Regenerando de Arraigo.'}); }
+  if(go&&(mvId==='M0306'||mvId==='M0552')) nf.atrapado={by:m[1],mods:mvId==='M0306'?[...String(m[11]).matchAll(/\+(\d+) (FUE|VIT|DES|ENE|SAB)\b/g)].map(z=>[z[2],Number(z[1])]):[]}; /* Bastión Final y Arraigo: Atrapado indefinido; Bastión guarda sus subidas para revertirlas */
+  if(go&&hasCat(m,'Reposicionar')&&(nf.atrapado||(nf.regen&&nf.regen.arr))){ (((nf.atrapado||{}).mods)||[]).forEach(([k,v])=>bumpAttr(nf,k,-v)); delete nf.atrapado; if(nf.regen&&nf.regen.arr) delete nf.regen; steps.push({k:'ok',t:'Reposicionar: quita Atrapado, el Regenerando de Arraigo y las subidas de Bastión Final.'}); }
   if(ai.cg){ delete nf.cargado; steps.push({k:'ok',t:'Cargado: el movimiento Eléctrico duplica su daño (falle o no) y el Cargado se gasta.'}); }
   if(go&&mvId==='M0142'){ nf.cargado=true; } /* Carga: queda Cargado (reemplaza al anterior) */ /* Regenerando: 5 rondas, empieza al final de esta (dentro de la misma ficha, 2026-12-26) */
   saveFicha(x,nf);
