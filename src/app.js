@@ -291,25 +291,37 @@ function evoElegir(f,hora){
   const m=modalOpen(`<div class="card evo-modal" role="dialog" aria-modal="true" aria-label="Elegir especie"><h2>Evolucionar ${esc(evoNombre(f.especie))}</h2><p class="note">Elige la especie. Conserva entrenamiento, movimientos y rango. La habilidad sigue el mismo número (1, 2 o 3).</p><div class="evolist" style="display:grid;gap:6px">${os.map((x,i)=>`<button class="btn" data-evo-i="${i}"><b>${esc(evoNombre(x.o[1]))}</b> <span class="note">${esc(evoCond(x.o[3]))}${x.r.av.length?' · '+esc(x.r.av.join(' · ')):''}</span></button>`).join('')}</div><div class="row" style="margin-top:8px"><button class="btn" data-evo-cancel>Cancelar</button></div></div>`);
   m.addEventListener('click',e=>{ const b=e.target.closest('[data-evo-i]'); if(b){ const x=os[+b.dataset.evoI]; m.remove(); evoConfirma(f,x.o,x.r); } else if(e.target.closest('[data-evo-cancel]')||e.target===m) m.remove(); });
 }
-/* Nincada → Ninjask: Shedinja aparece en el equipo si hay espacio libre (6 máx. fuera de la caja). Requiere una Poké Ball extra: aviso, no se descuenta. */
-function evoShedinja(f){
-  if(!f.entrenador) return {ok:false,motivo:'Sin Entrenador no hay equipo'};
-  const K=condKeyOf(f)||(S.open?refKey(S.open):''); const [src,uid]=K.split('|');
-  const fuente=src||'jug';
-  const team=teamOf({src:fuente,uid:uid||null,id:f.entrenador}).filter(p=>p.f.lugar!=='caja');
+/* Nincada → Ninjask: Shedinja nace del Nincada (con sus entrenamientos, movimientos y bono) si hay espacio libre en el equipo. Se guarda después de Ninjask, sin cambiar la ficha abierta. */
+async function evoAlta(src,f){
+  if(!S.canWrite) return;
+  if(src==='jug'&&f.enMesa===undefined) f.enMesa=false;
+  const r={src,uid:(src==='jug'||src==='nota')?S.uid:null,id:newId()};
+  if(src==='jug'||src==='nota') await ensurePlayerDoc();
+  putF(r,f); render();
+  try{ await S.db.doc(pathOf(r)).set(f); setStatus('Guardado'); }catch(e){ onWriteError(e); }
+}
+function evoShedinjaDe(antes,K){
+  if(!antes.entrenador) return {ok:false,motivo:'sin Entrenador no hay equipo'};
+  const [src,uid]=(K||'').split('|'); const fuente=src||'jug';
+  const team=teamOf({src:fuente,uid:uid||null,id:antes.entrenador}).filter(p=>p.f.lugar!=='caja');
   if(team.length>=6) return {ok:false,motivo:'el equipo está completo'};
-  createDoc(fuente,newPokemon(Object.assign({entrenador:f.entrenador,lugar:'',especie:EVO_SHEDINJA[1],rango:f.rango},fuente==='master'?{cat:'npc'}:{})));
+  const sh=structuredClone(antes); delete sh.creado; sh.especie=EVO_SHEDINJA[1]; sh.lugar=''; sh.enMesa=false;
+  const old=dexById.get(antes.especie), nu=dexById.get(EVO_SHEDINJA[1]);
+  if(old&&nu){ const oH=[old[15],old[16],old[17]]; let idx=oH.indexOf(antes.habilidad); if(idx<0) idx=0; const nH=[nu[15],nu[16],nu[17]].filter(x=>x&&x!=='-'); sh.habilidad=nH[Math.min(idx,nH.length-1)]||antes.habilidad; }
+  evoAlta(fuente,sh);
   return {ok:true};
 }
 function evoConfirma(f,o,r){
   if(isLocked(f)||S.ro) return;
   let gastado=null;
   if(o[2]==='Objeto'||o[2]==='Piedra'){ gastado=evoConsumir(f,o); if(!gastado){ showBanner('No se encontró el objeto evolutivo en la Mochila. No se evolucionó.'); return; } }
+  const K=condKeyOf(f)||(S.open?refKey(S.open):'');
+  const antes=structuredClone(f);
   const res=evoAplica(f,o); if(!res) return;
-  const sh=o[0]===EVO_SHEDINJA[0]&&o[1]==='P0291_1'?evoShedinja(f):null;
   S.formOpen=false; commit(true);
+  const sh=o[0]===EVO_SHEDINJA[0]&&o[1]==='P0291_1'?evoShedinjaDe(antes,K):null;
   logRoll(charName(f),`Evoluciona a ${evoNombre(o[1])} · bono +1 en ${res.top.join(' y ')}${gastado?' · consume '+gastado:''}${sh&&sh.ok?' · aparece Shedinja':''}`,null);
-  const avS=sh?(sh.ok?'Aparece Shedinja en el equipo (requiere una Poké Ball extra, no se descuenta).':`No aparece Shedinja: ${sh.motivo}.`):'';
+  const avS=sh?(sh.ok?'Aparece Shedinja en el equipo, con los entrenamientos del Nincada.':`No aparece Shedinja: ${sh.motivo}.`):'';
   showBanner(`${charName(f)} evoluciona a ${evoNombre(o[1])}.${gastado?' Se consume '+gastado+'.':''}${r.av.length?' Aviso: '+r.av.join(' · '):''}${avS?' '+avS:''}`);
 }
 /*EVO-END*/
