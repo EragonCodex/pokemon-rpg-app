@@ -211,7 +211,7 @@ const evoNombre=id=>{ const r=dexById.get(id); return r?(r[2]?`${r[1]} (${r[2]})
 const evoOpciones=f=>f&&f.tipo==='P'&&f.especie?D.evo.filter(r=>r[0]===f.especie):[];
 /* Nombre del objeto que pide la evolución (Objeto o Piedra) */
 const evoItemNombre=(c,tipo)=>(tipo==='Objeto'?c.replace(/^Equipando\s+/i,''):c).split(/ \(| o |,/)[0].trim();
-/* Objeto evolutivo: se consume de la Mochila del entrenador al evolucionar (la Piedra no se consume) */
+/* Objeto o Piedra evolutiva: se consume de la Mochila del entrenador al evolucionar */
 function evoConsumir(f,o){
   const nom=evoItemNombre(evoCond(o[3]),o[2]);
   const K=condKeyOf(f)||''; const [src,uid,pid]=K.split('|'); if(!pid) return null;
@@ -287,7 +287,7 @@ function evoElegir(f,hora){
 function evoConfirma(f,o,r){
   if(isLocked(f)||S.ro) return;
   let gastado=null;
-  if(o[2]==='Objeto'){ gastado=evoConsumir(f,o); if(!gastado){ showBanner('No se encontró el objeto evolutivo en la Mochila. No se evolucionó.'); return; } }
+  if(o[2]==='Objeto'||o[2]==='Piedra'){ gastado=evoConsumir(f,o); if(!gastado){ showBanner('No se encontró el objeto evolutivo en la Mochila. No se evolucionó.'); return; } }
   const res=evoAplica(f,o); if(!res) return;
   S.formOpen=false; commit(true);
   logRoll(charName(f),`Evoluciona a ${evoNombre(o[1])} · bono +1 en ${res.top.join(' y ')}${gastado?' · consume '+gastado:''}`,null);
