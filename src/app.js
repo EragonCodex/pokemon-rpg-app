@@ -92,6 +92,8 @@ const num = v=>{const n=Number(v);return Number.isFinite(n)?n:0};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pct = v=>Math.round(v*100)+'%';
 const ri = r=>RANGOS.indexOf(r);
+/* Crítico (2026-12-27): el efecto de estado, residual o regeneración sube 1 Rango; Legend es el tope */
+const rankUp=(r,on)=>{ const i=ri(r); return on&&i>=0?RANGOS[Math.min(i+1,RANGOS.length-1)]:r; };
 const rb = r=>{const i=ri(r);return i<0?0:D.rangos[i][1]};
 const hpBase = r=>{const i=ri(r);return i<0?5:D.rangos[i][2]};
 const newId = ()=> (crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()).replace(/[^a-z0-9]/gi,'').slice(0,16);
@@ -1102,12 +1104,12 @@ function teamOf(r){
 
 /* ---------- listas ---------- */
 function itemHTML(x,sub,conEsp){
-  const f=x.f, c=calc(f), dx=f.tipo==='P'?dexById.get(f.especie):null;
+  const f=x.f, c=calc(f), dx=f.tipo==='P'?dexById.get(f.especie):null; const oc=S.view==='combate'&&cbOcultoKey(refKey(x));
   const r=c.ps?clamp(c.act/c.ps,0,1):0;
   const nm = f.tipo==='P'?(f.nombre||(dx?dx[1]:'Pokémon sin especie')):(f.nombre||'Entrenador');
   const sub2 = f.tipo==='P'? `${dx?dexLabel(dx):'—'} · ${f.rango||''}${f.lugar==='caja'?' · caja':''}` : `Entrenador · ${f.rango||''}`;
   const cur = S.open&&S.open.id===x.id;
-  const btn=`<button class="item${sub?' sub':''}" data-open="${esc(refKey(x))}" aria-current="${cur}"><span class="n">${inCombat(refKey(x))?'🥊 ':''}${cnIn(refKey(x))?'🎀 ':''}${esc(nm)}${conEsp?` <span class="note">(${esc(especieTxt(f))})</span>`:''}</span><span class="pill">${c.act}/${c.ps}</span><span class="s">${esc(conEsp?statsCombate(f):sub2)}</span><span class="hp"><i class="${r<.25?'low':r<.5?'mid':''}" style="width:${r*100}%"></i></span></button>`;
+  const btn=`<button class="item${sub?' sub':''}" data-open="${esc(refKey(x))}" aria-current="${cur}"><span class="n">${inCombat(refKey(x))?'🥊 ':''}${cnIn(refKey(x))?'🎀 ':''}${esc(oc?'???':nm)}${conEsp?` <span class="note">(${esc(especieTxt(f))})</span>`:''}</span>${oc?'':`<span class="pill">${c.act}/${c.ps}</span>`}<span class="s">${esc(oc?'Incógnita':conEsp?statsCombate(f):sub2)}</span><span class="hp" style="${oc?'display:none':''}"><i style="width:${r*100}%;background:${vidaColor(r)}"></i></span></button>`;
   const propio=S.canWrite&&((x.src==='jug'&&x.uid===S.uid)||isMaster())&&(S.view==='mis'||S.view==='mesa'||S.view==='master');
   const gl=canGlove(x)&&(S.view==='mesa'||S.view==='master'||S.view==='mis');
   if(gl||propio) return `<div class="irow${sub?' sub':''}">${btn.replace('class="item sub"','class="item"')}<div class="acts">${gl?gloveBtn(refKey(x)):''}${gl&&f.tipo==='E'?ribbonBtn(refKey(x)):''}${propio?mesaBtn(x):''}</div></div>`;
@@ -2758,7 +2760,7 @@ function bindTool(){
 
 /* ---------- combate ---------- */
 const PEN={Starter:0,Beginner:10,Amateur:20,Elite:30,Master:40,Legend:40};
-const CB={exists:false,parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:1,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null};
+const CB={exists:false,parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:0,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null};
 const CBU={atk:'',mv:'',bon:{},picking:false,targets:[],colFor:''};
 let cbChain=Promise.resolve();
 function cbWrite(fields,full){
@@ -2846,11 +2848,13 @@ function accionAdicional(k){ if(!inCombat(k)) return ''; if(actedKeys().includes
 /* 1 natural: pierde una Acción adicional si la tiene; si no, pierde la Acción de la ronda siguiente (Acción agotada +1) */
 function accionPerdida(k){ if(!inCombat(k)) return ''; const t=TN(); if(t.extra.includes(k)){ t.extra=t.extra.filter(x=>x!==k); cbWrite({tn:t}); return 'Pierde la Acción adicional.'; } t.debt[k]=num(t.debt[k])+1; cbWrite({tn:t}); return 'Pierde la Acción de la ronda siguiente (Acción agotada +1).'; }
 /* Marcas de Estado de Acción en la tarjeta de Iniciativa */
-function cbMarksHTML(x){ const t=TN(), k=x.key; let h=''; if(t.extra.includes(k)) h+='<span class="pill sel" title="Su próxima acción de esta ronda no se gasta">Acción adicional</span>'; if(x.f.regen&&num(x.f.regen.hasta)>=num(CB.ronda)) h+=`<span class="pill" title="Recupera PS al final de cada ronda">Regenerando · ${num(x.f.regen.hasta)-num(CB.ronda)+1} ronda${num(x.f.regen.hasta)-num(CB.ronda)+1>1?'s':''}</span>`; if(t.prest.includes(k)) h+='<span class="pill" title="Usó la Acción de la ronda siguiente">Acción prestada</span>'; const dz=num(t.debt[k]); const ap=dz>0?` +${dz}`:''; h+=actedKeys().includes(k)?`<span class="pill" title="Ya usó su Acción esta ronda">Acción agotada${ap}</span>`:`<span class="pill" title="Puede actuar esta ronda">Acción libre${ap}</span>`; return h; }
+function cbMarksHTML(x){ const t=TN(), k=x.key; let h=''; if(x.f.cargado) h+='<span class="pill" style="background:#f2c744;color:#222;border:1px solid #b08d00" title="El siguiente movimiento Eléctrico causa el doble de daño, falle o no">Cargado</span>'; if(atrapadoF(x.f)) h+='<span class="pill" title="No puede cambiar de Pokémon hasta que caiga debilitado o se quite el efecto">Atrapado</span>'; if(t.extra.includes(k)) h+='<span class="pill sel" title="Su próxima acción de esta ronda no se gasta">Acción adicional</span>'; if(x.f.regen&&x.f.regen.arr) h+='<span class="pill" title="Recupera PS al final de cada ronda mientras esté Atrapado">Regenerando · mientras Atrapado</span>'; else if(x.f.regen&&num(x.f.regen.hasta)>=num(CB.ronda)) h+=`<span class="pill" title="Recupera PS al final de cada ronda">Regenerando · ${num(x.f.regen.hasta)-num(CB.ronda)+1} ronda${num(x.f.regen.hasta)-num(CB.ronda)+1>1?'s':''}</span>`; if(t.prest.includes(k)) h+='<span class="pill" title="Usó la Acción de la ronda siguiente">Acción prestada</span>'; const dz=num(t.debt[k]); const ap=dz>0?` +${dz}`:''; h+=actedKeys().includes(k)?`<span class="pill" title="Ya usó su Acción esta ronda">Acción agotada${ap}</span>`:`<span class="pill" title="Puede actuar esta ronda">Acción libre${ap}</span>`; return h; }
 /* Cambiar: solo Pokémon con Entrenador; con Acción libre, o debilitado (0 PS) aunque ya no tenga Acción */
-function cbCambiarBtn(x){ if(x.f.tipo!=='P'||!x.f.entrenador||!canGlove(x)||!CB.parts.length) return ''; const c=calc(x.f); if(actedKeys().includes(x.key)&&c.act>0&&!TN().cambio.includes(x.key)) return ''; return `<button class="btn sm" data-cb="cambiar" data-k="${esc(x.key)}">Cambiar</button>`; }
+const atrapadoF=f=>!!(f&&(f.atrapado||f.estF==='Aprisionado'||f.estM==='Aprisionado')); /* Atrapado (2026-12-27): por Bastión Final o Arraigo, o mientras esté Aprisionado */
+function cbCambiarBtn(x){ if(x.f.tipo!=='P'||!x.f.entrenador||!canGlove(x)||!CB.parts.length) return ''; const c=calc(x.f); if(atrapadoF(x.f)&&c.act>0) return ''; if(actedKeys().includes(x.key)&&c.act>0&&!TN().cambio.includes(x.key)) return ''; return `<button class="btn sm" data-cb="cambiar" data-k="${esc(x.key)}">Cambiar</button>`; }
 function cbCambiarModal(k){
   const x=combatant(k); if(!x||x.f.tipo!=='P') return;
+  if(atrapadoF(x.f)&&calc(x.f).act>0){ showBanner('Está Atrapado: no puede cambiar de Pokémon hasta que caiga debilitado o se quite el efecto.'); return; }
   const zero=calc(x.f).act<=0||TN().cambio.includes(k);
   const cands=teamOf({src:x.src,uid:x.uid||null,id:x.f.entrenador}).filter(p=>refKey(p)!==k&&!inCombat(refKey(p))&&p.f.lugar!=='caja');
   if(!cands.length){ showBanner('No hay otro Pokémon de este Entrenador disponible fuera del combate.'); return; }
@@ -2903,8 +2907,8 @@ const reactOf=k=>{ const r=(CB.react||{})[k]; return r&&typeof r==='object'?r:nu
 const reactActive=k=>{ const r=reactOf(k); return !!(r&&r.mv&&num(r.r)===num(CB.ronda)); };
 const reactLocked=k=>{ const r=reactOf(k); return !!(r&&r.hasta!=null&&num(CB.ronda)<=num(r.hasta)); };
 const reactPrio=mv=>num((atkById.get(mv)||[])[8]);
-function reactMoves(x){ return (x.f.moves||[]).filter(Boolean).map(id=>atkById.get(id)).filter(m=>m&&num(m[8])!==0); }
-function canReact(x){ return !!(x&&canEditRef(x)&&inCombat(x.key)&&!reactActive(x.key)&&!reactLocked(x.key)&&reactMoves(x).length); }
+function reactMoves(x){ return (x.f.moves||[]).filter(Boolean).map(id=>atkById.get(id)).filter(m=>m&&num(m[8])!==0&&!(['M0306','M0552'].includes(m[0])&&atrapadoF(x.f))); }
+function canReact(x){ return !!(x&&canEditRef(x)&&inCombat(x.key)&&!reactActive(x.key)&&!reactLocked(x.key)&&!(x.f.estF==='Aprisionado'||x.f.estM==='Aprisionado')&&reactMoves(x).length); } /* Aprisionado: pierde su Reacción (2026-12-27) */
 /* Quita la reacción activa (al usarla o al cancelarla) y conserva el bloqueo: mv:null se escribe explícito */
 function reactUsada(k){ const r=reactOf(k); cbWrite({react:{...(CB.react||{}),[k]:{hasta:r&&r.hasta!=null?r.hasta:num(CB.ronda),mv:null,pos:null,r:null,seq:null}}},true); }
 function cbOrder(){ const base=combatants().map(x=>{ const c=calc(x.f), b=cnIniBono(x); return {x,c:b?{...c,ini:c.ini+b}:c,cnb:b}; }).sort((a,b)=>(num(b.x.f.primero)===num(CB.ronda))-(num(a.x.f.primero)===num(CB.ronda))||b.c.ini-a.c.ini||(CB.ties[b.x.key]||0)-(CB.ties[a.x.key]||0)); /* Baya Chiri: actúa primero */
@@ -2939,7 +2943,7 @@ function attackInfo(x,mv,reac){
   if(reR!==null&&c.em.cond&&c.em.cond.entorno==='Arcoíris'&&c.em.cond.aliado) reR=Math.min(1,reR*2); /* Arcoíris duplica el Rango Extra del equipo */
   if(reR!==null&&mi.hm.reMul!==null) reR=Math.min(1,reR*mi.hm.reMul); /* Dicha ×2, Potencia Bruta 0 */
   if(c.em.noCrit){ critR=0; if(reR!==null) reR=0; }
-  return {x,f,c,mi,n,rec,pen,prec,ic,critR,reR};
+  return {x,f,c,mi,n,rec,pen,prec,ic,critR,reR,cg:!!f.cargado&&mi.tipo==='Electrico'};
 }
 
 /* ---------- efectos automáticos de los movimientos ---------- */
@@ -3082,7 +3086,7 @@ function cbOrderHTML(){
     return `<div class="r cbrow${canGlove(x)?' rsable':''}${actedKeys().includes(x.key)?' acted':''}${reactActive(x.key)?' reacting':''}"${actedKeys().includes(x.key)?' title="Ya usó su Acción esta ronda"':''}${x.src==='jug'&&colorDe(x.uid)?` style="border-left:4px solid ${esc(colorDe(x.uid))}"`:''}>${canGlove(x)?`<div class="rsbtns"><button class="btn sm" data-cb="rs" data-k="${esc(x.key)}" data-m="heal" aria-pressed="${rsOn&&CBU.rs.m==='heal'}">Curar</button><button class="btn sm" data-cb="rs" data-k="${esc(x.key)}" data-m="dmg" aria-pressed="${rsOn&&CBU.rs.m==='dmg'}">Dañar</button></div>`:''}<div style="min-width:0"><img class="cb-foto" src="${esc(fotoDeKey(x.key))}" alt=""><b>${i+1}. ${esc(charName(x.f))}</b> <span class="note">${esc(ownerLabel(x))}</span> ${c.tipos.map(chip).join(' ')} ${ests}${ocBadge(x.f)}
       <div class="psbar" style="max-width:260px"><i style="width:${r*100}%;background:${vidaColor(r)}"></i></div>
       <div class="note">PS ${c.act}/${c.ps} · Esquiva ${pct(c.esq)} (${num(x.f.cEsq)}) · Temple ${pct(c.tem)} (${num(x.f.cTem)}) · Vel ${c.vel} ft</div>${c.em.cn.length?`<div class="note cond-cn">${esc(c.em.cn.join(' · '))}</div>`:''}${x.f.orden?`<div class="note cond-cn">Orden ${esc(x.f.orden.n)} de ${esc(x.f.orden.by)}: ${esc(ORDEN_TXT(x.f.orden))} en su siguiente movimiento</div>`:''}</div>
-      <div style="text-align:right"><div class="row" style="justify-content:flex-end;align-items:center;gap:8px;flex-wrap:nowrap">${cbMarksHTML(x)}${cbCambiarBtn(x)}${canGlove(x)?`<select class="eqsel" data-cbeq="${esc(x.key)}" aria-label="Equipo de ${esc(charName(x.f))}">${[0,1,2,3,4].map(n=>`<option value="${n}"${eqOf(x.key)===n?' selected':''}>${n?'Equipo '+n:'Sin Equipo'}</option>`).join('')}</select>`:(eqOf(x.key)?`<span class="pill">Equipo ${eqOf(x.key)}</span>`:'')}<span class="big">${Number.isInteger(c.ini)?c.ini:c.ini.toFixed(1)}</span></div>${reacBlockHTML(x)}${cnb?`<div><span class="pill sel" title="${Math.abs(cnb)>=100?'Orden de la ronda por Adelantarse, Retrasarse o Desorden':'Fue quien más Clamor le quitó al rival en la ronda anterior'}">${Math.abs(cnb)>=100?(cnb>0?'Actúa primero (orden forzado)':'Actúa último (orden forzado)'):'+'+cnb+' Concurso'}</span></div>`:''}${tied.some(t=>t.x===x)?`<div><span class="pill">${CB.ties[x.key]?'d20: '+CB.ties[x.key]:'empate'}</span></div>`:''}${(canGlove(x)||reacBtnsHTML(x))?`<div class="row" style="justify-content:flex-end;gap:6px;margin-top:6px">${reacBtnsHTML(x)}${canGlove(x)?`<button class="btn sm" data-glove="${esc(x.key)}">Quitar</button>`:''}</div>`:''}</div>${rsOn?rsPanelHTML(x):''}</div>`; }).join('')+`</div>
+      <div style="text-align:right"><div class="row" style="justify-content:flex-end;align-items:center;gap:8px;flex-wrap:nowrap"><div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin-right:8px">${cbMarksHTML(x)}</div>${cbCambiarBtn(x)}${canGlove(x)?`<select class="eqsel" data-cbeq="${esc(x.key)}" aria-label="Equipo de ${esc(charName(x.f))}">${[0,1,2,3,4].map(n=>`<option value="${n}"${eqOf(x.key)===n?' selected':''}>${n?'Equipo '+n:'Sin Equipo'}</option>`).join('')}</select>`:(eqOf(x.key)?`<span class="pill">Equipo ${eqOf(x.key)}</span>`:'')}<span class="big">${Number.isInteger(c.ini)?c.ini:c.ini.toFixed(1)}</span></div>${reacBlockHTML(x)}${cnb?`<div><span class="pill sel" title="${Math.abs(cnb)>=100?'Orden de la ronda por Adelantarse, Retrasarse o Desorden':'Fue quien más Clamor le quitó al rival en la ronda anterior'}">${Math.abs(cnb)>=100?(cnb>0?'Actúa primero (orden forzado)':'Actúa último (orden forzado)'):'+'+cnb+' Concurso'}</span></div>`:''}${tied.some(t=>t.x===x)?`<div><span class="pill">${CB.ties[x.key]?'d20: '+CB.ties[x.key]:'empate'}</span></div>`:''}${(canGlove(x)||reacBtnsHTML(x))?`<div class="row" style="justify-content:flex-end;gap:6px;margin-top:6px">${reacBtnsHTML(x)}${canGlove(x)?`<button class="btn sm" data-glove="${esc(x.key)}">Quitar</button>`:''}</div>`:''}</div>${rsOn?rsPanelHTML(x):''}</div>`; }).join('')+`</div>
     <p class="note">Iniciativa = Velocidad ÷ 5 + DES + SAB (+ Talento del Entrenador). Los empates se definen con 1d20. «Finalizar Ronda» aplica el daño residual, tira las Salvaciones, quita los estados superados y descuenta las rondas del clima, el campo y el entorno. El Master los elige a mano; los jugadores los crean con un movimiento o una Habilidad.</p>`;
   const RL=CB.rondaLog; if(RL&&RL.lines) h+=`<details class="rlog" open><summary>Fin de la ronda ${num(RL.n)-1}</summary><div class="steps-res">${RL.lines.map((l,i)=>`<div class="${l.k||''}${i===RL.lines.length-1?' final':''}">${stepTxt(l.t)}</div>`).join('')||'<div>Nadie tenía estados alterados.</div>'}</div></details>`;
   return h+`</div>`;
@@ -3142,9 +3146,10 @@ async function endRound(){
   const lines=[], heals=[];
   try{
   /* Regenerando (Acua Aro, Arraigo): pasada propia al final de la ronda, 2026-12-26 */
+  for(const x of combatants()){ if(x.f.atrapado&&calc(x.f).act<=0) mutate(x.key,f=>{ delete f.atrapado; }); }
   for(const x of combatants()){ const rg=x.f.regen; if(!rg) continue;
     if(num(rg.hasta)<cur){ mutate(x.key,f=>{ delete f.regen; }); continue; }
-    if(rg.arr) continue;
+    if(rg.arr){ if(!x.f.atrapado){ mutate(x.key,f=>{ delete f.regen; }); continue; } if(x.f.estF==='Aprisionado'||x.f.estM==='Aprisionado') continue; /* el residual de Aprisionado ya cura */ }
     const dd=dice(clamp(ri(rg.r)+2,1,24)), rl=rollDice(dd);
     mutate(x.key,f=>{ f.dano=Math.max(0,num(f.dano)-rl.t); });
     lines.push({k:'ok',t:`${charName(x.f)}: Regenerando, recupera ${dd} [${rl.r.join(', ')}] = ${rl.t} PS.`}); }
@@ -3212,6 +3217,7 @@ function cbAttackHTML(){
   if(hb&&CBU.habMsg&&CBU.habMsg.k===x.key) h+=`<div class="steps-res" style="margin-top:8px">${CBU.habMsg.lines.map(t=>`<div class="ok">${esc(t)}</div>`).join('')}</div>`;
   if(x.f.tipo==='E'&&!mvs.includes('M0000')) mvs.unshift('M0000'); /* Forcejeo: movimiento estándar de todo Entrenador */
   if(reactActive(x.key)){ mvs=mvs.filter(id=>id===reactOf(x.key).mv); h+=`<p class="note">Reacción: solo puede usar ${esc((atkById.get(reactOf(x.key).mv)||[])[1]||'su movimiento')} y no gasta la Acción.</p>`; }
+  mvs=mvs.filter(id=>!(['M0306','M0552'].includes(id)&&atrapadoF(x.f))); /* Bastión Final y Arraigo: no se usan mientras esté Atrapado */
   if(!mvs.length) return h+`<p class="note">Este personaje no tiene movimientos.</p></div>`;
   h+=`<div class="mvlist">`;
   if(x.f.tipo==='E') h+=`<div class="mvrow cmdrow${CBU.cmdOpen?' on':''}"><div class="mvhead"><button class="mvname" data-cb="cmdopen" aria-expanded="${!!CBU.cmdOpen}" title="Ver las acciones de Entrenador">Comandar</button></div>
@@ -3393,14 +3399,14 @@ function rollDamage(ai,target,crit,bonus){
   if(by&&by.clase&&by.clase===m[3]&&idx>1){ idx=Math.max(1,Math.floor(idx/2)); usaB=by.n; hx.push(`${by.n}: mitad de la CD`); }
   const dd=dice(idx); const rl=rollDice(dd);
   const def=m[3]==='Fisico'?tc.A.VIT:m[3]==='Especial'?tc.A.SAB:0;
-  let v=Math.max(0,rl.t+ai.mi.atr-def); if(crit) v*=2; if(cm.x2) v*=2;
+  let v=Math.max(0,rl.t+ai.mi.atr-def); if(crit) v*=2; if(cm.x2) v*=2; if(ai.cg) v*=2;
   const cbx=self?null:condBlanco(m,ai.f,target.f); if(cbx&&cbx.x2){ v*=2; hx.push(...cbx.notes); }
   const x2=th.find(h=>h.k.startsWith('dañoRecv×2:')&&deacc(h.k.split(':')[1])===T); if(x2){ v*=2; hx.push(`${x2.nm}: recibe doble de ${T}`); }
   const pc=hkOf(ai.c.em,/^daño×2:pocoEficaz$/)[0]; if(pc&&e.steps<0){ v*=2; hx.push(`${pc.nm}: doble daño (poco eficaz)`); }
   if(typeof absorbe!=='undefined'&&absorbe) return {heal:true,val:v,det:`${absorbe}: en vez de recibir daño recupera ${v} PS (${dd} [${rl.r.join(', ')}])`,absorbe:true,immune:true};
   if(by&&by.sup&&e.steps>0&&v>1){ v=Math.floor(v/2); usaB=by.n; hx.push(`${by.n}: mitad del daño`); }
   const ex=[e.steps>0?`súper eficaz +${e.steps}`:e.steps<0?`poco eficaz ${e.steps}`:'',own?`propio ${own>0?'+':''}${own} CD`:'',recv?`objetivo ${recv>0?'+':''}${recv} CD`:'',...cm.notes,...hm.notes,...hx].filter(Boolean).join(', ');
-  return {val:v,crit,baya:usaB,det:`${dd} [${rl.r.join(', ')}] + ${ai.mi.atr} ${ai.mi.ak}${def?' − '+def+(m[3]==='Fisico'?' VIT':' SAB'):''}${crit?' × 2 (crítico)':''}${cm.x2?' × 2':''}${ex?' · '+ex:''}`};
+  return {val:v,crit,baya:usaB,det:`${dd} [${rl.r.join(', ')}] + ${ai.mi.atr} ${ai.mi.ak}${def?' − '+def+(m[3]==='Fisico'?' VIT':' SAB'):''}${crit?' × 2 (crítico)':''}${cm.x2?' × 2':''}${ai.cg?' × 2 (Cargado)':''}${ex?' · '+ex:''}`};
 }
 function doAttack(){
   const x=combatant(CBU.atk); if(!x||!canEditRef(x)) return; { const bl=cnBloqueo(x); if(bl){ showBanner(bl); return; } } const mvId=CBU.mv; const reac=reactActive(x.key)&&reactOf(x.key).mv===mvId; const ai=attackInfo(x,mvId,reac); if(!ai) return; const m=ai.mi.m;
@@ -3436,7 +3442,7 @@ function doAttack(){
   const tx=String(m[11]||''); let recarga=false;
   if(nf.orden&&nf.orden.k!=='esquiva'){ steps.splice(1,0,{k:'ok',t:`Orden ${nf.orden.n} de ${nf.orden.by}: ${ORDEN_TXT(nf.orden)} (se usa en este movimiento).`}); delete nf.orden; }
   let selfNow=false;
-  if(go){ crit=r<=Math.round(ai.critR*100); steps.push({k:crit?'ok':'',t:`Crítico (${pct(ai.critR)}${hasCat(m,'Preciso')?', Preciso +1 IC':''}): ${crit?'¡sí!':'no'}`});
+  if(go){ crit=r<=Math.round(ai.critR*100); steps.push({k:crit?'ok':'',t:`Crítico (IC ${ai.ic} = ${num(ai.f.ic)} de la ficha${num(ai.c.em.ic)?` + ${num(ai.c.em.ic)} de efectos`:''}${hasCat(m,'Preciso')?' + 1 Preciso':''} → ${pct(ai.critR)}): ${crit?'¡sí!':'no'}`});
     if(ai.reR!==null){ re=r<=Math.round(ai.reR*100); steps.push({k:re?'ok':'',t:`Rango Extra ${pct(ai.reR)}: ${re?'se activa el efecto':'no se activa'}`}); }
     steps.push({k:'fx',t:`Efecto: ${m[11]}`});
     if(ai.mi.cm.notes.length) steps.push({k:'',t:`Condición: ${ai.mi.cm.notes.join(' · ')}`});
@@ -3445,11 +3451,12 @@ function doAttack(){
       if(ally) postCond=()=>crearCond({n:'Arcoíris',r:4},x.key,cl,`${V.name} y ${charName(x.f)} combinan sus Voto`,m[5]);
       cbWrite({voto:ally?null:{ronda:num(CB.ronda),key:x.key,mv:mvId,name:charName(x.f)}}); }
     if(postCond) steps.push({k:'ok',t:'',cl});
+    let atibSinBaya=false; if(mvId==='M0375'){ const b=bayaDe(nf); if(!b){ atibSinBaya=true; steps.push({k:'wa',t:'Atiborramiento: no tiene una Baya equipada, falla.'}); } else { gastarBaya(nf,b.n); steps.push({k:'ok',t:`Atiborramiento: se come ${b.n}.`}); if(b.fx){ const tb=aplicarObjeto({n:'',fx:b.fx},nf,''); steps.push({k:'ok',t:`${b.n}: ${tb||'efecto aplicado'}`}); } } }
     if(mode==='none'||!tkeys.length){
       if(mvId==='M0622'&&nf.estM==='Adormilado'){ steps.push({k:'wa',t:`${charName(x.f)} ya está Adormilado: Descanso falla.`}); selfNow=true; }
       else {
       const dr=rollDamage(ai,x,crit,bonus); if(dr.val!==null&&dr.heal) res.push({key:x.key,name:charName(x.f),...dr,selfMove:true});
-      const notes=mvId==='M0622'?descansoFx(nf,{rank:m[5],by:x.key}):applyOps(nf,parseFx(m),'all',{re,rank:m[5],by:x.key});
+      const notes=atibSinBaya?[]:mvId==='M0622'?descansoFx(nf,{rank:m[5],by:x.key}):applyOps(nf,parseFx(m),'all',{re,rank:m[5],by:x.key});
       if(notes.length) steps.push({k:'ok',t:`Efectos en ${charName(x.f)}: ${notes.join(' · ')}`});
       selfNow=true; } }
     else for(const k of tkeys){ const t=combatant(k); if(!t) continue;
@@ -3468,7 +3475,11 @@ function doAttack(){
     if(hit&&/pierde su Acci[oó]n en la siguiente ronda/.test(tx)){ recarga=true; steps.push({k:'wa',t:'Recarga: pierde su Acción en la siguiente ronda y no puede ser cambiado.'}); }
     if(hit&&/queda bajo tierra/.test(tx)){ nf.oculto={l:'tierra',mv:'',hasta:num(CB.ronda)+1}; steps.push({k:'ok',t:`Queda bajo tierra hasta el final de la siguiente ronda: solo lo alcanzan ${ALCANZA.tierra.join(', ')}.`}); }
   }
-  if(go&&(mvId==='M0035'||mvId==='M0552')) nf.regen={hasta:num(CB.ronda)+4,r:m[5],arr:mvId==='M0552'}; /* Regenerando: 5 rondas, empieza al final de esta (dentro de la misma ficha, 2026-12-26) */
+  if(go&&(mvId==='M0035'||mvId==='M0552')) nf.regen=mvId==='M0552'?{hasta:9999,r:rankUp(m[5],!!crit),arr:true}:{hasta:num(CB.ronda)+4,r:rankUp(m[5],!!crit),arr:false}; /* Arraigo: Regenerando mientras dure Atrapado (2026-12-27) */
+  if(go&&(mvId==='M0306'||mvId==='M0552')) nf.atrapado={by:m[1],mods:mvId==='M0306'?[...String(m[11]).matchAll(/\+(\d+) (FUE|VIT|DES|ENE|SAB)\b/g)].map(z=>[z[2],Number(z[1])]):[]}; /* Bastión Final y Arraigo: Atrapado indefinido; Bastión guarda sus subidas para revertirlas */
+  if(go&&hasCat(m,'Reposicionar')&&(nf.atrapado||(nf.regen&&nf.regen.arr))){ (((nf.atrapado||{}).mods)||[]).forEach(([k,v])=>bumpAttr(nf,k,-v)); delete nf.atrapado; if(nf.regen&&nf.regen.arr) delete nf.regen; steps.push({k:'ok',t:'Reposicionar: Libera del Atrapado'}); }
+  if(ai.cg){ delete nf.cargado; steps.push({k:'ok',t:'Cargado: el movimiento Eléctrico duplica su daño (falle o no) y el Cargado se gasta.'}); }
+  if(go&&mvId==='M0142'){ nf.cargado=true; } /* Carga: queda Cargado (reemplaza al anterior) */ /* Regenerando: 5 rondas, empieza al final de esta (dentro de la misma ficha, 2026-12-26) */
   saveFicha(x,nf);
   /* la condición se crea después de guardar al atacante (Predicción puede cambiar su forma) */
   if(postCond){ postCond(); const i=steps.findIndex(z=>z.cl); const cl=steps[i].cl; steps.splice(i,1,...cl.map(t=>({k:'ok',t}))); }
@@ -3498,7 +3509,7 @@ function habAlGolpear(L,z,t,A,m,act0,act1,ps){ const out=[]; const dmg=num(z.val
 /* El ataque conecta con un objetivo: daño (o curación), estado por crítico y efectos */
 function connectHit(L,z,extra){
   const t=combatant(z.key); if(!t) return [];
-  const A=combatant(L.byKey); const m=atkById.get(L.mvId); const ops=m?parseFx(m):[]; const ctx={re:!!L.re,rank:L.rank,by:L.byKey,tk:z.key};
+  const A=combatant(L.byKey); const m=atkById.get(L.mvId); const ops=m?parseFx(m):[]; const ctx={re:!!L.re,rank:rankUp(L.rank,!!(z.crit??L.crit)),by:L.byKey,tk:z.key};
   const out=[]; BTX.length=0; const tc0=calc(t.f); const ps=tc0.ps, act0=tc0.act; let act1=act0;
   if((tc0.em.hk||[]).some(h=>h.k==='noReRecv')) ctx.re=false; /* Polvo Escudo */
   const selfHeal=!!(z.heal&&!z.selfMove&&z.key!==L.byKey&&m&&/El usuario se cura/.test(m[11]));
@@ -3552,7 +3563,17 @@ function cbLastHTML(){
   if(!L.res||!L.res.length) return h+`</div>`;
   return h+`<p class="note">Cada defensor elige: <b>Evadir</b> (su d100 debe ser ≤ su Evasión y ≤ ${L.d100}), <b>Colisionar</b> con un movimiento de daño, o <b>Recibir</b>. Si no logra evitarlo, el daño y los efectos se aplican solos.</p></div>`;
 }
-function combatHTML(){ return cnDueloAviso()+cbOrderHTML()+cbLastHTML()+cbAttackHTML()+cbClashHTML(); }
+function combatHTML(){ if(num(CB.ronda)===0) return cnDueloAviso()+cbFase0HTML(); return cnDueloAviso()+cbOrderHTML()+cbLastHTML()+cbAttackHTML()+cbClashHTML(); }
+/* Fase 0 (2026-12-27): sin combate en curso los participantes van de Incógnita para todos salvo su dueño (el Master solo ve sus fichas y NPC). Aquí no hay iniciativa ni ataques */
+function cbOcultoKey(k){ if(num(CB.ronda)!==0||!inCombat(k)) return false; const x=combatant(k); if(!x) return false; if(x.src==='jug') return x.uid!==S.uid; return !isMaster(); }
+function cbFase0HTML(){
+  const can=S.canWrite&&(isMaster()||iAmIn());
+  let h=`<div class="card"><h2><span>Combate · Ronda 0 <span class="note">Fase 0: se definen los equipos</span></span><span class="row">${isMaster()&&CB.parts.length?'<button class="btn sm danger" data-cb="end">Terminar combate</button>':''}${can&&CB.parts.length?'<button class="btn sm pri" data-cb="start">Iniciar Combate</button>':''}<span id="cbConfirm"></span></span></h2>`;
+  if(!CB.parts.length) return h+`<p class="note">${isMaster()?'Agrega combatientes con el guante 🥊 junto a cada personaje en Mesa o en Master.':'Nadie entró al combate todavía. Usa el guante 🥊 junto a tus personajes (en Fichas o en Mesa) para entrar.'}</p></div>`;
+  h+=`<div class="res">`+CB.parts.map(k=>{ const x=combatant(k); if(!x) return ''; const oc=cbOcultoKey(k);
+    return `<div class="r cbrow"><div style="min-width:0"><b>${oc?'???':esc(charName(x.f))}</b> ${oc?'':`<span class="note">${esc(ownerLabel(x))}</span>`}</div><div style="text-align:right"><div class="row" style="justify-content:flex-end;align-items:center;gap:8px">${canGlove(x)?`<select class="eqsel" data-cbeq="${esc(k)}" aria-label="Equipo de ${esc(charName(x.f))}">${[0,1,2,3,4].map(n=>`<option value="${n}"${eqOf(k)===n?' selected':''}>${n?'Equipo '+n:'Sin Equipo'}</option>`).join('')}</select>`:(eqOf(k)?`<span class="pill">Equipo ${eqOf(k)}</span>`:'')}</div></div></div>`; }).join('')+`</div>`;
+  return h+`<p class="note">Los participantes aparecen como ??? para los demás. «Iniciar Combate» pasa a la Ronda 1 y calcula la iniciativa.</p></div>`;
+}
 /* ---------- colisión ---------- */
 const CL={am:'',dm:'',ca:false,cd:false};
 const dmgMoves=f=>(f.moves||[]).filter(id=>{ const m=atkById.get(id); return m&&m[3]!=='Estado'; });
@@ -3660,7 +3681,7 @@ function doCollide(L,z,mv){
       if(ad<=3){ avgHit(SB,wcrit); const zz={...z,val:null}; connectHit(L,zz,'Colisión perdida').forEach(o=>log.push({k:'',t:o})); }
       else { connectHit(L,z,'Colisión perdida por 4 o más').forEach(o=>log.push({k:'',t:o})); }
     } else { // gana el defensor: su movimiento conecta con el atacante
-      const ctx={re:dre,rank:dm[5],by:t.key,tk:A.key}; const ops=parseFx(dm); const out=[];
+      const ctx={re:dre,rank:rankUp(dm[5],!!wcrit),by:t.key,tk:A.key}; const ops=parseFx(dm); const out=[];
       let val=null, det='';
       if(ad<=3){ const rl=rollDice(avgDice); val=rl.t*(wcrit?2:1); det=`promedio de CD ${avgDice} [${rl.r.join(', ')}]${wcrit?' × 2':''}`; }
       else { const dr=rollDamage(dai,A,wcrit,0); val=dr.val; det=dr.det; }
@@ -3679,8 +3700,9 @@ function cbClick(b){
   else if(act==='undo'){ if(!(CB.undoStack||[]).length) return; cbAsk('¿Deshacer la última acción?','undoYes'); }
   else if(act==='cbNo'){ cbClearConfirm(); }
   else if(act==='undoYes'){ undoLast(); }
+  else if(act==='start'){ if(!S.canWrite||!(isMaster()||iAmIn())) return; cbWrite({ronda:1,rondaLog:null,acted:null,tn:null},true); render(); }
   else if(act==='end'){ cbAsk('¿Terminar el combate?','endYes'); }
-  else if(act==='endYes'){ cnFinCombate(); combatants().forEach(x=>{ if(x.f.tmpAttr||x.f.regen) mutate(x.key,f=>{ delete f.tmpAttr; delete f.regen; }); }); cbWrite({parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:1,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); render(); }
+  else if(act==='endYes'){ cnFinCombate(); combatants().forEach(x=>{ if(x.f.tmpAttr||x.f.regen||x.f.atrapado||x.f.cargado) mutate(x.key,f=>{ delete f.tmpAttr; delete f.regen; delete f.atrapado; delete f.cargado; }); }); cbWrite({parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:0,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); render(); }
   else if(act==='round'){ cbAsk(`¿Terminar la ronda ${num(CB.ronda)}?`,'roundYes'); }
 
   else if(act==='roundYes'){ b.disabled=true; endRound(); }
@@ -4522,7 +4544,7 @@ async function boot(){
     if(S.uid&&!S.owner&&!enMesa(S.uid)){ const otra=misMesas()[0]; if(otra&&num(otra.id)!==MESA) cambiarMesa(num(otra.id)); else showBanner('Aún no participas en ninguna mesa. Pide al Master que te agregue.'); }
     renderWho(); onRemote(); },e=>console.warn(e));
   S.db.doc('config/mesa').onSnapshot(s=>{ S.masters=(s.exists&&s.data().masters)||[]; aplicarMiembros(); buildDexList(); $('#tabMaster').hidden=!isMaster(); onRemote(); if(isMaster()) subMaster(); },e=>console.warn(e));
-  S.db.doc('combate/actual').onSnapshot(s=>{ const dd=s.exists?s.data():{}; CB.exists=s.exists; CB.parts=dd.parts||[]; CB.snaps=dd.snaps||{}; CB.ties=dd.ties||{}; CB.last=dd.last||null; CB.lastFx=dd.lastFx||{}; CB.ronda=num(dd.ronda)||1; CB.undoStack=dd.undoStack||[]; /* el combate empieza en la Ronda 1 */ CB.rondaLog=dd.rondaLog||null; CB.cond=dd.cond||{}; CB.voto=dd.voto||null; CB.eq=dd.eq||{}; CB.acted=dd.acted||null; CB.tn=dd.tn||null; CB.react=(()=>{ try{ return typeof dd.react==='string'?(JSON.parse(dd.react)||{}):(dd.react||{}); }catch(_){ return {}; } })();
+  S.db.doc('combate/actual').onSnapshot(s=>{ const dd=s.exists?s.data():{}; CB.exists=s.exists; CB.parts=dd.parts||[]; CB.snaps=dd.snaps||{}; CB.ties=dd.ties||{}; CB.last=dd.last||null; CB.lastFx=dd.lastFx||{}; CB.ronda=dd.ronda==null?(dd.parts&&dd.parts.length?1:0):num(dd.ronda); /* Ronda 0 = Fase 0 (2026-12-27) */ CB.undoStack=dd.undoStack||[]; /* el combate empieza en la Ronda 1 */ CB.rondaLog=dd.rondaLog||null; CB.cond=dd.cond||{}; CB.voto=dd.voto||null; CB.eq=dd.eq||{}; CB.acted=dd.acted||null; CB.tn=dd.tn||null; CB.react=(()=>{ try{ return typeof dd.react==='string'?(JSON.parse(dd.react)||{}):(dd.react||{}); }catch(_){ return {}; } })();
     if(missingSpecies()) reloadEspecies(); /* las copias de los Pokémon del Master traen especies que aún no se cargaron */
     if(S.view==='combate'){ renderList(); safeSheet(); } else if(S.view==='mesa'||S.view==='master') renderList(); },e=>console.warn(e));
   try{ S.db.doc('concurso/actual').onSnapshot(s=>{ CN.exists=s.exists; cnRemote(s.exists?s.data():{});
