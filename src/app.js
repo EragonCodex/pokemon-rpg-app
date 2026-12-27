@@ -2905,8 +2905,8 @@ const reactOf=k=>{ const r=(CB.react||{})[k]; return r&&typeof r==='object'?r:nu
 const reactActive=k=>{ const r=reactOf(k); return !!(r&&r.mv&&num(r.r)===num(CB.ronda)); };
 const reactLocked=k=>{ const r=reactOf(k); return !!(r&&r.hasta!=null&&num(CB.ronda)<=num(r.hasta)); };
 const reactPrio=mv=>num((atkById.get(mv)||[])[8]);
-function reactMoves(x){ return (x.f.moves||[]).filter(Boolean).map(id=>atkById.get(id)).filter(m=>m&&num(m[8])!==0); }
-function canReact(x){ return !!(x&&canEditRef(x)&&inCombat(x.key)&&!reactActive(x.key)&&!reactLocked(x.key)&&reactMoves(x).length); }
+function reactMoves(x){ return (x.f.moves||[]).filter(Boolean).map(id=>atkById.get(id)).filter(m=>m&&num(m[8])!==0&&!(['M0306','M0552'].includes(m[0])&&atrapadoF(x.f))); }
+function canReact(x){ return !!(x&&canEditRef(x)&&inCombat(x.key)&&!reactActive(x.key)&&!reactLocked(x.key)&&!(x.f.estF==='Aprisionado'||x.f.estM==='Aprisionado')&&reactMoves(x).length); } /* Aprisionado: pierde su Reacción (2026-12-27) */
 /* Quita la reacción activa (al usarla o al cancelarla) y conserva el bloqueo: mv:null se escribe explícito */
 function reactUsada(k){ const r=reactOf(k); cbWrite({react:{...(CB.react||{}),[k]:{hasta:r&&r.hasta!=null?r.hasta:num(CB.ronda),mv:null,pos:null,r:null,seq:null}}},true); }
 function cbOrder(){ const base=combatants().map(x=>{ const c=calc(x.f), b=cnIniBono(x); return {x,c:b?{...c,ini:c.ini+b}:c,cnb:b}; }).sort((a,b)=>(num(b.x.f.primero)===num(CB.ronda))-(num(a.x.f.primero)===num(CB.ronda))||b.c.ini-a.c.ini||(CB.ties[b.x.key]||0)-(CB.ties[a.x.key]||0)); /* Baya Chiri: actúa primero */
@@ -3475,7 +3475,7 @@ function doAttack(){
   }
   if(go&&(mvId==='M0035'||mvId==='M0552')) nf.regen=mvId==='M0552'?{hasta:9999,r:m[5],arr:true}:{hasta:num(CB.ronda)+4,r:m[5],arr:false}; /* Arraigo: Regenerando mientras dure Atrapado (2026-12-27) */
   if(go&&(mvId==='M0306'||mvId==='M0552')) nf.atrapado={by:m[1],mods:mvId==='M0306'?[...String(m[11]).matchAll(/\+(\d+) (FUE|VIT|DES|ENE|SAB)\b/g)].map(z=>[z[2],Number(z[1])]):[]}; /* Bastión Final y Arraigo: Atrapado indefinido; Bastión guarda sus subidas para revertirlas */
-  if(go&&hasCat(m,'Reposicionar')&&(nf.atrapado||(nf.regen&&nf.regen.arr))){ (((nf.atrapado||{}).mods)||[]).forEach(([k,v])=>bumpAttr(nf,k,-v)); delete nf.atrapado; if(nf.regen&&nf.regen.arr) delete nf.regen; steps.push({k:'ok',t:'Reposicionar: quita Atrapado, el Regenerando de Arraigo y las subidas de Bastión Final.'}); }
+  if(go&&hasCat(m,'Reposicionar')&&(nf.atrapado||(nf.regen&&nf.regen.arr))){ (((nf.atrapado||{}).mods)||[]).forEach(([k,v])=>bumpAttr(nf,k,-v)); delete nf.atrapado; if(nf.regen&&nf.regen.arr) delete nf.regen; steps.push({k:'ok',t:'Reposicionar: Libera del Atrapado'}); }
   if(ai.cg){ delete nf.cargado; steps.push({k:'ok',t:'Cargado: el movimiento Eléctrico duplica su daño (falle o no) y el Cargado se gasta.'}); }
   if(go&&mvId==='M0142'){ nf.cargado=true; } /* Carga: queda Cargado (reemplaza al anterior) */ /* Regenerando: 5 rondas, empieza al final de esta (dentro de la misma ficha, 2026-12-26) */
   saveFicha(x,nf);
