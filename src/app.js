@@ -209,6 +209,18 @@ const evoHora=c=>/\bde noche\b/i.test(String(c||''))?'noche':/\bde día\b/i.test
 const evoGen=c=>{ const m=/solo (macho|hembra)/i.exec(String(c||'')); return m?(m[1].toLowerCase()==='macho'?'M':'F'):null; };
 const evoNombre=id=>{ const r=dexById.get(id); return r?(r[2]?`${r[1]} (${r[2]})`:r[1]):String(id||''); };
 const evoOpciones=f=>f&&f.tipo==='P'&&f.especie?D.evo.filter(r=>r[0]===f.especie):[];
+/* Nombre del objeto que pide la evolución (Objeto o Piedra) */
+const evoItemNombre=(c,tipo)=>(tipo==='Objeto'?c.replace(/^Equipando\s+/i,''):c).split(/ \(| o |,/)[0].trim();
+/* Objeto evolutivo: se consume de la Mochila del entrenador al evolucionar (la Piedra no se consume) */
+function evoConsumir(f,o){
+  const nom=evoItemNombre(evoCond(o[3]),o[2]);
+  const K=condKeyOf(f)||''; const [src,uid,pid]=K.split('|'); if(!pid) return null;
+  const tr=poolOf(src,uid||null).find(y=>y.id===f.entrenador); if(!tr) return null;
+  const tf=structuredClone(tr.f), l=tf.mochila||[];
+  const i=l.findIndex(it=>eqHas(it,pid)&&it.obj&&evoNorm(it.obj)===evoNorm(nom)); if(i<0) return null;
+  l[i].cant=num(l[i].cant)-1; eqQuita(l[i],pid); eqTrim(l[i]); if(l[i].cant<=0) l.splice(i,1);
+  saveFicha({src,uid:uid||null,id:tr.id},tf); return nom;
+}
 /* Requisitos de una fila de evolución para este Pokémon */
 function evoReqs(f,o){
   const [,,tipo,cnd,rq]=o, c=evoCond(cnd), mot=[], av=[];
@@ -216,7 +228,7 @@ function evoReqs(f,o){
   const g=evoGen(c); if(g&&f.genero!==g) mot.push(g==='M'?'Solo macho':'Solo hembra');
   if(tipo==='Amistad'){ const v=f.expVinc!==undefined?vinOf(f.expVinc):num(f.vinculo); if(v<9) mot.push('Vínculo 9 o más'); }
   else if(tipo==='Objeto'||tipo==='Piedra'){
-    const nomTxt=(tipo==='Objeto'?c.replace(/^Equipando\s+/i,''):c).split(/ \(| o |,/)[0].trim();
+    const nomTxt=evoItemNombre(c,tipo);
     const it=objEquipado(f); if(!it||evoNorm(it.obj)!==evoNorm(nomTxt)) mot.push(`Llevar equipado ${nomTxt}`); }
   else if(tipo==='Movimiento'){
     const mvs=(f.moves||[]).map(id=>atkById.get(id)).filter(Boolean), t=/tipo (\w+)/i.exec(c);
@@ -274,10 +286,12 @@ function evoElegir(f,hora){
 }
 function evoConfirma(f,o,r){
   if(isLocked(f)||S.ro) return;
+  let gastado=null;
+  if(o[2]==='Objeto'){ gastado=evoConsumir(f,o); if(!gastado){ showBanner('No se encontró el objeto evolutivo en la Mochila. No se evolucionó.'); return; } }
   const res=evoAplica(f,o); if(!res) return;
   S.formOpen=false; commit(true);
-  logRoll(charName(f),`Evoluciona a ${evoNombre(o[1])} · bono +1 en ${res.top.join(' y ')}`,null);
-  showBanner(`${charName(f)} evoluciona a ${evoNombre(o[1])}.${r.av.length?' Aviso: '+r.av.join(' · '):''}`);
+  logRoll(charName(f),`Evoluciona a ${evoNombre(o[1])} · bono +1 en ${res.top.join(' y ')}${gastado?' · consume '+gastado:''}`,null);
+  showBanner(`${charName(f)} evoluciona a ${evoNombre(o[1])}.${gastado?' Se consume '+gastado+'.':''}${r.av.length?' Aviso: '+r.av.join(' · '):''}`);
 }
 /*EVO-END*/
 /* Bayas (trabajo/Bayas.xlsx). Equipada, cada una se activa sola una vez y se consume:
