@@ -208,7 +208,14 @@ const evoMarca=c=>/popup día\/noche/i.test(String(c||''));
 const evoHora=c=>/\bde noche\b/i.test(String(c||''))?'noche':/\bde día\b/i.test(String(c||''))?'dia':null;
 const evoGen=c=>{ const m=/solo (macho|hembra)/i.exec(String(c||'')); return m?(m[1].toLowerCase()==='macho'?'M':'F'):null; };
 const evoNombre=id=>{ const r=dexById.get(id); return r?(r[2]?`${r[1]} (${r[2]})`:r[1]):String(id||''); };
-const evoOpciones=f=>f&&f.tipo==='P'&&f.especie?D.evo.filter(r=>r[0]===f.especie):[];
+/* Nincada: Shedinja no es una opción (aparece gratis al evolucionar a Ninjask). Tyrogue: la especie la define Ataque (FUE) vs Defensa (VIT). */
+const EVO_SHEDINJA=['P0290_1','P0292_1'];
+const evoOpciones=f=>{
+  if(!f||f.tipo!=='P'||!f.especie) return [];
+  let os=D.evo.filter(r=>r[0]===f.especie&&!(r[0]===EVO_SHEDINJA[0]&&r[1]===EVO_SHEDINJA[1]));
+  if(f.especie==='P0236_1'){ const A=attrs(f)||{}; const c=Math.sign(num(A.FUE)-num(A.VIT)); const want={1:'P0106_1',0:'P0237_1','-1':'P0107_1'}[c]; os=os.filter(r=>r[1]===want); }
+  return os;
+};
 /* Nombre del objeto que pide la evolución (Objeto o Piedra) */
 const evoItemNombre=(c,tipo)=>(tipo==='Objeto'?c.replace(/^Equipando\s+/i,''):c).split(/ \(| o |,/)[0].trim();
 /* Objeto o Piedra evolutiva: se consume de la Mochila del entrenador al evolucionar */
@@ -267,7 +274,7 @@ function evoHTML(f){
   if(!f||f.tipo!=='P') return '';
   const os=evoOpciones(f); if(!os.length) return '';
   const ok=os.some(o=>evoReqs(f,o).ok);
-  return `<div class="row" style="margin-top:8px"><button class="btn sm${ok?' pri':''}" data-act="evolve" data-c="evoBtn" ${S.ro||!ok?'disabled':''} title="${ok?'Evolucionar':'Requisitos no cumplidos'}">Evolucionar</button><span class="note">${ok?'Elige la especie a la que evoluciona':'Falta: '+esc(evoFalta(f,os))}</span></div>`;
+  return `<div class="row" style="margin-top:8px"><button class="btn sm${ok?' pri':''}" data-act="evolve" data-c="evoBtn" ${S.ro||!ok?'disabled':''} title="${ok?'Evolucionar':'Requisitos no cumplidos'}">Evolucionar</button><span class="note">${ok?'Elige la especie a la que evoluciona':'Falta: '+esc(evoFalta(f,os))}</span>${os.filter(o=>o[2]==='Especial').map(o=>`<div class="note" style="width:100%">Requisito: ${esc(evoCond(o[3]))}</div>`).join('')}</div>`;
 }
 function evoAbrir(f){
   if(isLocked(f)) return;
@@ -284,14 +291,38 @@ function evoElegir(f,hora){
   const m=modalOpen(`<div class="card evo-modal" role="dialog" aria-modal="true" aria-label="Elegir especie"><h2>Evolucionar ${esc(evoNombre(f.especie))}</h2><p class="note">Elige la especie. Conserva entrenamiento, movimientos y rango. La habilidad sigue el mismo número (1, 2 o 3).</p><div class="evolist" style="display:grid;gap:6px">${os.map((x,i)=>`<button class="btn" data-evo-i="${i}"><b>${esc(evoNombre(x.o[1]))}</b> <span class="note">${esc(evoCond(x.o[3]))}${x.r.av.length?' · '+esc(x.r.av.join(' · ')):''}</span></button>`).join('')}</div><div class="row" style="margin-top:8px"><button class="btn" data-evo-cancel>Cancelar</button></div></div>`);
   m.addEventListener('click',e=>{ const b=e.target.closest('[data-evo-i]'); if(b){ const x=os[+b.dataset.evoI]; m.remove(); evoConfirma(f,x.o,x.r); } else if(e.target.closest('[data-evo-cancel]')||e.target===m) m.remove(); });
 }
+/* Nincada → Ninjask: Shedinja nace del Nincada (con sus entrenamientos, movimientos y bono) si hay espacio libre en el equipo. Se guarda después de Ninjask, sin cambiar la ficha abierta. */
+async function evoAlta(src,f){
+  if(!S.canWrite) return;
+  if(src==='jug'&&f.enMesa===undefined) f.enMesa=false;
+  const r={src,uid:(src==='jug'||src==='nota')?S.uid:null,id:newId()};
+  if(src==='jug'||src==='nota') await ensurePlayerDoc();
+  putF(r,f); render();
+  try{ await S.db.doc(pathOf(r)).set(f); setStatus('Guardado'); }catch(e){ onWriteError(e); }
+}
+function evoShedinjaDe(antes,K){
+  if(!antes.entrenador) return {ok:false,motivo:'sin Entrenador no hay equipo'};
+  const [src,uid]=(K||'').split('|'); const fuente=src||'jug';
+  const team=teamOf({src:fuente,uid:uid||null,id:antes.entrenador}).filter(p=>p.f.lugar!=='caja');
+  if(team.length>=6) return {ok:false,motivo:'el equipo está completo'};
+  const sh=structuredClone(antes); delete sh.creado; sh.especie=EVO_SHEDINJA[1]; sh.lugar=''; sh.enMesa=false;
+  const old=dexById.get(antes.especie), nu=dexById.get(EVO_SHEDINJA[1]);
+  if(old&&nu){ const oH=[old[15],old[16],old[17]]; let idx=oH.indexOf(antes.habilidad); if(idx<0) idx=0; const nH=[nu[15],nu[16],nu[17]].filter(x=>x&&x!=='-'); sh.habilidad=nH[Math.min(idx,nH.length-1)]||antes.habilidad; }
+  evoAlta(fuente,sh);
+  return {ok:true};
+}
 function evoConfirma(f,o,r){
   if(isLocked(f)||S.ro) return;
   let gastado=null;
   if(o[2]==='Objeto'||o[2]==='Piedra'){ gastado=evoConsumir(f,o); if(!gastado){ showBanner('No se encontró el objeto evolutivo en la Mochila. No se evolucionó.'); return; } }
+  const K=condKeyOf(f)||(S.open?refKey(S.open):'');
+  const antes=structuredClone(f);
   const res=evoAplica(f,o); if(!res) return;
   S.formOpen=false; commit(true);
-  logRoll(charName(f),`Evoluciona a ${evoNombre(o[1])} · bono +1 en ${res.top.join(' y ')}${gastado?' · consume '+gastado:''}`,null);
-  showBanner(`${charName(f)} evoluciona a ${evoNombre(o[1])}.${gastado?' Se consume '+gastado+'.':''}${r.av.length?' Aviso: '+r.av.join(' · '):''}`);
+  const sh=o[0]===EVO_SHEDINJA[0]&&o[1]==='P0291_1'?evoShedinjaDe(antes,K):null;
+  logRoll(charName(f),`Evoluciona a ${evoNombre(o[1])} · bono +1 en ${res.top.join(' y ')}${gastado?' · consume '+gastado:''}${sh&&sh.ok?' · aparece Shedinja':''}`,null);
+  const avS=sh?(sh.ok?'Aparece Shedinja en el equipo, con los entrenamientos del Nincada.':`No aparece Shedinja: ${sh.motivo}.`):'';
+  showBanner(`${charName(f)} evoluciona a ${evoNombre(o[1])}.${gastado?' Se consume '+gastado+'.':''}${r.av.length?' Aviso: '+r.av.join(' · '):''}${avS?' '+avS:''}`);
 }
 /*EVO-END*/
 /* Bayas (trabajo/Bayas.xlsx). Equipada, cada una se activa sola una vez y se consume:
@@ -1824,6 +1855,7 @@ const CONDS=[['Tormenta de Arena','Clima','Roca +2 SAB. Quien no es Roca, Tierra
 const condTipo=t=>{const e=estMap.get(String(t).split(':')[0].trim()); return e?chip(e[1]):'—';};
 const MONTURAS=[["Arnés de hombro", 1, "Mediano", 4, "Tierra firme (Pokémon bípedos medianos)", "Caídas leves", 2000], ["Silla de montar", 1, "Mediano", 3, "Tierra firme, Montaña, Arena, Nieve y hielo", "Caídas leves, polvo y barro", 3500], ["Cesta de carga", 1, "Mediano", 4, "Aire (corto alcance), Montaña (escalada)", "Caídas y golpes contra la roca", 4000], ["Silla marina", 1, "Mediano", 3, "Agua, Corrientes y cascadas", "Agua, oleaje y corrientes", 4500], ["Balsa", 2, "Pequeño", 5, "Agua (aguas tranquilas; no sube cascadas)", "Agua y oleaje leve", 5000], ["Remolque", 2, "Pequeño", 5, "Tierra firme, Subterráneo (túnel terminado)", "Carga pesada y terreno irregular", 6000], ["Silla de montar doble", 2, "Grande", 6, "Tierra firme, Montaña, Arena, Nieve y hielo", "Caídas leves, polvo y barro", 7000], ["Silla ignífuga", 1, "Mediano", 3, "La del Pokémon (obligatoria si es de tipo Fuego)", "Fuego, calor extremo y Quemado", 8000], ["Silla aislante", 1, "Mediano", 3, "La del Pokémon (obligatoria si es de tipo Eléctrico)", "Descargas eléctricas, Paralizado y Magnetizado", 8000], ["Silla marina doble", 2, "Grande", 6, "Agua, Corrientes y cascadas", "Agua, oleaje y corrientes", 9000], ["Traje de buceo", 1, "Mediano", 3, "Bajo el agua (lo usa el jinete, con la Silla marina)", "Falta de aire, presión y frío del agua", 9000], ["Arnés de vuelo", 1, "Mediano", 4, "Aire", "Viento, frío de altura y maniobras bruscas", 12000], ["Silla ignífuga doble", 2, "Grande", 6, "La del Pokémon (obligatoria si es de tipo Fuego)", "Fuego, calor extremo y Quemado", 15000], ["Silla aislante doble", 2, "Grande", 6, "La del Pokémon (obligatoria si es de tipo Eléctrico)", "Descargas eléctricas, Paralizado y Magnetizado", 15000], ["Cabina de excavación", 3, "Grande", 7, "Subterráneo", "Derrumbes, oscuridad y gases", 15000], ["Cabina", 3, "Grande (o bandada)", 7, "Aire (aerotaxi; en bandada si la especie es Mediana o menor)", "Clima: lluvia, viento, frío y granizo", 25000], ["Cabina sumergible", 3, "Grande", 7, "Bajo el agua, Agua", "Falta de aire, presión y frío del agua", 32000], ["Plataforma", 4, "Enorme", 8, "Tierra firme, Agua, Aire", "Oleaje, caídas y clima", 35000], ["Plataforma grande", 6, "Colosal", 10, "Tierra firme, Agua, Aire", "Oleaje, caídas y clima", 60000]]; // Pokemon_RPG 3.2.14, hoja Monturas
 const GLOS=[
+{id:'evoluciones',t:'Evoluciones',h:()=>`<p>En la ficha de un Pokémon con evolución aparece el botón <b>Evolucionar</b>. Si la ficha está bloqueada no hace nada, y el Pokémon debe tener al menos el <b>Rango</b> requerido. Si hay varias evoluciones, el botón indica solo el Rango mínimo que falta.</p><p>Eliges la especie destino. La <b>habilidad</b> se toma del mismo número de la especie anterior (1, 2 o 3). El entrenamiento y los movimientos se conservan, y el <b>Rango no cambia</b>.</p><p><b>Bono:</b> en la primera evolución, +1 a los dos atributos más altos; en la siguiente, +1 solo al más alto. En caso de empate se elige al azar. El bono queda anotado en <b>Especie</b>, en verde.</p><p>Los <b>Objetos</b> y <b>Piedras</b> evolutivos deben estar <b>equipados</b> y se consumen de la Mochila al evolucionar.</p><table class="gt"><thead><tr><th>Método</th><th>Cómo se cumple en la app</th></tr></thead><tbody><tr><td>Nivel e Intercambio</td><td>Solo el Rango requerido</td></tr><tr><td>Amistad</td><td>Vínculo 9 o más</td></tr><tr><td>Objeto y Piedra</td><td>Llevar equipado el objeto</td></tr><tr><td>Movimiento</td><td>Conocer el movimiento</td></tr><tr><td>Género</td><td>Género de la ficha</td></tr><tr><td>Especial</td><td>Narrativo, según el Reglamento</td></tr></tbody></table><p class="note">Día y noche se pregunta con un popup, pero la app no lo verifica. Las Megaevoluciones están pendientes.</p>`},
 {id:'atacar',t:'Atacar, paso a paso',h:()=>`<ol class="steps"><li><b>Declarar</b> el movimiento y su objetivo.</li><li><b>Tirada de Precisión (1d100):</b> conecta si el resultado es menor o igual que la Precisión del movimiento.</li><li><b>Efecto secundario:</b> si la misma tirada es menor o igual que su <b>Rango Extra</b>, el efecto se aplica.</li><li><b>Crítico:</b> si la misma tirada es menor o igual que el Ratio del Índice de Crítico del atacante.</li><li><b>Respuesta del objetivo:</b> tras ver la tirada, decide si esquiva o colisiona.</li><li><b>Daño</b> (o el efecto del movimiento).</li></ol>
 <p><b>Precisión del movimiento = 75 % + 5 % × (Precisión del movimiento + modificador)</b>, entre 30 % y 100 %. Un 100 en el dado siempre es fallo crítico; un 01 da +1 al Bono de Evasión.</p>
 ${tbl(['Penalización por repetición','Starter','Beginner','Amateur','Elite','Master','Legend'],[['Precisión','0','−10','−20','−30','−40','−40']])}
@@ -1945,7 +1977,7 @@ GLOS.push({id:'recompensas',t:'Recompensas',h:()=>`
 <h3>4. Misiones</h3>${tbl(['Rango','Premio','Cada (días)','Ingreso/día'],[['Starter','1.200','1','1.200'],['Beginner','2.500','3','833'],['Amateur','5.000','5','1.000'],['Elite','10.000','7','1.429'],['Master','20.000','10','2.000'],['Legend','40.000','10','4.000']])}
 <h3>5. Arte</h3>${tbl(['Rango','Premio por acción','Acciones/día','Ingreso/día'],[['Starter','200','2','400'],['Beginner','400','2','800'],['Amateur','800','2','1.600'],['Elite','1.600','2','3.200'],['Master','3.200','2','6.400'],['Legend','6.400','2','12.800']])}
 `});
-const GLOS_ORD=[['El Entrenador y los Pokémon',['naturalezas','vinculo','rasgos','experiencia']],['Combate',['atacar','evasion','colision','comandar','estados','campo','movesp']],['Concursos',['concurso-pres','concurso-enf']],['Viajes',['captura','monturas']],['Apéndices',['tipos','tiradas-dificultad','clases-dado-residuales','recompensas']]];
+const GLOS_ORD=[['El Entrenador y los Pokémon',['naturalezas','vinculo','rasgos','experiencia','evoluciones']],['Combate',['atacar','evasion','colision','comandar','estados','campo','movesp']],['Concursos',['concurso-pres','concurso-enf']],['Viajes',['captura','monturas']],['Apéndices',['tipos','tiradas-dificultad','clases-dado-residuales','recompensas']]];
 { const pos=new Map(GLOS_ORD.flatMap(([,ids])=>ids).map((id,i)=>[id,i])); GLOS.sort((a,b)=>(pos.has(a.id)?pos.get(a.id):99)-(pos.has(b.id)?pos.get(b.id):99)||a.t.localeCompare(b.t,'es')); }
 function glosIndiceHTML(){ const usados=new Set(GLOS_ORD.flatMap(([,ids])=>ids)); const otros=GLOS.filter(g=>!usados.has(g.id)).map(g=>g.id);
   return [...GLOS_ORD,...(otros.length?[['Otros',otros]]:[])].map(([n,ids])=>{ const gs=ids.map(id=>GLOS.find(g=>g.id===id)).filter(Boolean); if(!gs.length) return '';
@@ -2375,12 +2407,14 @@ function toolDex(){
       ${pages>1?`<div class="row" style="margin-top:10px;justify-content:center"><button class="btn sm" data-dpage="-1" ${T.dpage===0?'disabled':''}>Anterior</button><span class="pill">Página ${T.dpage+1} de ${pages}</span><button class="btn sm" data-dpage="1" ${T.dpage>=pages-1?'disabled':''}>Siguiente</button></div>`:''}</div>`;
   return h;
 }
+function evoDexTxt(r){ const ev=(D.evo||[]).filter(x=>x[0]===r[0]); if(!ev.length) return '<p class="note"><b>Evolución:</b> no evoluciona.</p>'; return `<p class="note"><b>Evolución:</b> ${ev.map(x=>{ const d=dexById.get(x[1]); const nom=d?dexLabel(d):x[1]; return `${esc(nom)} (${esc(x[2])}: ${esc(x[3])}${x[4]&&x[4]!=='-'?`, Rango ${esc(x[4])}`:''})`; }).join(' · ')}</p>`; }
 function dexDetail(r){
   const hab=[...new Set([r[15],r[16],r[17]].filter(x=>x&&x!=='-'))];
   return `<div class="card"><h2>${esc(dexLabel(r))} <button class="btn sm" data-dsel="">Cerrar</button></h2><div class="grid g2">
     <div><div class="row">${dexTypes(r).map(chip).join(' ')}<span class="pill">${esc(r[18])}</span>${rankChip(r[6])}<span class="pill">${esc(r[5])}</span></div>
     <p class="note">Puntos Base ${baseStats(r)} · Movimiento: ${esc(r[7])} · ${r[8]} ft · PS en Starter: ${Math.ceil(15+(num(r[10])+num(r[14]))*(D.etapa[r[5]]??1))}</p>
     <div class="statbars">${ATTR.map((k,i)=>`${attrChip(k)}<i style="width:${Math.min(100,num(r[9+i])*11)}%;background:#${ATTR_BG[k]}"></i><b>${r[9+i]}</b>`).join('')}</div>
+    ${evoDexTxt(r)}
     <p class="note">Tamaño ${esc(r[20]||'—')}${r[21]&&r[21]!=='-'?` · Terrenos: ${esc(r[21])}`:''}</p>
     ${r[22]&&r[22]!=='-'?`<div class="fx-box"><b>Monturas</b> — ${esc(r[22])}. Ver <b>Glosario › PokéMonturas</b>.</div>`:'<p class="note">No se puede montar.</p>'}</div>
     <div>${hab.map(x=>`<div class="fx-box"><b>${esc(x)}</b> — ${esc(habMap.get(x)||'')}</div>`).join('')}</div></div></div>`;
