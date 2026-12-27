@@ -92,6 +92,8 @@ const num = v=>{const n=Number(v);return Number.isFinite(n)?n:0};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pct = v=>Math.round(v*100)+'%';
 const ri = r=>RANGOS.indexOf(r);
+/* Crítico (2026-12-27): el efecto de estado, residual o regeneración sube 1 Rango; Legend es el tope */
+const rankUp=(r,on)=>{ const i=ri(r); return on&&i>=0?RANGOS[Math.min(i+1,RANGOS.length-1)]:r; };
 const rb = r=>{const i=ri(r);return i<0?0:D.rangos[i][1]};
 const hpBase = r=>{const i=ri(r);return i<0?5:D.rangos[i][2]};
 const newId = ()=> (crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()).replace(/[^a-z0-9]/gi,'').slice(0,16);
@@ -3473,7 +3475,7 @@ function doAttack(){
     if(hit&&/pierde su Acci[oó]n en la siguiente ronda/.test(tx)){ recarga=true; steps.push({k:'wa',t:'Recarga: pierde su Acción en la siguiente ronda y no puede ser cambiado.'}); }
     if(hit&&/queda bajo tierra/.test(tx)){ nf.oculto={l:'tierra',mv:'',hasta:num(CB.ronda)+1}; steps.push({k:'ok',t:`Queda bajo tierra hasta el final de la siguiente ronda: solo lo alcanzan ${ALCANZA.tierra.join(', ')}.`}); }
   }
-  if(go&&(mvId==='M0035'||mvId==='M0552')) nf.regen=mvId==='M0552'?{hasta:9999,r:m[5],arr:true}:{hasta:num(CB.ronda)+4,r:m[5],arr:false}; /* Arraigo: Regenerando mientras dure Atrapado (2026-12-27) */
+  if(go&&(mvId==='M0035'||mvId==='M0552')) nf.regen=mvId==='M0552'?{hasta:9999,r:rankUp(m[5],!!crit),arr:true}:{hasta:num(CB.ronda)+4,r:rankUp(m[5],!!crit),arr:false}; /* Arraigo: Regenerando mientras dure Atrapado (2026-12-27) */
   if(go&&(mvId==='M0306'||mvId==='M0552')) nf.atrapado={by:m[1],mods:mvId==='M0306'?[...String(m[11]).matchAll(/\+(\d+) (FUE|VIT|DES|ENE|SAB)\b/g)].map(z=>[z[2],Number(z[1])]):[]}; /* Bastión Final y Arraigo: Atrapado indefinido; Bastión guarda sus subidas para revertirlas */
   if(go&&hasCat(m,'Reposicionar')&&(nf.atrapado||(nf.regen&&nf.regen.arr))){ (((nf.atrapado||{}).mods)||[]).forEach(([k,v])=>bumpAttr(nf,k,-v)); delete nf.atrapado; if(nf.regen&&nf.regen.arr) delete nf.regen; steps.push({k:'ok',t:'Reposicionar: Libera del Atrapado'}); }
   if(ai.cg){ delete nf.cargado; steps.push({k:'ok',t:'Cargado: el movimiento Eléctrico duplica su daño (falle o no) y el Cargado se gasta.'}); }
@@ -3507,7 +3509,7 @@ function habAlGolpear(L,z,t,A,m,act0,act1,ps){ const out=[]; const dmg=num(z.val
 /* El ataque conecta con un objetivo: daño (o curación), estado por crítico y efectos */
 function connectHit(L,z,extra){
   const t=combatant(z.key); if(!t) return [];
-  const A=combatant(L.byKey); const m=atkById.get(L.mvId); const ops=m?parseFx(m):[]; const ctx={re:!!L.re,rank:L.rank,by:L.byKey,tk:z.key};
+  const A=combatant(L.byKey); const m=atkById.get(L.mvId); const ops=m?parseFx(m):[]; const ctx={re:!!L.re,rank:rankUp(L.rank,!!(z.crit??L.crit)),by:L.byKey,tk:z.key};
   const out=[]; BTX.length=0; const tc0=calc(t.f); const ps=tc0.ps, act0=tc0.act; let act1=act0;
   if((tc0.em.hk||[]).some(h=>h.k==='noReRecv')) ctx.re=false; /* Polvo Escudo */
   const selfHeal=!!(z.heal&&!z.selfMove&&z.key!==L.byKey&&m&&/El usuario se cura/.test(m[11]));
@@ -3679,7 +3681,7 @@ function doCollide(L,z,mv){
       if(ad<=3){ avgHit(SB,wcrit); const zz={...z,val:null}; connectHit(L,zz,'Colisión perdida').forEach(o=>log.push({k:'',t:o})); }
       else { connectHit(L,z,'Colisión perdida por 4 o más').forEach(o=>log.push({k:'',t:o})); }
     } else { // gana el defensor: su movimiento conecta con el atacante
-      const ctx={re:dre,rank:dm[5],by:t.key,tk:A.key}; const ops=parseFx(dm); const out=[];
+      const ctx={re:dre,rank:rankUp(dm[5],!!wcrit),by:t.key,tk:A.key}; const ops=parseFx(dm); const out=[];
       let val=null, det='';
       if(ad<=3){ const rl=rollDice(avgDice); val=rl.t*(wcrit?2:1); det=`promedio de CD ${avgDice} [${rl.r.join(', ')}]${wcrit?' × 2':''}`; }
       else { const dr=rollDamage(dai,A,wcrit,0); val=dr.val; det=dr.det; }
