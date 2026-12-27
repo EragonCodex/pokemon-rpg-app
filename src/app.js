@@ -208,7 +208,14 @@ const evoMarca=c=>/popup día\/noche/i.test(String(c||''));
 const evoHora=c=>/\bde noche\b/i.test(String(c||''))?'noche':/\bde día\b/i.test(String(c||''))?'dia':null;
 const evoGen=c=>{ const m=/solo (macho|hembra)/i.exec(String(c||'')); return m?(m[1].toLowerCase()==='macho'?'M':'F'):null; };
 const evoNombre=id=>{ const r=dexById.get(id); return r?(r[2]?`${r[1]} (${r[2]})`:r[1]):String(id||''); };
-const evoOpciones=f=>f&&f.tipo==='P'&&f.especie?D.evo.filter(r=>r[0]===f.especie):[];
+/* Nincada: Shedinja no es una opción (aparece gratis al evolucionar a Ninjask). Tyrogue: la especie la define Ataque (FUE) vs Defensa (VIT). */
+const EVO_SHEDINJA=['P0290_1','P0292_1'];
+const evoOpciones=f=>{
+  if(!f||f.tipo!=='P'||!f.especie) return [];
+  let os=D.evo.filter(r=>r[0]===f.especie&&!(r[0]===EVO_SHEDINJA[0]&&r[1]===EVO_SHEDINJA[1]));
+  if(f.especie==='P0236_1'){ const A=attrs(f)||{}; const c=Math.sign(num(A.FUE)-num(A.VIT)); const want={1:'P0106_1',0:'P0237_1','-1':'P0107_1'}[c]; os=os.filter(r=>r[1]===want); }
+  return os;
+};
 /* Nombre del objeto que pide la evolución (Objeto o Piedra) */
 const evoItemNombre=(c,tipo)=>(tipo==='Objeto'?c.replace(/^Equipando\s+/i,''):c).split(/ \(| o |,/)[0].trim();
 /* Objeto o Piedra evolutiva: se consume de la Mochila del entrenador al evolucionar */
@@ -267,7 +274,7 @@ function evoHTML(f){
   if(!f||f.tipo!=='P') return '';
   const os=evoOpciones(f); if(!os.length) return '';
   const ok=os.some(o=>evoReqs(f,o).ok);
-  return `<div class="row" style="margin-top:8px"><button class="btn sm${ok?' pri':''}" data-act="evolve" data-c="evoBtn" ${S.ro||!ok?'disabled':''} title="${ok?'Evolucionar':'Requisitos no cumplidos'}">Evolucionar</button><span class="note">${ok?'Elige la especie a la que evoluciona':'Falta: '+esc(evoFalta(f,os))}</span></div>`;
+  return `<div class="row" style="margin-top:8px"><button class="btn sm${ok?' pri':''}" data-act="evolve" data-c="evoBtn" ${S.ro||!ok?'disabled':''} title="${ok?'Evolucionar':'Requisitos no cumplidos'}">Evolucionar</button><span class="note">${ok?'Elige la especie a la que evoluciona':'Falta: '+esc(evoFalta(f,os))}</span>${os.filter(o=>o[2]==='Especial').map(o=>`<div class="note" style="width:100%">Requisito: ${esc(evoCond(o[3]))}</div>`).join('')}</div>`;
 }
 function evoAbrir(f){
   if(isLocked(f)) return;
@@ -284,14 +291,26 @@ function evoElegir(f,hora){
   const m=modalOpen(`<div class="card evo-modal" role="dialog" aria-modal="true" aria-label="Elegir especie"><h2>Evolucionar ${esc(evoNombre(f.especie))}</h2><p class="note">Elige la especie. Conserva entrenamiento, movimientos y rango. La habilidad sigue el mismo número (1, 2 o 3).</p><div class="evolist" style="display:grid;gap:6px">${os.map((x,i)=>`<button class="btn" data-evo-i="${i}"><b>${esc(evoNombre(x.o[1]))}</b> <span class="note">${esc(evoCond(x.o[3]))}${x.r.av.length?' · '+esc(x.r.av.join(' · ')):''}</span></button>`).join('')}</div><div class="row" style="margin-top:8px"><button class="btn" data-evo-cancel>Cancelar</button></div></div>`);
   m.addEventListener('click',e=>{ const b=e.target.closest('[data-evo-i]'); if(b){ const x=os[+b.dataset.evoI]; m.remove(); evoConfirma(f,x.o,x.r); } else if(e.target.closest('[data-evo-cancel]')||e.target===m) m.remove(); });
 }
+/* Nincada → Ninjask: Shedinja aparece en el equipo si hay espacio libre (6 máx. fuera de la caja). Requiere una Poké Ball extra: aviso, no se descuenta. */
+function evoShedinja(f){
+  if(!f.entrenador) return {ok:false,motivo:'Sin Entrenador no hay equipo'};
+  const K=condKeyOf(f)||(S.open?refKey(S.open):''); const [src,uid]=K.split('|');
+  const fuente=src||'jug';
+  const team=teamOf({src:fuente,uid:uid||null,id:f.entrenador}).filter(p=>p.f.lugar!=='caja');
+  if(team.length>=6) return {ok:false,motivo:'el equipo está completo'};
+  createDoc(fuente,newPokemon(Object.assign({entrenador:f.entrenador,lugar:'',especie:EVO_SHEDINJA[1],rango:f.rango},fuente==='master'?{cat:'npc'}:{})));
+  return {ok:true};
+}
 function evoConfirma(f,o,r){
   if(isLocked(f)||S.ro) return;
   let gastado=null;
   if(o[2]==='Objeto'||o[2]==='Piedra'){ gastado=evoConsumir(f,o); if(!gastado){ showBanner('No se encontró el objeto evolutivo en la Mochila. No se evolucionó.'); return; } }
   const res=evoAplica(f,o); if(!res) return;
+  const sh=o[0]===EVO_SHEDINJA[0]&&o[1]==='P0291_1'?evoShedinja(f):null;
   S.formOpen=false; commit(true);
-  logRoll(charName(f),`Evoluciona a ${evoNombre(o[1])} · bono +1 en ${res.top.join(' y ')}${gastado?' · consume '+gastado:''}`,null);
-  showBanner(`${charName(f)} evoluciona a ${evoNombre(o[1])}.${gastado?' Se consume '+gastado+'.':''}${r.av.length?' Aviso: '+r.av.join(' · '):''}`);
+  logRoll(charName(f),`Evoluciona a ${evoNombre(o[1])} · bono +1 en ${res.top.join(' y ')}${gastado?' · consume '+gastado:''}${sh&&sh.ok?' · aparece Shedinja':''}`,null);
+  const avS=sh?(sh.ok?'Aparece Shedinja en el equipo (requiere una Poké Ball extra, no se descuenta).':`No aparece Shedinja: ${sh.motivo}.`):'';
+  showBanner(`${charName(f)} evoluciona a ${evoNombre(o[1])}.${gastado?' Se consume '+gastado+'.':''}${r.av.length?' Aviso: '+r.av.join(' · '):''}${avS?' '+avS:''}`);
 }
 /*EVO-END*/
 /* Bayas (trabajo/Bayas.xlsx). Equipada, cada una se activa sola una vez y se consume:
