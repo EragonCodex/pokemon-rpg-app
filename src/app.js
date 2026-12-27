@@ -244,11 +244,18 @@ function evoAplica(f,o){
 }
 /* Especie en la tabla de atributos: base + bono de evolución en verde */
 const evoSpTxt=(f,k,base)=>{ const b=num((f&&f.evoBon||{})[k]); return b>0?`${base} <span class="ok" title="Bono de evolución">+${b}</span>`:`${base}`; };
+/* Texto de lo que falta: con una sola evolución, todas sus condiciones; con varias, solo el rango mínimo */
+function evoFalta(f,os){
+  if(os.length===1) return evoReqs(f,os[0]).mot.join(', ');
+  const rangos=os.map(o=>o[4]).filter(rq=>rq&&rq!=='-'&&ri(f.rango)<ri(rq));
+  if(!rangos.length) return 'Revisa la condición de evolución';
+  return `Rango ${rangos.reduce((a,b)=>ri(b)<ri(a)?b:a)} o más`;
+}
 function evoHTML(f){
   if(!f||f.tipo!=='P') return '';
   const os=evoOpciones(f); if(!os.length) return '';
   const ok=os.some(o=>evoReqs(f,o).ok);
-  return `<div class="row" style="margin-top:8px"><button class="btn sm${ok?' pri':''}" data-act="evolve" data-c="evoBtn" ${S.ro||!ok?'disabled':''} title="${ok?'Evolucionar':'Requisitos no cumplidos'}">Evolucionar</button><span class="note">${ok?'Elige la especie a la que evoluciona':'Aún no cumple el rango, el Vínculo, el objeto, el movimiento o el género'}</span></div>`;
+  return `<div class="row" style="margin-top:8px"><button class="btn sm${ok?' pri':''}" data-act="evolve" data-c="evoBtn" ${S.ro||!ok?'disabled':''} title="${ok?'Evolucionar':'Requisitos no cumplidos'}">Evolucionar</button><span class="note">${ok?'Elige la especie a la que evoluciona':'Falta: '+esc(evoFalta(f,os))}</span></div>`;
 }
 function evoAbrir(f){
   if(isLocked(f)) return;
