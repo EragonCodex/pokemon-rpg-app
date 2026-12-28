@@ -2879,7 +2879,7 @@ function cambiarPokemon(outK,inK,zero){
   const out=combatant(outK), inn=combatant(inK); if(!out||!inn||!inCombat(outK)) return;
   pushUndo();
   mutate(outK,f=>{ f.rep={}; });
-  mutate(inK,f=>{ f.rep={}; });
+  mutate(inK,f=>{ f.rep={}; f.entroR=num(CB.ronda); });
   const parts=CB.parts.map(k=>k===outK?inK:k);
   const snaps={...CB.snaps}; delete snaps[outK]; if(inn.src==='master') snaps[inK]=snapOf(inn.f);
   const ks=actedKeys().filter(x=>x!==outK&&x!==inK); if(!zero) ks.push(outK);
@@ -2947,8 +2947,8 @@ function attackInfo(x,mv,reac){
   const mr=(f.movRep||{})[mv], libre=(f.repLibre&&n>0)||(f.sinRepHasta!=null&&num(f.sinRepHasta)>=num(CB.ronda)); /* Éter Máximo, Elixir y PP Más/Máximos */
   const RK=Object.keys(PEN), nivPen=RK[Math.max(0,RK.indexOf(mi.m[5])-menos-(mr==='menos'?1:0))]||mi.m[5];
   const pen = (rec||sinRep.length||libre||mr==='sin'?0:n*(PEN[nivPen]||0)); /* el −3 de OverRanked va en moveInfo */
-  const od=f.orden||null; /* Sorpresa (M0526) y Escaramuza (M0090, 2026-12-27): 100 % la 1.ª ronda de combate y −20 % de la Precisión base por cada ronda que pase; no depende de cuántas veces se use */ const sor=(mv==='M0526'||mv==='M0090')&&inCombat(x.key)?Math.max(0,100-20*(num(CB.ronda)-1)):null; const prec=sor!==null?clamp(sor+(od&&od.k==='apunta'?num(od.v):0),0,100):clamp(mi.prec-pen+(od&&od.k==='apunta'?num(od.v):0),0,100);
-  let ic=clamp(num(f.ic)+num(c.em.ic)+(hasCat(mi.m,'Preciso')?1:0)+(od&&od.k==='critico'?num(od.v):0),0,5);
+  const od=f.orden||null; /* Sorpresa (M0526) y Escaramuza (M0090, 2026-12-27): 100 % la 1.ª ronda de combate y −20 % de la Precisión base por cada ronda que pase; no depende de cuántas veces se use */ const sor=(mv==='M0526'||mv==='M0090')&&inCombat(x.key)?100:null; const prec=sor!==null?clamp(sor+(od&&od.k==='apunta'?num(od.v):0),0,100):clamp(mi.prec-pen+(od&&od.k==='apunta'?num(od.v):0),0,100);
+  let ic=clamp(num(f.ic)+num(c.em.ic)+(hasCat(mi.m,'Preciso')?1:0)+(/Preciso Aumentado/.test(String(mi.m[11]||''))?1:0)+(od&&od.k==='critico'?num(od.v):0),0,5);
   let critR=D.crit[ic]; let reR=typeof mi.m[12]==='number'?mi.m[12]:null;
   if(reR!==null&&c.em.cond&&c.em.cond.entorno==='Arcoíris'&&c.em.cond.aliado) reR=Math.min(1,reR*2); /* Arcoíris duplica el Rango Extra del equipo */
   if(reR!==null&&mi.hm.reMul!==null) reR=Math.min(1,reR*mi.hm.reMul); /* Dicha ×2, Potencia Bruta 0 */
@@ -2975,10 +2975,11 @@ function cumpleEstado(f,q){ if(!f) return false; q=String(q).trim(); let r;
   if((r=/^tiene un estado alterado(?: (F[ií]sico|Mental))?$/.exec(q))) return !r[1]?!!(f.estF||f.estM):/^F/.test(r[1])?!!f.estF:!!f.estM;
   if((r=/^est[aá] (.+)$/.exec(q))) return r[1].split(/\s+o\s+|,\s*/).some(n=>n.trim()&&(f.estF===n.trim()||f.estM===n.trim()));
   return false; }
+/* Es Golpe Crítico si el usuario ya recibió daño en esta ronda (Alud, Buena Baza, Represalia) */
+const condCritUso=(m,A)=>!!(A&&A.golpeR&&A.golpeR.dano&&num(A.golpeR.r)===num(CB.ronda)&&/Es Golpe Cr[ií]tico si el usuario recibi[oó] da[ñn]o antes en esta ronda\./.test(String(m[11]||'')));
 function condBlanco(m,A,Tf){ const t=String(m[11]||''); const o={x2:false,prec:0,notes:[],drainAll:''}; let r;
   if((r=/Si el Blanco (tiene [^,]+|est[aá] [^,]+), duplica el da[ñn]o causado/.exec(t))&&cumpleEstado(Tf,r[1])){ o.x2=true; o.notes.push(`el Blanco ${r[1]}: daño doble`); }
   if((r=/El da[ñn]o es doble si el usuario (tiene [^.]+)\./.exec(t))&&cumpleEstado(A,r[1])){ o.x2=true; o.notes.push(`el usuario ${r[1]}: daño doble`); }
-  if(/El da[ñn]o es doble si el usuario recibi[oó] da[ñn]o antes en esta ronda\./.test(t)&&A&&A.golpeR&&A.golpeR.dano&&num(A.golpeR.r)===num(CB.ronda)){ o.x2=true; o.notes.push('el usuario ya recibió daño en esta ronda: daño doble'); }
   if((r=/Si el Blanco (est[aá] [^,]+), aumenta su Precisi[oó]n en (\d+)\s*%/.exec(t))&&cumpleEstado(Tf,r[1])){ o.prec=Number(r[2]); o.notes.push(`el Blanco ${r[1]}: +${r[2]} % Precisión`); }
   if((r=/Si el Blanco est[aá] (\w+), le cura ese estado y el usuario recupera PS iguales a todo el da[ñn]o causado/.exec(t))&&cumpleEstado(Tf,'está '+r[1])) o.drainAll=r[1];
   return o; }
@@ -2993,6 +2994,7 @@ function fallaUso(m,f,tkeys){ const t=String(m[11]||''); let r; const b=k=>num((
   if((r=/Falla si el usuario ya tiene \+(\d+) o m[aá]s en (FUE|VIT|ENE|SAB|DES|CAR) y en (FUE|VIT|ENE|SAB|DES|CAR)/.exec(t))&&b(r[2])>=Number(r[1])&&b(r[3])>=Number(r[1])) return `ya tiene +${r[1]} o más en ${r[2]} y en ${r[3]}`;
   if(/Acumula un punto de Reserva/.test(t)&&num(f.reserva)>=3) return 'ya acumuló 3 puntos de Reserva (máx. 3)';
   if(/Falla si el usuario no recibi[oó] un ataque F[ií]sico en esta ronda/.test(t)&&!(f.golpeR&&f.golpeR.fis&&num(f.golpeR.r)===num(CB.ronda))) return 'no recibió un ataque Físico en esta ronda';
+  if(/^M0526$|^M0090$/.test(m[0])&&num(CB.ronda)>0&&num(f.entroR||1)!==num(CB.ronda)) return 'solo puede usarse en la primera ronda en combate';
   if(/Falla si el Blanco no tiene objeto/.test(t)&&tkeys.length&&tkeys.every(k=>{ const y=combatant(k); return y&&!objEquipado(y.f); })) return 'el Blanco no tiene objeto';
   if(/(puntos de Reserva acumulados|punto Reserva acumulado)/.test(t)&&!num(f.reserva)) return 'no tiene puntos de Reserva';
   if(/su Base es \d+ veces la FUE actualizada del Blanco/.test(t)&&tkeys.length&&tkeys.every(k=>{ const y=combatant(k); return y&&(num(((y.f.attr||{}).FUE||{}).b)<=-6||num(calc(y.f).A.FUE)<=1); })) return 'la FUE del Blanco ya está en −6 o en 1';
@@ -3083,7 +3085,7 @@ function applyOps(f,ops,role,ctx){
 function critEstado(m){ return D.estados.find(e=>e[1]===m[2])?.[0]||''; }
 
 /* ---------- orden de iniciativa y rondas ---------- */
-function reacBtnsHTML(x){ const k=x.key; let h=''; if(reactActive(k)&&canEditRef(x)) h+=`<button class="btn sm pri" data-cb="reacCancel" data-k="${esc(k)}">Cancelar reacción</button>`; if(canReact(x)) h+=`<button class="btn sm pri" data-cb="reacOpen" data-k="${esc(k)}">Reacción</button>`; return h; }
+function reacBtnsHTML(x){ const k=x.key; let h=''; if(reactActive(k)&&canEditRef(x)) h+=`<button class="btn sm pri" data-cb="reacCancel" data-k="${esc(k)}">Cancelar reacción</button>`; if(canEditRef(x)&&inCombat(k)&&!reactActive(k)&&!(x.f.estF==='Aprisionado'||x.f.estM==='Aprisionado')&&reactMoves(x).length){ h+=reactLocked(k)?`<button class="btn sm" disabled style="background:#9aa0a6;border-color:#9aa0a6;color:#fff">Reacción</button>`:`<button class="btn sm" data-cb="reacOpen" data-k="${esc(k)}" style="background:#c0392b;border-color:#c0392b;color:#fff">Reacción</button>`; } return h; }
 function reacBlockHTML(x){ const k=x.key; let h='';
   if(reactActive(k)){ const m=atkById.get(reactOf(k).mv); h+=`<div class="note cond-cn">Reacción: ${esc(m?m[1]:'')} (${reactPrio(reactOf(k).mv)>0?'arriba':'al final'}) · sin gastar la Acción</div>`; }
   else if(reactLocked(k)) h+=`<div class="note">Reacción bloqueada hasta la ronda ${num(reactOf(k).hasta)}</div>`;
@@ -3476,9 +3478,9 @@ function doAttack(){
       if(!siempre&&r>pT(k)){ res.push({key:k,name:charName(t.f),val:null,det:`Falla contra este Blanco: d100 [${r}] > ${pT(k)}%`,immune:true}); continue; }
       const oc=t.f.oculto; let ocx2=false;
       if(oc&&oc.l!=='carga'&&k!==x.key){ if(!(ALCANZA[oc.l]||[]).includes(m[1])){ res.push({key:k,name:charName(t.f),val:null,det:`No lo alcanza: está ${LUGAR[oc.l].toLowerCase()}`,immune:true}); continue; } ocx2=(DOBLE_OC[oc.l]||[]).includes(m[1]); }
-      const dr=mvId==='M0350'?{val:Math.max(0,calc(x.f).act),det:`PS actuales del usuario (${calc(x.f).act})`}:rollDamage(ai,t,crit,bonus); /* Sacrificio: sin tirada de daño */
+      const cc=condCritUso(m,x.f); const dr=mvId==='M0350'?{val:Math.max(0,calc(x.f).act),det:`PS actuales del usuario (${calc(x.f).act})`}:rollDamage(ai,t,crit||cc,bonus); /* Sacrificio: sin tirada de daño */
       if(ocx2&&num(dr.val)>0&&!dr.heal){ dr.val*=2; dr.det+=` × 2 (${LUGAR[oc.l].toLowerCase()})`; }
-      const ck=dr.crit??crit; let est=''; if(ck&&!dr.heal&&!dr.immune){ const ce=critEstado(m); if(ce) est=estImmune(t.f,ce)?`Inmune a ${ce}`:`Crítico: aplica ${ce}`; }
+      const ck=dr.crit??(crit||cc); let est=''; if(ck&&!dr.heal&&!dr.immune){ const ce=critEstado(m); if(ce) est=estImmune(t.f,ce)?`Inmune a ${ce}`:`Crítico: aplica ${ce}`; }
       const ign=ai.mi.hm.ignEv&&!siempre?habOf(x.f):''; /* Ojomental: el Blanco puede evadir, pero sin sus cambios de Evasión */
       res.push({key:k,name:charName(t.f),...dr,crit:ck,est,ign,kind:dr.immune||siempre?null:m[3]==='Estado'?'tem':'esq'}); }
     /* Reserva (Reserva acumula; Escupir y Tragar gastan los puntos) */
@@ -3718,7 +3720,7 @@ function cbClick(b){
   else if(act==='undo'){ if(!(CB.undoStack||[]).length) return; cbAsk('¿Deshacer la última acción?','undoYes'); }
   else if(act==='cbNo'){ cbClearConfirm(); }
   else if(act==='undoYes'){ undoLast(); }
-  else if(act==='start'){ if(!S.canWrite||!(isMaster()||iAmIn())) return; cbWrite({ronda:1,rondaLog:null,acted:null,tn:null},true); render(); }
+  else if(act==='start'){ if(!S.canWrite||!(isMaster()||iAmIn())) return; cbWrite({ronda:1,rondaLog:null,acted:null,tn:null},true); combatants().forEach(x=>mutate(x.key,f=>{ f.entroR=1; })); render(); }
   else if(act==='end'){ cbAsk('¿Terminar el combate?','endYes'); }
   else if(act==='endYes'){ cnFinCombate(); combatants().forEach(x=>{ if(x.f.tmpAttr||x.f.regen||x.f.atrapado||x.f.cargado||x.f.habAnul||x.f.ultimoHasta) mutate(x.key,f=>{ delete f.tmpAttr; delete f.regen; delete f.atrapado; delete f.cargado; delete f.habAnul; delete f.ultimoHasta; }); }); cbWrite({parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:0,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); render(); }
   else if(act==='round'){ cbAsk(`¿Terminar la ronda ${num(CB.ronda)}?`,'roundYes'); }
@@ -4073,7 +4075,7 @@ const cnSel4=k=>{ const s=cnU(k).f4||{}; return {pk:s.pk||'',ok:!!s.ok}; };
 function cnArmarDuelo(){ const F=CN.f4; if(!isMaster()||!S.canWrite||CN.fase!==4||!F||F.armado||F.res||F.fin.length<2) return;
   const keys=F.fin.map(k=>{ const s=cnSel4(k), [src,uid]=k.split('|'); return s.ok&&s.pk?`${src}|${uid||''}|${s.pk}`:''; }); if(keys.some(k=>!k||!combatantOrFicha(k))) return;
   const snaps={}; keys.forEach(k=>{ const x=combatantOrFicha(k); if(x.src==='master') snaps[k]=snapOf(x.f); });
-  cbWrite({parts:keys,snaps,ties:{},last:null,lastFx:{},ronda:1,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true);
+  cbWrite({parts:keys,snaps,ties:{},last:null,lastFx:{},ronda:1,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); keys.forEach(k=>mutate(k,f=>{ f.entroR=1; }));
   const G=structuredClone(F); G.armado=true; cnWrite({f4:G}); logRoll('Concurso',`Duelo de Gala: ${keys.map(k=>charName(combatantOrFicha(k).f)).join(' contra ')}. Empieza el combate.`,null); render(); }
 const combatantOrFicha=k=>refByKey(k);
 function cnLado(k){ const xs=combatants().filter(c=>cnDuenoDe(c)===k); const cs=xs.map(x=>calc(x.f)); const ps=cs.reduce((a,c)=>a+c.ps,0), act=cs.reduce((a,c)=>a+Math.max(0,c.act),0);
