@@ -1349,7 +1349,7 @@ function renderSheet(){
   let habOpts;
   if(isP && dx){ habOpts=[...new Set([dx[15],dx[16],dx[17]].filter(x=>x&&x!=='-'))]; }
   const LK=isLocked(f)&&!S.ro; const lockDis=html=>LK?html.replace(/<(select|input|textarea)\b/g,'<$1 disabled').replace(/<button class="btn sm" data-act="(addMer|rmMer|forma[^"]*)"[^>]*>[^<]*<\/button>/g,''):html; let h0=h.length;
-  h+=`<div class="card"><h2>Habilidad</h2><div class="grid g2">`;
+  h+=`<div class="card"><h2>Habilidad y Evolución</h2><div class="grid g2">`;
   if(habOpts) h+=field('De su especie','habilidad',opts(habOpts.includes(f.habilidad)||!f.habilidad?habOpts:[...habOpts,f.habilidad],f.habilidad,'—'),'sel');
   else h+=`<label class="f">Habilidad<input data-f="habilidad" list="dl-hab" value="${esc(f.habilidad||'')}" placeholder="Escribe una habilidad" ${S.ro?'disabled':''}></label>`;
   h+=`</div><div class="fx-box" data-c="habfx"></div>${isP?formaHTML(f,dx)+evoHTML(f):''}</div>`;
@@ -2409,7 +2409,17 @@ function toolDex(){
       ${pages>1?`<div class="row" style="margin-top:10px;justify-content:center"><button class="btn sm" data-dpage="-1" ${T.dpage===0?'disabled':''}>Anterior</button><span class="pill">Página ${T.dpage+1} de ${pages}</span><button class="btn sm" data-dpage="1" ${T.dpage>=pages-1?'disabled':''}>Siguiente</button></div>`:''}</div>`;
   return h;
 }
-function evoDexTxt(r){ const ev=(D.evo||[]).filter(x=>x[0]===r[0]); if(!ev.length) return '<p class="note"><b>Evolución:</b> no evoluciona.</p>'; return `<p class="note"><b>Evolución:</b> ${ev.map(x=>{ const d=dexById.get(x[1]); const nom=d?dexLabel(d):x[1]; return `${esc(nom)} (${esc(x[2])}: ${esc(x[3])}${x[4]&&x[4]!=='-'?`, Rango ${esc(x[4])}`:''})`; }).join(' · ')}</p>`; }
+function evoDexTxt(r){
+  const ev=(D.evo||[]).filter(x=>x[0]===r[0]);
+  if(!ev.length) return '<p class="note"><b>Evolución:</b> no evoluciona.</p>';
+  const li=ev.map(x=>{
+    const d=dexById.get(x[1]); const nom=d?dexLabel(d):x[1];
+    const rango=x[4]&&x[4]!=='-'&&!String(x[3]).includes('Rango')?`, Rango ${esc(x[4])}`:'';
+    return `${esc(nom)} (${esc(x[2])}: ${esc(x[3])}${rango})`;
+  });
+  if(li.length===1) return `<p class="note"><b>Evolución:</b> ${li[0]}</p>`;
+  return `<p class="note"><b>Evolución:</b></p><ul class="note" style="margin:4px 0 8px 18px;padding:0">${li.map(t=>`<li>${t}</li>`).join('')}</ul>`;
+}
 function dexDetail(r){
   const hab=[...new Set([r[15],r[16],r[17]].filter(x=>x&&x!=='-'))];
   return `<div class="card"><h2>${esc(dexLabel(r))} <button class="btn sm" data-dsel="">Cerrar</button></h2><div class="grid g2">
