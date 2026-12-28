@@ -435,7 +435,7 @@ function usoHTML(i,it,span){ const spec=usoDe(it.obj); const objs=usoObjetivos(s
     <span class="note">${esc(it.efecto||'')}</span></div></td></tr>`; }
 const HFX=new Map(); for(const r of (D.habFx||[])) if(r[8]==='Sí'||r[8]==='Botón'){ if(!HFX.has(r[0])) HFX.set(r[0],[]); HFX.get(r[0]).push(r); }
 const hval=v=>{ const n=Number(String(v??'').replace(/−/g,'-').replace(',','.').replace(/^×/,'').replace(/\s*%$/,'')); return Number.isFinite(n)?n:0; };
-const habOf=f=>f?(f.tipo==='P'&&f.estM==='Mareado'?'Tumbos':(f.habilidad||'')):''; /* Mareado reemplaza la Habilidad por Tumbos mientras dure */
+const habOf=f=>f?(f.tipo==='P'&&f.estM==='Mareado'?'Tumbos':f.habAnul?'':(f.habilidad||'')):''; /* Mareado reemplaza la Habilidad por Tumbos mientras dure */
 const habRowsOf=(f,acts)=>[...(HFX.get(habOf(f))||[]),...objRows(f)].filter(r=>!acts||acts.includes(r[2])); /* + el objeto equipado (OBJ_EQ) */
 const PASIVA=['Siempre','Mientras se cumpla'];
 function habCondOk(c,f,key,x){ return !c||String(c).split('+').every(p=>habCond1(p,f,key,x||{})); }
@@ -2921,7 +2921,7 @@ function reactMoves(x){ return (x.f.moves||[]).filter(Boolean).map(id=>atkById.g
 function canReact(x){ return !!(x&&canEditRef(x)&&inCombat(x.key)&&!reactActive(x.key)&&!reactLocked(x.key)&&!(x.f.estF==='Aprisionado'||x.f.estM==='Aprisionado')&&reactMoves(x).length); } /* Aprisionado: pierde su Reacción (2026-12-27) */
 /* Quita la reacción activa (al usarla o al cancelarla) y conserva el bloqueo: mv:null se escribe explícito */
 function reactUsada(k){ const r=reactOf(k); cbWrite({react:{...(CB.react||{}),[k]:{hasta:r&&r.hasta!=null?r.hasta:num(CB.ronda),mv:null,pos:null,r:null,seq:null}}},true); }
-function cbOrder(){ const base=combatants().map(x=>{ const c=calc(x.f), b=cnIniBono(x); return {x,c:b?{...c,ini:c.ini+b}:c,cnb:b}; }).sort((a,b)=>(num(b.x.f.primero)===num(CB.ronda))-(num(a.x.f.primero)===num(CB.ronda))||b.c.ini-a.c.ini||(CB.ties[b.x.key]||0)-(CB.ties[a.x.key]||0)); /* Baya Chiri: actúa primero */
+function cbOrder(){ const ult=a=>num(CB.ronda)>0&&num(a.x.f.ultimoHasta)>=num(CB.ronda)?1:0; /* Último Lugar (M0742): actúa último en la ronda que lo recibe y en la siguiente */ const base=combatants().map(x=>{ const c=calc(x.f), b=cnIniBono(x); return {x,c:b?{...c,ini:c.ini+b}:c,cnb:b}; }).sort((a,b)=>(num(b.x.f.primero)===num(CB.ronda))-(num(a.x.f.primero)===num(CB.ronda))||ult(a)-ult(b)||b.c.ini-a.c.ini||(CB.ties[b.x.key]||0)-(CB.ties[a.x.key]||0)); /* Baya Chiri: actúa primero */
   const act=base.filter(a=>reactActive(a.x.key)); if(!act.length) return base;
   const rest=base.filter(a=>!reactActive(a.x.key));
   /* prioridad positiva arriba y negativa al final; entre varias, la de mayor valor primero y, en empate, quien se posicionó antes */
@@ -2978,6 +2978,7 @@ function cumpleEstado(f,q){ if(!f) return false; q=String(q).trim(); let r;
 function condBlanco(m,A,Tf){ const t=String(m[11]||''); const o={x2:false,prec:0,notes:[],drainAll:''}; let r;
   if((r=/Si el Blanco (tiene [^,]+|est[aá] [^,]+), duplica el da[ñn]o causado/.exec(t))&&cumpleEstado(Tf,r[1])){ o.x2=true; o.notes.push(`el Blanco ${r[1]}: daño doble`); }
   if((r=/El da[ñn]o es doble si el usuario (tiene [^.]+)\./.exec(t))&&cumpleEstado(A,r[1])){ o.x2=true; o.notes.push(`el usuario ${r[1]}: daño doble`); }
+  if(/El da[ñn]o es doble si el usuario recibi[oó] da[ñn]o antes en esta ronda\./.test(t)&&A&&A.golpeR&&A.golpeR.dano&&num(A.golpeR.r)===num(CB.ronda)){ o.x2=true; o.notes.push('el usuario ya recibió daño en esta ronda: daño doble'); }
   if((r=/Si el Blanco (est[aá] [^,]+), aumenta su Precisi[oó]n en (\d+)\s*%/.exec(t))&&cumpleEstado(Tf,r[1])){ o.prec=Number(r[2]); o.notes.push(`el Blanco ${r[1]}: +${r[2]} % Precisión`); }
   if((r=/Si el Blanco est[aá] (\w+), le cura ese estado y el usuario recupera PS iguales a todo el da[ñn]o causado/.exec(t))&&cumpleEstado(Tf,'está '+r[1])) o.drainAll=r[1];
   return o; }
@@ -2991,6 +2992,8 @@ function empuje(m,f,A){ const t=String(m[11]||''); if(!f) return null; let r, ba
 function fallaUso(m,f,tkeys){ const t=String(m[11]||''); let r; const b=k=>num(((f.attr||{})[k]||{}).b);
   if((r=/Falla si el usuario ya tiene \+(\d+) o m[aá]s en (FUE|VIT|ENE|SAB|DES|CAR) y en (FUE|VIT|ENE|SAB|DES|CAR)/.exec(t))&&b(r[2])>=Number(r[1])&&b(r[3])>=Number(r[1])) return `ya tiene +${r[1]} o más en ${r[2]} y en ${r[3]}`;
   if(/Acumula un punto de Reserva/.test(t)&&num(f.reserva)>=3) return 'ya acumuló 3 puntos de Reserva (máx. 3)';
+  if(/Falla si el usuario no recibi[oó] un ataque F[ií]sico en esta ronda/.test(t)&&!(f.golpeR&&f.golpeR.fis&&num(f.golpeR.r)===num(CB.ronda))) return 'no recibió un ataque Físico en esta ronda';
+  if(/Falla si el Blanco no tiene objeto/.test(t)&&tkeys.length&&tkeys.every(k=>{ const y=combatant(k); return y&&!objEquipado(y.f); })) return 'el Blanco no tiene objeto';
   if(/(puntos de Reserva acumulados|punto Reserva acumulado)/.test(t)&&!num(f.reserva)) return 'no tiene puntos de Reserva';
   if(/su Base es \d+ veces la FUE actualizada del Blanco/.test(t)&&tkeys.length&&tkeys.every(k=>{ const y=combatant(k); return y&&(num(((y.f.attr||{}).FUE||{}).b)<=-6||num(calc(y.f).A.FUE)<=1); })) return 'la FUE del Blanco ya está en −6 o en 1';
   return ''; }
@@ -3531,6 +3534,8 @@ function connectHit(L,z,extra){
     if(!L.selfDone){ const n=[]; mutate(L.byKey,f=>{ n.push(...applyOps(f,ops,'self',ctx)); }); if(n.length) out.push(`${charName(A.f)}: ${n.join(' · ')}`); L.selfDone=true; cbWrite({last:L}); }
     logRoll(charName(t.f),`${L.mv} de ${L.by}: ${out.join(' · ')}${extra?' · '+extra:''}`,null);
     return out; }
+  const perse=m&&m[0]==='M0729'&&!z.heal&&!z.selfMove&&!z.immune&&z.key!==L.byKey&&(z.evFallo||TN().cambio.includes(z.key)); /* Persecución: crítico si el Blanco fue cambiado o intentó evadir fallidamente */
+  if(perse&&num(z.val)>0&&!z.crit){ z.val*=2; z.crit=true; out.push('Persecución: Golpe Crítico (daño doble)'); }
   mutate(z.key,f=>{
     if(z.val&&!selfHeal){ if(z.heal) f.dano=Math.max(0,num(f.dano)-z.val); else { f.dano=num(f.dano)+z.val;
         const sv=(tc0.em.hk||[]).find(h=>h.k==='sobrevive1PS'); if(sv&&act0>=ps&&num(f.dano)>=ps){ f.dano=ps-1; out.push(`${sv.nm}: queda con 1 PS`); }
@@ -3540,11 +3545,14 @@ function connectHit(L,z,extra){
     if(z.selfMove||z.immune) return;
     if((z.crit??L.crit)&&m&&!z.heal){ const ce=critEstado(m); if(ce){ const tx=giveEstado(f,ce,ctx,true); if(tx) out.push('crítico: '+tx); } }
     const n=applyOps(f,ops,'target',ctx); out.push(...n);
+    if(m&&!z.heal&&!z.selfMove&&!z.immune&&z.key!==L.byKey){ const g=f.golpeR&&num(f.golpeR.r)===num(CB.ronda)?f.golpeR:{}; f.golpeR={r:num(CB.ronda),dano:!!g.dano||num(z.val)>0,fis:!!g.fis||m[3]==='Fisico'}; } /* registro de golpes de esta ronda (Alud, Coraza Trampa) */
     if(cbx&&cbx.drainAll&&(f.estF===cbx.drainAll||f.estM===cbx.drainAll)){ if(f.estF===cbx.drainAll){ f.estF=''; setEstFx(f,'F',null); } else { f.estM=''; setEstFx(f,'M',null); } out.push(`se cura de ${cbx.drainAll}`); }
     const ep=m?empuje(m,f,A&&A.f):null; if(ep) out.push(`es empujado ${ep.ft} ft (${ep.det})`);
   });
   if(selfHeal&&num(z.val)>0&&A){ mutate(L.byKey,f=>{ f.dano=Math.max(0,num(f.dano)-num(z.val)); }); out.push(`${charName(A.f)} recupera ${z.val} PS`); }
   if(m&&A&&!z.heal&&!z.selfMove&&z.key!==L.byKey) out.push(...habAlGolpear(L,z,t,A,m,act0,act1,ps));
+  if(m&&m[0]==='M0130'&&!z.heal&&!z.selfMove&&!z.immune&&z.key!==L.byKey&&actedKeys().includes(z.key)){ mutate(z.key,f=>{ f.habAnul=true; }); out.push('Núcleo Castigo: anula su Habilidad mientras siga en combate'); }
+  if(m&&m[0]==='M0742'&&!z.heal&&!z.selfMove&&!z.immune&&z.key!==L.byKey){ mutate(z.key,f=>{ f.ultimoHasta=num(CB.ronda)+1; }); out.push('Último Lugar: actúa último en esta ronda y la siguiente'); }
   if(m&&A&&!z.heal&&!z.selfMove&&!z.immune&&num(z.val)>0&&z.key!==L.byKey){ const y=combatant(z.key), bg=y&&bayaDe(y.f); if(bg&&bg.golpe===m[3]){ const v=Math.max(1,Math.floor(calc(A.f).ps/8)); mutate(z.key,f=>gastarBaya(f,bg.n)); mutate(L.byKey,f=>{ f.dano=num(f.dano)+v; }); out.push(`${bg.n}: ${charName(A.f)} pierde ${v} PS`); } }
   if(m&&hasCat(m,'Drenaje')&&!z.heal&&num(z.val)>0&&A){ const hv=cbx&&cbx.drainAll?num(z.val):Math.floor(num(z.val)/2); if(hv){ mutate(L.byKey,f=>{ f.dano=Math.max(0,num(f.dano)-hv); }); out.push(`${charName(A.f)} recupera ${hv} PS (Drenaje)`); } }
   if(!L.selfDone&&!z.selfMove&&A&&m){ const n=[]; mutate(L.byKey,f=>{ n.push(...applyOps(f,ops,'self',ctx)); }); if(n.length) out.push(`${charName(A.f)}: ${n.join(' · ')}`); L.selfDone=true; cbWrite({last:L}); }
@@ -3712,7 +3720,7 @@ function cbClick(b){
   else if(act==='undoYes'){ undoLast(); }
   else if(act==='start'){ if(!S.canWrite||!(isMaster()||iAmIn())) return; cbWrite({ronda:1,rondaLog:null,acted:null,tn:null},true); render(); }
   else if(act==='end'){ cbAsk('¿Terminar el combate?','endYes'); }
-  else if(act==='endYes'){ cnFinCombate(); combatants().forEach(x=>{ if(x.f.tmpAttr||x.f.regen||x.f.atrapado||x.f.cargado) mutate(x.key,f=>{ delete f.tmpAttr; delete f.regen; delete f.atrapado; delete f.cargado; }); }); cbWrite({parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:0,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); render(); }
+  else if(act==='endYes'){ cnFinCombate(); combatants().forEach(x=>{ if(x.f.tmpAttr||x.f.regen||x.f.atrapado||x.f.cargado||x.f.habAnul||x.f.ultimoHasta) mutate(x.key,f=>{ delete f.tmpAttr; delete f.regen; delete f.atrapado; delete f.cargado; delete f.habAnul; delete f.ultimoHasta; }); }); cbWrite({parts:[],snaps:{},ties:{},last:null,lastFx:{},ronda:0,rondaLog:null,cond:{},voto:null,eq:{},acted:null,tn:null},true); render(); }
   else if(act==='round'){ cbAsk(`¿Terminar la ronda ${num(CB.ronda)}?`,'roundYes'); }
 
   else if(act==='roundYes'){ b.disabled=true; endRound(); }
@@ -3744,7 +3752,7 @@ function cbClick(b){
     if(act==='evade'){ const ev=doEvade(t,t.f,z.kind,{d100:L.d100,mv:L.mv,by:L.by,ign:z.ign||'',rf:L.rf||''}); log.push({k:ev.ok?'ok':'ko',t:ev.txt});
       if(ev.crit) log.push({k:'ok',t:esquivaCritica(t.key)});
       if(ev.ok){ fx.ev=true; fx.done=true; log.push(...cnDuelEsquiva(L)); }
-      else { connectHit(L,z,'no logró evadir').forEach(o=>log.push({k:'',t:o})); fx.done=true; } }
+      else { z.evFallo=true; connectHit(L,z,'no logró evadir').forEach(o=>log.push({k:'',t:o})); fx.done=true; } }
     else if(act==='apply'){ const out=connectHit(L,z,''); log.push({k:'ok',t:(z.heal?'Curación aplicada':'Recibido')+(out.length?': '+out.join(' · '):'')}); fx.done=true; }
     else if(act==='colmv'){ const mvC=D.atk.find(a=>a[0]===b.dataset.mv); const libreCl=!!mvC&&/Permite Clashear con él sin usar acción una vez/.test(String(mvC[11])); /* Paliza: colisión sin Acción, solo una vez por ronda */ let sinAcc=!!mvC&&(hasCat(mvC,'Recurrente')||hasCat(mvC,'Multiple')); if(libreCl){ const tl=TN(); sinAcc=!tl.colLibre.includes(z.key); if(sinAcc){ tl.colLibre=[...tl.colLibre,z.key]; cbWrite({tn:tl}); } } const pa=sinAcc?'':accionColision(z.key); if(pa) log.push({k:'wa',t:pa}); log.push(...doCollide(L,z,b.dataset.mv)); fx.done=true; CBU.colFor=''; }
     fx.log=log; cbWrite({lastFx:{[fk]:fx}}); renderSheet(); }
