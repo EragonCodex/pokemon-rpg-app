@@ -1349,7 +1349,7 @@ function renderSheet(){
   let habOpts;
   if(isP && dx){ habOpts=[...new Set([dx[15],dx[16],dx[17]].filter(x=>x&&x!=='-'))]; }
   const LK=isLocked(f)&&!S.ro; const lockDis=html=>LK?html.replace(/<(select|input|textarea)\b/g,'<$1 disabled').replace(/<button class="btn sm" data-act="(addMer|rmMer|forma[^"]*)"[^>]*>[^<]*<\/button>/g,''):html; let h0=h.length;
-  h+=`<div class="card"><h2>Habilidad</h2><div class="grid g2">`;
+  h+=`<div class="card"><h2>Habilidad y Evolución</h2><div class="grid g2">`;
   if(habOpts) h+=field('De su especie','habilidad',opts(habOpts.includes(f.habilidad)||!f.habilidad?habOpts:[...habOpts,f.habilidad],f.habilidad,'—'),'sel');
   else h+=`<label class="f">Habilidad<input data-f="habilidad" list="dl-hab" value="${esc(f.habilidad||'')}" placeholder="Escribe una habilidad" ${S.ro?'disabled':''}></label>`;
   h+=`</div><div class="fx-box" data-c="habfx"></div>${isP?formaHTML(f,dx)+evoHTML(f):''}</div>`;
