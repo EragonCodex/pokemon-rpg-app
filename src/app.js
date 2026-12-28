@@ -2881,7 +2881,7 @@ function cambiarPokemon(outK,inK,zero){
   const out=combatant(outK), inn=combatant(inK); if(!out||!inn||!inCombat(outK)) return;
   pushUndo();
   mutate(outK,f=>{ f.rep={}; });
-  mutate(inK,f=>{ f.rep={}; f.entroR=num(CB.ronda); });
+  mutate(inK,f=>{ f.rep={}; f.entroR=num(CB.ronda)+1; }); /* el cambio gasta su Acción: su primera ronda para actuar es la siguiente (Sorpresa/Escaramuza) */
   const parts=CB.parts.map(k=>k===outK?inK:k);
   const snaps={...CB.snaps}; delete snaps[outK]; if(inn.src==='master') snaps[inK]=snapOf(inn.f);
   const ks=actedKeys().filter(x=>x!==outK&&x!==inK); if(!zero) ks.push(outK);
