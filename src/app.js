@@ -1887,6 +1887,7 @@ ${tbl(['Factor','Puntos'],[['Ser el atacante','+1'],['Nivel del movimiento','Sta
 ${tbl(['Diferencia','Resultado'],[['Empate','Ambos reciben el promedio de la CD y del Atributo de los dos movimientos, sin restar defensas.'],['1 a 3','El perdedor recibe el promedio de la CD de los dos movimientos.'],['4 o más','El perdedor recibe el daño completo del movimiento ganador.']])}
 <ul><li>Si el defensor ya usó su Acción, toma prestada la de la ronda siguiente: empezará esa ronda sin Acción.</li><li>Solo el ganador aplica sus efectos secundarios; si es crítico, su daño aumenta como en un crítico normal.</li><li>Contra un área, cada defensor colisiona por separado. Una trampa también se puede colisionar.</li><li>El movimiento usado cuenta para la penalización por repetición.</li></ul>
 ${ej('El atacante lanza un movimiento Starter de Fuego a distancia: 1 (atacante) + 1 (nivel) + 1 (tamaño) = 3. El defensor responde con un movimiento Starter de Agua a distancia, súper eficaz contra Fuego: 1 + 1 + 2 = 4. Gana el defensor por 1, así que el atacante recibe el promedio de la CD de ambos movimientos.')}`},
+{id:'prioridad-negativa',t:'Reacción y prioridad negativa',h:()=>`<p>Los movimientos con <b>Prioridad negativa</b> solo pueden usarse como <b>Reacción</b>. Fuera de Reacción no aparecen en la lista de ataques.</p><p>Una Reacción no gasta la Acción. Al usarla, el botón queda <b>Apagado</b> (gris) hasta que termine la siguiente ronda; al terminar esa ronda vuelve a <b>Encendido</b> (rojo). El cambio solo ocurre al pulsar «Finalizar Ronda».</p>`},
 {id:'comandar',t:'Comandar',h:()=>`<p>En Atacar, el Entrenador tiene la opción <b>Comandar</b> («Toma una acción de entrenador»), que despliega sus acciones. Usa su Acción en vez de atacar; una acción de Entrenador por ronda. Todo Entrenador tiene además <b>Forcejeo</b> como movimiento estándar, sin penalización por repetición.</p>
 ${tbl(['Acción','Tirada','Efecto si tiene éxito'],[['¡Apunta!','1d20 + DES + Precisión','El Pokémon resta 10 a la tirada de Precisión de su siguiente ataque.'],['¡Esquiva!','1d20 + SAB + Perspicacia','El Pokémon resta 10 a su siguiente tirada de Esquiva o Temple.'],['¡Punto débil!','1d20 + SAB + Teoría','+1 al Índice de Crítico del siguiente ataque del Pokémon.'],['¡Muévete!','1d20 + CAR + Presencia','+1 etapa de Velocidad (+5 ft).'],['Retrasar Acción','Sin tirada','El Pokémon espera; el jugador indica cuándo actúa, gastando la Reacción del Entrenador.'],['Usar Objeto','1d20 + ENE + Aplicación','El Entrenador usa un objeto de su mochila. Si falla, el rival se antepone sin darle tiempo de usarlo.'],['Lanzar Pokéball','1d20 + DES + Precisión','Intenta capturar al Pokémon salvaje (efectos pendientes).']])}
 <ul><li>Las Órdenes (¡Apunta!, ¡Esquiva!, ¡Punto débil! y ¡Muévete!) y Usar Objeto se tiran contra la dificultad del rival de mayor Rango: Starter 9 · Beginner 13 · Amateur 17 · Elite 21 · Master 27 · Legend 33. El 1 natural falla y el 20 natural acierta.</li><li>El bono es fijo: dura hasta usarse o hasta el final de la siguiente ronda.</li><li>El Atributo de cada tirada se puede cambiar al ordenar.</li></ul>
@@ -2915,12 +2916,12 @@ const iAmIn=()=> isMaster() || CB.parts.some(k=>k.startsWith(`jug|${S.uid}|`));
    Bloquea su uso la ronda en que se pide y la siguiente (hasta = ronda + 1). Expira al terminar la ronda si no se usó. */
 const reactOf=k=>{ const r=(CB.react||{})[k]; return r&&typeof r==='object'?r:null; };
 const reactActive=k=>{ const r=reactOf(k); return !!(r&&r.mv&&num(r.r)===num(CB.ronda)); };
-const reactLocked=k=>{ const r=reactOf(k); return !!(r&&r.hasta!=null&&num(CB.ronda)<=num(r.hasta)); };
+const reactLocked=k=>{ const r=reactOf(k); return !!(r&&r.st==='off'); }; /* Apagada: se usó la ronda anterior (cambia solo en Finalizar Ronda) */
 const reactPrio=mv=>num((atkById.get(mv)||[])[8]);
 function reactMoves(x){ return (x.f.moves||[]).filter(Boolean).map(id=>atkById.get(id)).filter(m=>m&&num(m[8])!==0&&!(['M0306','M0552'].includes(m[0])&&atrapadoF(x.f))); }
 function canReact(x){ return !!(x&&canEditRef(x)&&inCombat(x.key)&&!reactActive(x.key)&&!reactLocked(x.key)&&!(x.f.estF==='Aprisionado'||x.f.estM==='Aprisionado')&&reactMoves(x).length); } /* Aprisionado: pierde su Reacción (2026-12-27) */
 /* Quita la reacción activa (al usarla o al cancelarla) y conserva el bloqueo: mv:null se escribe explícito */
-function reactUsada(k){ const r=reactOf(k); cbWrite({react:{...(CB.react||{}),[k]:{hasta:r&&r.hasta!=null?r.hasta:num(CB.ronda),mv:null,pos:null,r:null,seq:null}}},true); }
+function reactUsada(k,used){ const r=reactOf(k)||{}; cbWrite({react:{...(CB.react||{}),[k]:{st:r.st||'on',uR:used?num(CB.ronda):(r.uR??null),mv:null,pos:null,r:null,seq:null}}},true); }
 function cbOrder(){ const ult=a=>num(CB.ronda)>0&&num(a.x.f.ultimoHasta)>=num(CB.ronda)?1:0; /* Último Lugar (M0742): actúa último en la ronda que lo recibe y en la siguiente */ const base=combatants().map(x=>{ const c=calc(x.f), b=cnIniBono(x); return {x,c:b?{...c,ini:c.ini+b}:c,cnb:b}; }).sort((a,b)=>(num(b.x.f.primero)===num(CB.ronda))-(num(a.x.f.primero)===num(CB.ronda))||ult(a)-ult(b)||b.c.ini-a.c.ini||(CB.ties[b.x.key]||0)-(CB.ties[a.x.key]||0)); /* Baya Chiri: actúa primero */
   const act=base.filter(a=>reactActive(a.x.key)); if(!act.length) return base;
   const rest=base.filter(a=>!reactActive(a.x.key));
@@ -2980,7 +2981,7 @@ function critCond(m,A,Tf,tk,ak){ const t=String(m[11]||''), ron=num(CB.ronda), a
   if(/Es Golpe Cr[ií]tico si el usuario recibi[oó] da[ñn]o antes en esta ronda\./.test(t)) return !!(A&&A.golpeR&&A.golpeR.dano&&num(A.golpeR.r)===ron);
   if(/Es Golpe Cr[ií]tico si el usuario actúa antes que el Blanco\./.test(t)) return !acted.includes(tk);
   if(/Es Golpe Cr[ií]tico si el Blanco ya actuó en esta ronda\./.test(t)) return acted.includes(tk);
-  if(/Es Golpe Cr[ií]tico si un aliado ya lo usó en esta ronda\./.test(t)) return combatants().some(y=>y.key!==ak&&aliados(y.key,ak)&&y.f.usoR&&num(y.f.usoR.r)===ron&&y.f.usoR.mv===m[0]);
+  if(/Es Golpe Cr[ií]tico si cualquier Pokémon ya usó este movimiento en esta ronda\./.test(t)) return combatants().some(y=>y.f.usoR&&num(y.f.usoR.r)===ron&&y.f.usoR.mv===m[0]);
   if((r=/Es Golpe Cr[ií]tico si otro Pokémon us[oó] (.+?) justo antes en esta ronda\./.exec(t))){ const L=CB.last; const names=r[1].split(/\s+o\s+/).map(z=>z.trim()); const mv=L&&L.mvId?atkById.get(L.mvId):null; return !!(ron>0&&L&&L.byKey!==ak&&mv&&names.includes(mv[1])); }
   if(/Es Golpe Cr[ií]tico si el usuario fall[oó] (su|el) [uú]ltimo movimiento/i.test(t)) return !!(A&&A.ultFallo);
   if(/Si en la ronda se han reducido las caracteristicas del Usuario, es Golpe Cr[ií]tico/.test(t)) return !!(A&&num(A.bajaR)===ron&&ron>0);
@@ -3008,6 +3009,7 @@ function fallaUso(m,f,tkeys){ const t=String(m[11]||''); let r; const b=k=>num((
   if(/Acumula un punto de Reserva/.test(t)&&num(f.reserva)>=3) return 'ya acumuló 3 puntos de Reserva (máx. 3)';
   if(/Falla si el usuario no recibi[oó] un ataque F[ií]sico en esta ronda/.test(t)&&!(f.golpeR&&f.golpeR.fis&&num(f.golpeR.r)===num(CB.ronda))) return 'no recibió un ataque Físico en esta ronda';
   if(/falla si el usuario recibe da[ñn]o antes/.test(t)&&f.golpeR&&f.golpeR.dano&&num(f.golpeR.r)===num(CB.ronda)) return 'recibió daño antes en esta ronda';
+  if(/Falla si el Blanco no est[aá] Envenenado/.test(t)&&tkeys.length&&tkeys.every(k=>{ const y=combatant(k); return y&&!(y.f.estF==='Envenenado'||y.f.estM==='Envenenado'); })) return 'el Blanco no está Envenenado';
   if(/^M0526$|^M0090$/.test(m[0])&&num(CB.ronda)>0&&num(f.entroR||1)!==num(CB.ronda)) return 'solo puede usarse en la primera ronda en combate';
   if(/Falla si el Blanco no tiene objeto/.test(t)&&tkeys.length&&tkeys.every(k=>{ const y=combatant(k); return y&&!objEquipado(y.f); })) return 'el Blanco no tiene objeto';
   if(/(puntos de Reserva acumulados|punto Reserva acumulado)/.test(t)&&!num(f.reserva)) return 'no tiene puntos de Reserva';
@@ -3227,7 +3229,9 @@ async function endRound(){
     sin.forEach(k=>{ const y=combatant(k); lines.push({k:'',t:`${y?charName(y.f):k} empieza la ronda ${CB.ronda} sin Acción (prestada en una Colisión o por Aturdido).`}); });
     CB.acted={r:CB.ronda,k:sin}; CB.tn={r:CB.ronda,prest:[],extra:[],debt}; }
   CB.rondaLog={n:CB.ronda,lines};
-  cbWrite({ronda:CB.ronda,rondaLog:CB.rondaLog,acted:CB.acted,tn:CB.tn});
+  /* Reacción (2026-12-28): al terminar la ronda en que se usó queda Apagada; al terminar la siguiente vuelve a Encendida. No cuenta rondas: solo Finalizar Ronda */
+  const RN={...(CB.react||{})}; combatants().forEach(x=>{ const r=RN[x.key]; if(!r) return; if(r.uR!=null&&num(r.uR)===num(cur)) RN[x.key]={...r,st:'off'}; else if(r.st==='off') RN[x.key]={...r,st:'on'}; });
+  cbWrite({ronda:CB.ronda,rondaLog:CB.rondaLog,acted:CB.acted,tn:CB.tn,react:RN});
   logRoll('Fin de ronda',`Ronda ${cur} terminada${lines.length?' · '+lines.map(l=>l.t).join(' · '):' · sin estados'}`,null);
   renderSheet();
 }
@@ -3245,6 +3249,7 @@ function cbAttackHTML(){
   if(hb&&CBU.habMsg&&CBU.habMsg.k===x.key) h+=`<div class="steps-res" style="margin-top:8px">${CBU.habMsg.lines.map(t=>`<div class="ok">${esc(t)}</div>`).join('')}</div>`;
   if(x.f.tipo==='E'&&!mvs.includes('M0000')) mvs.unshift('M0000'); /* Forcejeo: movimiento estándar de todo Entrenador */
   if(reactActive(x.key)){ mvs=mvs.filter(id=>id===reactOf(x.key).mv); h+=`<p class="note">Reacción: solo puede usar ${esc((atkById.get(reactOf(x.key).mv)||[])[1]||'su movimiento')} y no gasta la Acción.</p>`; }
+  if(!reactActive(x.key)) mvs=mvs.filter(id=>num((atkById.get(id)||[])[8])>=0); /* prioridad negativa: solo se usan como Reacción */
   mvs=mvs.filter(id=>!(['M0306','M0552'].includes(id)&&atrapadoF(x.f))); /* Bastión Final y Arraigo: no se usan mientras esté Atrapado */
   if(!mvs.length) return h+`<p class="note">Este personaje no tiene movimientos.</p></div>`;
   h+=`<div class="mvlist">`;
@@ -3515,7 +3520,7 @@ function doAttack(){
   const last={ts,by:charName(x.f),byKey:x.key,mv:m[1],mvId,tipo:ai.mi.tipo,cls:m[3],rank:m[5],d100:r,prec:ai.prec,hit,crit,re,go,steps,res,selfDone:selfNow,rf:(recTier(m)&&ai.n===0&&!reac)?x.key:''};
   CBU.picking=false; CBU.targets=[]; CBU.colFor='';
   if(dmgMoves(x.f).includes(mvId)){ CL.am=mvId; CL.ca=crit; }
-  cbWrite({last}); if(reac) reactUsada(x.key); else if(!(recTier(m)&&ai.n===0&&hit)) markActed(x.key);
+  cbWrite({last}); if(reac) reactUsada(x.key,true); else if(!(recTier(m)&&ai.n===0&&hit)) markActed(x.key);
   if(!reac&&SACRIFICIO.has(mvId)){ mutate(x.key,f=>{ f.dano=Math.max(num(f.dano),calc(f).ps-1); }); const t=TN(); if(!t.cambio.includes(x.key)) t.cambio=[...t.cambio,x.key]; cbWrite({tn:t}); }
   if(recarga){ const t=TN(); t.debt[x.key]=num(t.debt[x.key])+1; cbWrite({tn:t}); }
   logRoll(charName(x.f),`${m[1]}: d100 [${r}] vs ${ai.prec}% · ${!hit?'falla':!go?'pierde la acción':crit?'crítico':'conecta'}${res.length?' · '+res.map(z=>`${z.name} ${z.heal?'+':''}${z.val??'—'}`).join(' · '):''}`,r);
@@ -3742,11 +3747,11 @@ function cbClick(b){
   else if(act==='roundYes'){ b.disabled=true; endRound(); }
   else if(act==='reacOpen'){ CBU.reacFor=b.dataset.k; renderSheet(); }
   else if(act==='reacClose'){ CBU.reacFor=''; renderSheet(); }
-  else if(act==='reacCancel'){ const k=b.dataset.k; const x=combatant(k); if(!x||!canEditRef(x)||!reactActive(k)) return; reactUsada(k); logRoll(charName(x.f),`Reacción cancelada · bloqueada hasta la ronda ${num(reactOf(k).hasta)}`,null); renderSheet(); }
+  else if(act==='reacCancel'){ const k=b.dataset.k; const x=combatant(k); if(!x||!canEditRef(x)||!reactActive(k)) return; reactUsada(k,false); logRoll(charName(x.f),'Reacción cancelada',null); renderSheet(); }
   else if(act==='reacPick'){ const k=b.dataset.k, mv=b.dataset.mv; const x=combatant(k); if(!x||!canReact(x)||!reactMoves(x).some(m=>m[0]===mv)) return;
     const pos=reactPrio(mv)>0?'arriba':'al final';
-    cbWrite({react:{...(CB.react||{}),[k]:{hasta:num(CB.ronda)+1,mv,r:num(CB.ronda),seq:Date.now()}}},true); CBU.reacFor='';
-    logRoll(charName(x.f),`Reacción: ${(atkById.get(mv)||[])[1]} (${pos}) · bloqueada hasta la ronda ${num(CB.ronda)+1}`,null); renderSheet(); }
+    cbWrite({react:{...(CB.react||{}),[k]:{st:(reactOf(k)||{}).st||'on',uR:(reactOf(k)||{}).uR??null,mv,r:num(CB.ronda),seq:Date.now()}}},true); CBU.reacFor='';
+    logRoll(charName(x.f),`Reacción: ${(atkById.get(mv)||[])[1]} (${pos})`,null); renderSheet(); }
   else if(act==='pick'){ const mv=b.dataset.mv; const x=combatant(CBU.atk); const m=atkById.get(mv); if(!x||!m) return; CBU.mv=mv; CBU.targets=[];
     /* movimientos a aliados: se marcan los del mismo Equipo, pero se pueden quitar (distancias en el mapa) */
     const al=combatants().filter(y=>y.key!==x.key&&aliados(y.key,x.key)).map(y=>y.key);
