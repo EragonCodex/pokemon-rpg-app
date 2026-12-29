@@ -1323,6 +1323,7 @@ function renderSheet(){
     h+=field('Edad','edad',f.edad||'','txt');
     h+=`<label class="f">Dinero (₽)<span class="money"><input type="text" inputmode="text" data-f="dinero" value="${num(f.dinero)}" ${S.ro||!isMaster()?'disabled':''} title="Escribe un número, o +500 / −200 para sumar o restar" aria-label="Dinero en Pokepesos (admite +500 o −200)"><i aria-hidden="true">₽</i></span></label>`;
     h+=`<label class="f">Experiencia<input type="text" inputmode="text" data-f="exp" value="${num(f.exp)}" ${S.ro||!isMaster()?'disabled':''} title="Escribe un número, o +15 / −5 para sumar o restar" aria-label="Experiencia (admite +15 o −5)"></label>`;
+    if(isMaster()) h+=`<label class="f">Exp. histórica<input type="text" inputmode="text" data-f="expHist" value="${num(f.expHist)}" ${S.ro?'disabled':''} title="Total ganado en toda la mesa. No baja al gastar Experiencia. Solo el Master lo corrige: escribe un número, o +15 / −5" aria-label="Experiencia ganada histórica (admite +15 o −5)"></label>`;
     if(S.open.src==='master') h+=`<label class="f">Carpeta<input data-f="carpeta" list="dl-fold" value="${esc(f.carpeta||'')}" ${S.ro?'disabled':''}></label>`;
   }
   h+=`</div><div class="note" data-c="sub" style="margin-top:8px"></div></div></div></div>`;
@@ -1621,14 +1622,14 @@ function commit(full){
 }
 function onField(e){
   const el=e.target; const p=el.dataset.f; if(!p||!S.cur||S.ro) return;
-  if(!isMaster()&&(p==='exp'||p==='dinero'||p==='expVinc')){ showBanner('Experiencia, Exp. Vínculo y Dinero solo los ajusta el Master.'); renderSheet(); return; }
+  if(!isMaster()&&(p==='exp'||p==='expHist'||p==='dinero'||p==='expVinc')){ showBanner('Experiencia, Exp. Vínculo y Dinero solo los ajusta el Master.'); renderSheet(); return; }
   const mab=/^attr\.(\w+)\.b$/.exec(p); if(mab&&!isLocked(S.cur)){ const f=S.cur, k=mab[1]; f.attr ||= blankAttr(); f.attr[k] ||= {r:'',b:0}; f.attr[k].b=clamp(num(el.value)-tempT(f,k),-6,6); commit(false); renderSheet(); return; }
   if(isLocked(S.cur)&&(LOCK_RX.test(p)||(!isMaster()&&LOCK_JUG_RX.test(p)))){ showBanner('Esta ficha está fijada por el Master.'); renderSheet(); return; }
   if(lockJug(S.cur)&&/^mochila\.\d+\.cant$/.test(p)&&num(el.value)>num(((S.cur.mochila||[])[num(p.split('.')[1])]||{}).cant)){ showBanner('Ficha fijada: la cantidad solo puede bajar. Para tener más, cómpralo en la Tienda.'); renderSheet(); return; }
   if(el.tagName==='SELECT') selColor(el);
   const f=S.cur; let v=el.value; let full=false;
   if(el.type==='number') v=num(v);
-  if(p==='dano'||p==='exp'||p==='dinero'){ const r=calcExpr(f[p],v); if(r===null){ el.setCustomValidity('Usa un número, o +15 / −5'); el.reportValidity(); return; } el.setCustomValidity(''); f[p]=r; el.value=r; commit(false); return; }
+  if(p==='dano'||p==='exp'||p==='expHist'||p==='dinero'){ const r=calcExpr(f[p],v); if(r===null){ el.setCustomValidity('Usa un número, o +15 / −5'); el.reportValidity(); return; } el.setCustomValidity(''); f[p]=r; el.value=r; commit(false); return; }
   if(p==='especieL'){ const id=dexByLabel.get(v)||''; if(v&&(!id||!speciesAllowed(id)&&f.especie!==id)){ el.setCustomValidity(id?'El Master aún no desbloquea esta especie en la Pokédex':'Especie no encontrada'); el.reportValidity(); return;} el.setCustomValidity(''); f.especie=id; const dx=dexById.get(id); if(dx) f.habilidad=dx[15]||''; full=true; }
   else if(p.startsWith('moves.')){ const id=v?atkByName.get(v.toLowerCase().trim())||'':''; if(v&&!id){ el.setCustomValidity('Movimiento no encontrado'); el.reportValidity(); return;} el.setCustomValidity(''); setPath(f,p,id); full=true; }
   else if(p==='entrenador'&&v.startsWith('jug|')){ const [,u,tid]=v.split('|'); capturePokemon(u,tid); return; }
@@ -2028,6 +2029,8 @@ function expRen(tab,i,name){ name=String(name||'').trim(); const cols=expCols(ta
 function expDel(tab,i){ const cols=expCols(tab); if(cols.length<=1){ showBanner('Debe quedar al menos una columna.'); return; }
   const [old]=cols.splice(i,1); const V=expVals(tab); for(const k of Object.keys(V)) delete V[k][old]; expSave(); }
 function expSum(tab,k){ const D=expVals(tab); return expCols(tab).reduce((a,c)=>a+num((D[k]||{})[c]),0); }
+/* Solo lo ganado (celdas positivas): alimenta la Experiencia ganada histórica, que nunca baja al descontar o gastar */
+function expGan(tab,k){ const D=expVals(tab); return expCols(tab).reduce((a,c)=>a+Math.max(0,num((D[k]||{})[c])),0); }
 function expTrainers(){ const out=[]; Object.keys(S.players||{}).forEach(u=>{ if(!enMesa(u)) return; poolOf('jug',u).forEach(x=>{ if(x.f.tipo==='E'&&enMesaOn(x)) out.push(x); }); }); return out; }
 function expTeam(x){ return poolOf('jug',x.uid).filter(p=>p.f.tipo==='P'&&p.f.entrenador===x.id); }
 function toolExp(){
@@ -2042,20 +2045,20 @@ function toolExp(){
     <div class="row" style="gap:6px;margin-bottom:8px"><button class="btn${tab==='exp'?' pri':''}" data-exptab="exp" aria-pressed="${tab==='exp'}">Experiencia</button><button class="btn${tab==='vin'?' pri':''}" data-exptab="vin" aria-pressed="${tab==='vin'}">Exp. Vínculo</button></div>
     <div class="tw"><table class="mtable"><thead><tr><th>Personaje</th>${cols.map((c,i)=>`<th><input class="expname" data-expren="${i}" value="${esc(c)}" aria-label="Nombre de la columna" title="Cambia el nombre y sale del campo para guardar"><button class="btn sm" data-expdel="${i}" title="Quitar esta columna" aria-label="Quitar la columna ${esc(c)}">×</button></th>`).join('')}<th>Subtotal</th></tr></thead><tbody>${body||'<tr><td colspan="99" class="note">No hay personajes En Mesa.</td></tr>'}</tbody></table></div>
     <div class="row" style="gap:8px;margin-top:10px;justify-content:flex-end;flex-wrap:wrap"><input id="expNewCol" placeholder="Nombre de la nueva columna" aria-label="Nombre de la nueva columna"><button class="btn sm" data-expact="addcol">+ Columna</button><button class="btn" data-expact="reset">Resetear</button><button class="btn pri" data-expact="apply">Aplicar</button></div>
-    <p class="note">Las dos tablas se conservan al cambiar entre ellas. Aplicar suma los subtotales a cada personaje (Experiencia a Entrenadores y Pokémon; Exp. Vínculo solo a Pokémon) y guarda un registro en la Bitácora. Resetear limpia las dos tablas.</p></div>`; }
+    <p class="note">Las dos tablas se conservan al cambiar entre ellas. Aplicar suma los subtotales a cada personaje (Experiencia a Entrenadores y Pokémon; Exp. Vínculo solo a Pokémon) y guarda un registro en la Bitácora. La Experiencia ganada histórica del Entrenador solo suma los valores positivos: los descuentos no la bajan. Resetear limpia las dos tablas.</p></div>`; }
 function expDetalle(tab,k){ const D=expVals(tab); const parts=expCols(tab).filter(c=>num((D[k]||{})[c])!==0).map(c=>`${c} ${sg(num((D[k]||{})[c]))}`); if(!parts.length) return '—'; return `${parts.join(' + ')} = ${sg(expSum(tab,k))}`; }
 function expApply(){ const det=(t,k)=>expDetalle(t,k).replace(/ = \S+$/,''); const bloques=[], hoy=new Date().toISOString().slice(0,10); let n=0;
   /* texto de la Bitácora: 👤 Entrenador con su total, 🔰 Pokémon sangrado (3 espacios) con su total y detalle debajo */
-  for(const x of expTrainers()){ const se=expSum('exp',refKey(x)); const equipo=[]; const team=expTeam(x); let hist=null;
-    if(se){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; f2.expHist=num(f2.expHist)+se; hist=f2.expHist; saveFicha(x,f2); n++; }
+  for(const x of expTrainers()){ const se=expSum('exp',refKey(x)), gan=expGan('exp',refKey(x)); const equipo=[]; const team=expTeam(x); let hist=null;
+    if(se||gan){ const f2=structuredClone(x.f); f2.exp=num(f2.exp)+se; f2.expHist=num(f2.expHist)+gan; hist=f2.expHist; saveFicha(x,f2); n++; }
     team.forEach((p,i)=>{ const pk=refKey(p), sE=expSum('exp',pk), sV=expSum('vin',pk); if(!sE&&!sV) return;
       const f3=structuredClone(p.f); if(sE) f3.exp=num(f3.exp)+sE; if(sV){ syncVinc(f3); f3.expVinc=num(f3.expVinc)+sV; syncVinc(f3); }
       saveFicha(p,f3); n++;
-      const tot=[sE?`+${sE} EXP`:'',sV?`+${sV} Vínculo`:''].filter(Boolean).join(' ; ');
+      const tot=[sE?`${sg(sE)} EXP`:'',sV?`${sg(sV)} Vínculo`:''].filter(Boolean).join(' ; ');
       equipo.push(`   🔰 ${i+1}. ${charName(p.f)}: ${tot}`,`   Experiencia: ${det('exp',pk)}`,`   Vínculo: ${det('vin',pk)}`); });
-    if(!se&&!equipo.length) continue;
-    const cab=se?`👤 ${charName(x.f)}: +${se} EXP`:`👤 ${charName(x.f)}:`;
-    bloques.push([cab,...(se?[`Experiencia: ${det('exp',refKey(x))}`,`Experiencia ganada histórica: ${hist}`]:[]),...equipo].join('\n')); }
+    if(!se&&!gan&&!equipo.length) continue;
+    const cab=se||gan?`👤 ${charName(x.f)}: ${sg(se)} EXP`:`👤 ${charName(x.f)}:`;
+    bloques.push([cab,...(se||gan?[`Experiencia: ${det('exp',refKey(x))}`,`Experiencia ganada histórica: ${hist}`]:[]),...equipo].join('\n')); }
   if(!n){ setStatus('No hay subtotales para aplicar'); return; }
   createDoc('bit',{autor:S.uid,vis:'todos',titulo:`Experiencia · ${hoy}`,clase:'Experiencia',fecha:hoy,texto:bloques.join('\n\n'),creado:new Date().toISOString()});
   expClear(); render(); }
