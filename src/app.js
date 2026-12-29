@@ -2402,7 +2402,7 @@ function toolDex(){
     <label class="f">Rango<select data-dfl="rango">${opts(RANGOS,T.dfl.rango,'Todos')}</select></label>
     <label class="f">Habilidad<input data-dfl="hab" list="dl-hab" value="${esc(T.dfl.hab)}" placeholder="p. ej. Espesura"></label>
     ${DEX_CAT.map(([k,i,n])=>`<label class="f">${n}<select data-dfl="${k}">${opts(catOpts(i),T.dfl[k],'Todos')}</select></label>`).join('')}
-    <label class="f">Etapa<select data-dfl="etapa"><option value="">Todas</option>${etapasOrd().map(v=>`<option value="${v}"${v===T.dfl.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('')}</select></label>
+    <label class="f">Etapa<select data-dfl="etapa"><option value="">Todas</option>${Object.keys(ETAPA_LBL).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)).map(v=>`<option value="${v}"${v===T.dfl.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('')}</select></label>
     <label class="f">Puntos Base<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="number" min="0" data-dfl="bmin" value="${esc(T.dfl.bmin)}" placeholder="mín." aria-label="Puntos Base mínimos" style="width:50%"><input type="number" min="0" data-dfl="bmax" value="${esc(T.dfl.bmax)}" placeholder="máx." aria-label="Puntos Base máximos" style="width:50%"></div></label>
     ${M?`<label class="f">Estado<select data-dfl="estado"><option value="">Todas</option><option value="vis"${T.dfl.estado==='vis'?' selected':''}>Para todos</option><option value="parcial"${T.dfl.estado==='parcial'?' selected':''}>Para algunos jugadores</option><option value="oculto"${T.dfl.estado==='oculto'?' selected':''}>Ocultas</option></select></label>`:`<label class="f">Estado<select data-dfl="pest"><option value="todos"${T.dfl.pest==='todos'?' selected':''}>Desbloqueadas para todos</option><option value="mio"${T.dfl.pest==='mio'?' selected':''}>Desbloqueadas para mí</option><option value="bloq"${T.dfl.pest==='bloq'?' selected':''}>Bloqueadas</option><option value=""${!T.dfl.pest?' selected':''}>Pokédex completa</option></select></label>`}
     </div>${M&&S.canWrite?`<div class="row vistabar" style="margin-top:10px;gap:6px;flex-wrap:wrap;align-items:center"><button class="btn sm ${T.vopen.dex?'pri':''}" data-vopen="dex" aria-expanded="${!!T.vopen.dex}">Visibilidad</button>${T.vopen.dex?`<button class="btn sm ${S.evento?'pri':''}" data-act="dexEvento" aria-pressed="${!!S.evento}">${S.evento?'Modo evento activo: todas visibles · Desactivar':'Activar modo evento (mostrar todas)'}</button><span class="note">El modo evento muestra todas las especies sin tocar las desbloqueadas; al desactivarlo vuelven las de antes.</span><select id="dexFor" class="btn sm" aria-label="Para quién"><option value="">Para todos</option>${dexPlayers().map(u=>`<option value="${esc(u)}"${T.dfor===u?' selected':''}>Para ${esc(S.players[u].alias||'Jugador')}</option>`).join('')}</select><button class="btn sm" data-dexall="1">Desbloquear las ${res.length} filtradas</button><button class="btn sm" data-dexall="0">Ocultar las ${res.length} filtradas</button><span class="note">Toca la Poké Ball de una especie para elegir qué jugadores la ven.</span>`:(S.evento?'<span class="note ok">Modo evento activo: todas visibles.</span>':'')}</div>`:(M?'':'<p class="note">El Master va desbloqueando especies a medida que las encuentran.</p>')}</div>`;
@@ -2441,9 +2441,7 @@ function setVis(ids,on,uid){ if(!isMaster()||!S.canWrite) return;
   else ids.forEach(id=>{ if(on) S.vis.add(id); else { S.vis.delete(id); for(const st of Object.values(S.visJ)) st.delete(id); } });
   saveVis(); }
 /* Generador */
-const ETAPA_LBL={Bebe:'Bebé',Basico:'Básico',Unica:'Única',Evolucion:'Evolución',Avanzada:'Avanzada',Final:'Final',Mega:'Mega',Legendario:'Legendario'};
-/* solo las Etapas que existen en la Pokédex cargada (la BBDD usa «Final» en vez de «Avanzada» desde 2026-12-27) */
-const etapasOrd=()=>{ const hay=new Set(D.dex.map(r=>r[5])); return Object.keys(ETAPA_LBL).filter(v=>hay.has(v)||!['Avanzada','Final'].includes(v)).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)); };
+const ETAPA_LBL={Bebe:'Bebé',Basico:'Básico',Unica:'Única',Evolucion:'Evolución',Avanzada:'Avanzada',Mega:'Mega',Legendario:'Legendario'};
 const habsDe=r=>[r[15],r[16],r[17]].filter(x=>x&&x!=='-').map(x=>String(x).toLowerCase());
 /* Especies que coinciden con lo escrito: «Vulpix» da Vulpix (Kanto) y Vulpix (Alola); «Vulpix (Alola)» da una */
 const espSel=()=>{ const t=String(T.g.espTxt||'').trim(); return t?espCands(t).map(r=>r[0]):null; };
@@ -2653,7 +2651,7 @@ function toolGen(){
   const esp=espSel(), dis=esp?' disabled':'';
   const espTxt=g.espTxt!==undefined?g.espTxt:(g.especie&&dexById.get(g.especie)?dexLabel(dexById.get(g.especie)):'');
   const cat=k=>{ const [kk,i,lb]=DEX_CAT.find(c=>c[0]===k); return `<label class="f">${lb}<select data-g="${kk}"${dis}>${opts(catOpts(i),g[kk],'Cualquiera')}</select></label>`; };
-  const etapaOpts=etapasOrd().map(v=>`<option value="${v}"${v===g.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('');
+  const etapaOpts=Object.keys(ETAPA_LBL).sort((a,b)=>(D.etapa[a]??9)-(D.etapa[b]??9)).map(v=>`<option value="${v}"${v===g.etapa?' selected':''}>${ETAPA_LBL[v]}</option>`).join('');
   const bad=esp&&!esp.length?'<span class="ko">Especie no encontrada</span>':'';
   let h=`<div class="card"><h2>Generador de Pokémon</h2>
     <div class="grid g4">
@@ -2855,7 +2853,7 @@ function indefensoEnCombate(){ return combatants().find(t=>habRowsOf(t.f,['Siemp
 /* Quién ya usó su Acción en la ronda (se reinicia sola al cambiar de ronda) */
 const actedKeys=()=>CB.acted&&num(CB.acted.r)===num(CB.ronda)?(CB.acted.k||[]):[];
 /* tn: {r, prest:[quien tomó prestada la Acción de la ronda siguiente], extra:[quien puede atacar otra vez], debt:{clave: rondas que empezará sin Acción}} */
-function TN(){ const t=CB.tn||{}; const same=num(t.r)===num(CB.ronda); return {r:num(CB.ronda),prest:same?[...(t.prest||[])]:[],extra:same?[...(t.extra||[])]:[],colLibre:same?[...(t.colLibre||[])]:[],cambio:same?[...(t.cambio||[])]:[],recu:same?{...(t.recu||{})}:{},debt:{...(t.debt||{})}}; }
+function TN(){ const t=CB.tn||{}; const same=num(t.r)===num(CB.ronda); return {r:num(CB.ronda),prest:same?[...(t.prest||[])]:[],extra:same?[...(t.extra||[])]:[],colLibre:same?[...(t.colLibre||[])]:[],cambio:same?[...(t.cambio||[])]:[],recu:Object.fromEntries(Object.entries(t.recu||{}).filter(([,v])=>v&&num(v.r)===num(CB.ronda))),debt:{...(t.debt||{})}}; }
 function markActed(k){ if(!k) return; const t=TN(); if(t.extra.includes(k)){ t.extra=t.extra.filter(x=>x!==k); cbWrite({tn:t}); return; } /* Esquiva crítica: este ataque no gasta la Acción */
   const ks=actedKeys(); if(!ks.includes(k)) cbWrite({acted:{r:num(CB.ronda),k:[...ks,k]}}); }
 function esquivaCritica(k){ if(!inCombat(k)) return 'Esquiva crítica.'; if(actedKeys().includes(k)){ unAct(k); return 'Esquiva crítica: recupera su Acción y puede atacar otra vez esta ronda.'; }
@@ -2948,12 +2946,12 @@ const SACRIFICIO=new Set(['M0350','M0621','M0623','M0447','M0379','M0250']);
 const hasCat=(m,c)=>String(m[13]||'').split(/[;,]\s*/).map(x=>x.trim().toLowerCase()).includes(c.toLowerCase());
 /* Movimientos de tramo: Bis (2–3 usos), Recurrente (4–5), Multiple (más de 5). Su primer uso de la ronda que conecte y no sea esquivado no gasta la Acción y deja usar de inmediato el mismo movimiento (2026-12-28) */
 const recTier=m=>hasCat(m,'Bis')||hasCat(m,'Recurrente')||hasCat(m,'Multiple');
-/* tn.recu: {clave: {mv, ts del ataque que lo dio, on: puede repetir ahora, us: [movimientos que ya lo dieron en la ronda]}} */
+/* tn.recu: {clave: {mv, r: ronda (la base mezcla los objetos y conserva los de rondas pasadas: solo valen los de la ronda actual), ts del ataque que lo dio, on: puede repetir ahora, us: [movimientos que ya lo dieron en la ronda]}} */
 const recuOf=k=>{ const r=TN().recu[k]; return r&&r.on?r:null; };
 /* el golpe que lo dio todavía espera a que el Blanco lo evada, colisione o lo reciba */
 const recuEspera=k=>{ const r=recuOf(k), L=CB.last; return !!(r&&L&&L.ts===r.ts&&(L.res||[]).some(z=>combatant(z.key)&&!((CB.lastFx||{})[`${L.ts}|${z.key}`]||{}).done)); };
 const recuDa=(k,mv)=>!((TN().recu[k]||{}).us||[]).includes(mv);
-function recuAbre(k,mv,ts){ const t=TN(); t.recu[k]={mv,ts,on:true,us:[...((t.recu[k]||{}).us||[]),mv]}; cbWrite({tn:t}); }
+function recuAbre(k,mv,ts){ const t=TN(); t.recu[k]={mv,ts,r:num(CB.ronda),on:true,us:[...((t.recu[k]||{}).us||[]),mv]}; cbWrite({tn:t}); }
 /* se usó la repetición, se renunció a ella o el primer golpe fue esquivado: se cierra y se gasta la Acción */
 function recuCierra(k){ const t=TN(); if(!t.recu[k]||!t.recu[k].on) return false; t.recu[k]={...t.recu[k],on:false}; cbWrite({tn:t}); markActed(k); return true; }
 function repOf(f,mv){ return f.rep&&f.rep.mv===mv?num(f.rep.n):0; }
