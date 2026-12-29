@@ -1688,7 +1688,9 @@ const D20_SVG='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true
 function charName(f){ const dx=f.tipo==='P'?dexById.get(f.especie):null; return f.nombre||(dx?dx[1]:'Sin nombre'); }
 function openRP(o){ RP=o; renderRP(); }
 /* consultas de rasgos para una tirada d20: las del Talento y del Atributo elegidos y las que valen para cualquier tirada */
-function rpConsultas(f){ if(!f||f.tipo!=='E') return []; const keys=['all','attr:'+RP.attr].concat(RP.tal?condKeysTal(RP.tal):[]);
+function rpConsultas(f){
+  if(f&&f.tipo==='P'){ if(!f.entrenador||RP.kind!=='attr') return []; const v=f.expVinc!==undefined?vinOf(f.expVinc):num(f.vinculo); return [{r:['Vínculo','all',v,'','nivel de Vínculo con su Entrenador'],id:'vinculo',auto:false}]; } /* Pokémon: puede sumar su nivel de Vínculo (no la Exp.) */
+  if(!f||f.tipo!=='E') return []; const keys=['all','attr:'+RP.attr].concat(RP.tal?condKeysTal(RP.tal):[]);
   return rasgoFxDe(f).map((r,i)=>({r,id:r[0]+'|'+r[1]+'|'+r[4],auto:rasgoOpAuto(f,r[0])})).filter(x=>!x.r[3]&&keys.includes(x.r[1])&&num(x.r[2])!==0); }
 /* Rasgos que se consultan en una tirada d20 del Entrenador fuera del panel de dados (Comandar y Concurso):
    los del Atributo y el Talento usados y los que valen para cualquier tirada. ctx 'concurso' marca solos los de Concursos. */
@@ -1715,7 +1717,7 @@ function renderRP(){
     h+= isE?`<label class="f">Talento<select id="rpT"><option value="">Ninguno</option>${ALL_TAL.map(t=>`<option value="${t}"${RP.tal===t?' selected':''}>${TAL_LABEL(t)} (${talBonus(f,t)>=0?'+':''}${talBonus(f,t)})</option>`).join('')}</select></label>`:'<div></div>';
     h+=`</div>`;
     const cq=rpConsultas(f); RP.cq=cq; RP.chk ||= {}; cq.forEach(x=>{ if(x.auto&&RP.chk[x.id]===undefined) RP.chk[x.id]=true; });
-    if(cq.length) h+=`<div class="rs-ask"><div class="k">¿Aplica algún rasgo?</div>${cq.map((x,i)=>`<label><input type="checkbox" data-rc="${i}"${RP.chk[x.id]?' checked':''}> <b class="rs-cond">${esc(x.r[0])}</b> ${x.r[2]===-99?'falla automáticamente':sg(x.r[2])}${x.r[4]?` <span class="note">(${esc(x.r[4])})</span>`:''}</label>`).join('')}</div>`;
+    if(cq.length) h+=`<div class="rs-ask"><div class="k">${isE?'¿Aplica algún rasgo?':'¿Suma el Vínculo?'}</div>${cq.map((x,i)=>`<label><input type="checkbox" data-rc="${i}"${RP.chk[x.id]?' checked':''}> <b class="rs-cond">${esc(x.r[0])}</b> ${x.r[2]===-99?'falla automáticamente':sg(x.r[2])}${x.r[4]?` <span class="note">(${esc(x.r[4])})</span>`:''}</label>`).join('')}</div>`;
     h+=`<label class="f">Bonus extra<input type="number" id="rpX" value="${num(RP.x)}"></label><button class="btn pri" data-rp="roll">Tirar</button>`;
   } else if(RP.kind==='move'){
     const mi=moveInfo(f,(f.moves||[])[RP.i],c); if(!mi){ el.hidden=true; return; }
@@ -1881,6 +1883,7 @@ ${ej('Un Pokémon con DES 5, 2 intentos previos y Bono +1 tiene 100 − 30 + 30 
 <li><b>Según el Blanco o el usuario:</b> Golpe Crítico con Infortunio, Carga Tóxica, Imagen y As Oculto; +25 % de Precisión de Electromagnetismo; Absorbe Radiación cura el Envenenado y drena todo el daño.</li>
 <li><b>Límite de usos:</b> Reserva acumula hasta 3 puntos (+1 VIT y +1 SAB cada uno); Escupir (+2 CD por punto) y Tragar (Base 4 × puntos) los gastan; Restauración falla con +3 o más en VIT y SAB; Absorbefuerza falla si la FUE del Blanco ya está en −6 y cura al usuario con Base 2 × la FUE del Blanco.</li>
 <li><b>Empuje:</b> Rugido, Remolino, Cola Dragón, Llave Giro y Tromba Marina muestran la distancia: 40 ft − 5 ft por punto del Atributo que indica el movimiento, mínimo 5 ft.</li>
+<li><b>Recurrente</b> (categorías Bis, Recurrente y Multiple): el primer uso de la ronda que no falle ni sea esquivado no gasta la Acción y permite usar de inmediato el mismo movimiento. Hasta entonces la lista queda bloqueada en ese movimiento; el segundo uso gasta la Acción. Si el primero falla o es esquivado, gasta la Acción y no pasa nada extra.</li>
 <li><b>Con una condición:</b> Desarrollo (Sol Intenso) y Desfile Aéreo (Viento Afín) suben +2 en vez de +1.</li></ul>`},
 {id:'colision',t:'Colisión',h:()=>`<p>En vez de esquivar, el objetivo puede <b>chocar</b> el ataque con un movimiento de daño propio. Gasta su Acción (o toma prestada la de la ronda siguiente; solo una a la vez). Tira la Precisión de su movimiento: si falla, recibe el golpe completo y pierde su Acción. Si conecta, cada lado suma puntos:</p>
 ${tbl(['Factor','Puntos'],[['Ser el atacante','+1'],['Nivel del movimiento','Starter 1 · Beginner 2 · Amateur 3 · Elite 4 · Master 5 · Legend 6'],['Tamaño','Contacto 0 · A distancia +1 · Cono, Línea o Área 5 ft +2 · Área 15 ft o Campo +3'],['Tipo contra tipo','Súper eficaz +2 · Poco eficaz −2 · Sin efecto −4'],['Atributo del Pokémon','FUE ÷ 3 si el movimiento es Físico, ENE ÷ 3 si es Especial (hacia arriba)'],['Crítico (cualquiera)','+2']])}
@@ -2850,7 +2853,7 @@ function indefensoEnCombate(){ return combatants().find(t=>habRowsOf(t.f,['Siemp
 /* Quién ya usó su Acción en la ronda (se reinicia sola al cambiar de ronda) */
 const actedKeys=()=>CB.acted&&num(CB.acted.r)===num(CB.ronda)?(CB.acted.k||[]):[];
 /* tn: {r, prest:[quien tomó prestada la Acción de la ronda siguiente], extra:[quien puede atacar otra vez], debt:{clave: rondas que empezará sin Acción}} */
-function TN(){ const t=CB.tn||{}; const same=num(t.r)===num(CB.ronda); return {r:num(CB.ronda),prest:same?[...(t.prest||[])]:[],extra:same?[...(t.extra||[])]:[],colLibre:same?[...(t.colLibre||[])]:[],cambio:same?[...(t.cambio||[])]:[],debt:{...(t.debt||{})}}; }
+function TN(){ const t=CB.tn||{}; const same=num(t.r)===num(CB.ronda); return {r:num(CB.ronda),prest:same?[...(t.prest||[])]:[],extra:same?[...(t.extra||[])]:[],colLibre:same?[...(t.colLibre||[])]:[],cambio:same?[...(t.cambio||[])]:[],recu:Object.fromEntries(Object.entries(t.recu||{}).filter(([,v])=>v&&num(v.r)===num(CB.ronda))),debt:{...(t.debt||{})}}; }
 function markActed(k){ if(!k) return; const t=TN(); if(t.extra.includes(k)){ t.extra=t.extra.filter(x=>x!==k); cbWrite({tn:t}); return; } /* Esquiva crítica: este ataque no gasta la Acción */
   const ks=actedKeys(); if(!ks.includes(k)) cbWrite({acted:{r:num(CB.ronda),k:[...ks,k]}}); }
 function esquivaCritica(k){ if(!inCombat(k)) return 'Esquiva crítica.'; if(actedKeys().includes(k)){ unAct(k); return 'Esquiva crítica: recupera su Acción y puede atacar otra vez esta ronda.'; }
@@ -2860,10 +2863,10 @@ function accionAdicional(k){ if(!inCombat(k)) return ''; if(actedKeys().includes
 /* 1 natural: pierde una Acción adicional si la tiene; si no, pierde la Acción de la ronda siguiente (Acción agotada +1) */
 function accionPerdida(k){ if(!inCombat(k)) return ''; const t=TN(); if(t.extra.includes(k)){ t.extra=t.extra.filter(x=>x!==k); cbWrite({tn:t}); return 'Pierde la Acción adicional.'; } t.debt[k]=num(t.debt[k])+1; cbWrite({tn:t}); return 'Pierde la Acción de la ronda siguiente (Acción agotada +1).'; }
 /* Marcas de Estado de Acción en la tarjeta de Iniciativa */
-function cbMarksHTML(x){ const t=TN(), k=x.key; let h=''; if(x.f.vengR) h+='<span class="pill" style="background:#7b2cbf;color:#fff;border:1px solid #5a1d91" title="Modo Venganza: acumula daño hasta el final de la siguiente ronda">Venganza</span>'; if(x.f.cargado) h+='<span class="pill" style="background:#f2c744;color:#222;border:1px solid #b08d00" title="El siguiente movimiento Eléctrico causa el doble de daño, falle o no">Cargado</span>'; if(atrapadoF(x.f)) h+='<span class="pill" title="No puede cambiar de Pokémon hasta que caiga debilitado o se quite el efecto">Atrapado</span>'; if(t.extra.includes(k)) h+='<span class="pill sel" title="Su próxima acción de esta ronda no se gasta">Acción adicional</span>'; if(x.f.regen&&x.f.regen.arr) h+='<span class="pill" title="Recupera PS al final de cada ronda mientras esté Atrapado">Regenerando · mientras Atrapado</span>'; else if(x.f.regen&&num(x.f.regen.hasta)>=num(CB.ronda)) h+=`<span class="pill" title="Recupera PS al final de cada ronda">Regenerando · ${num(x.f.regen.hasta)-num(CB.ronda)+1} ronda${num(x.f.regen.hasta)-num(CB.ronda)+1>1?'s':''}</span>`; if(t.prest.includes(k)) h+='<span class="pill" title="Usó la Acción de la ronda siguiente">Acción prestada</span>'; const dz=num(t.debt[k]); const ap=dz>0?` +${dz}`:''; h+=actedKeys().includes(k)?`<span class="pill" title="Ya usó su Acción esta ronda">Acción agotada${ap}</span>`:`<span class="pill" title="Puede actuar esta ronda">Acción libre${ap}</span>`; return h; }
+function cbMarksHTML(x){ const t=TN(), k=x.key; let h=''; if(x.f.vengR) h+='<span class="pill" style="background:#7b2cbf;color:#fff;border:1px solid #5a1d91" title="Modo Venganza: acumula daño hasta el final de la siguiente ronda">Venganza</span>'; if(x.f.cargado) h+='<span class="pill" style="background:#f2c744;color:#222;border:1px solid #b08d00" title="El siguiente movimiento Eléctrico causa el doble de daño, falle o no">Cargado</span>'; if(atrapadoF(x.f)) h+='<span class="pill" title="No puede cambiar de Pokémon hasta que caiga debilitado o se quite el efecto">Atrapado</span>'; if(t.extra.includes(k)) h+='<span class="pill sel" title="Su próxima acción de esta ronda no se gasta">Acción adicional</span>'; if(x.f.regen&&x.f.regen.arr) h+='<span class="pill" title="Recupera PS al final de cada ronda mientras esté Atrapado">Regenerando · mientras Atrapado</span>'; else if(x.f.regen&&num(x.f.regen.hasta)>=num(CB.ronda)) h+=`<span class="pill" title="Recupera PS al final de cada ronda">Regenerando · ${num(x.f.regen.hasta)-num(CB.ronda)+1} ronda${num(x.f.regen.hasta)-num(CB.ronda)+1>1?'s':''}</span>`; if(recuOf(k)) h+=`<span class="pill sel" title="Puede usar de nuevo el mismo movimiento sin gastar otra Acción">Recurrente</span>`; if(t.prest.includes(k)) h+='<span class="pill" title="Usó la Acción de la ronda siguiente">Acción prestada</span>'; const dz=num(t.debt[k]); const ap=dz>0?` +${dz}`:''; h+=actedKeys().includes(k)?`<span class="pill" title="Ya usó su Acción esta ronda">Acción agotada${ap}</span>`:`<span class="pill" title="Puede actuar esta ronda">Acción libre${ap}</span>`; return h; }
 /* Cambiar: solo Pokémon con Entrenador; con Acción libre, o debilitado (0 PS) aunque ya no tenga Acción */
 const atrapadoF=f=>!!(f&&(f.atrapado||f.estF==='Aprisionado'||f.estM==='Aprisionado')); /* Atrapado (2026-12-27): por Bastión Final o Arraigo, o mientras esté Aprisionado */
-function cbCambiarBtn(x){ if(x.f.tipo!=='P'||!x.f.entrenador||!canGlove(x)||!CB.parts.length) return ''; const c=calc(x.f); if(atrapadoF(x.f)&&c.act>0) return ''; if(actedKeys().includes(x.key)&&c.act>0&&!TN().cambio.includes(x.key)) return ''; return `<button class="btn sm" data-cb="cambiar" data-k="${esc(x.key)}">Cambiar</button>`; }
+function cbCambiarBtn(x){ if(x.f.tipo!=='P'||!x.f.entrenador||!canGlove(x)||!CB.parts.length) return ''; const c=calc(x.f); if(recuOf(x.key)&&c.act>0) return ''; /* Recurrente: primero repite o renuncia */ if(atrapadoF(x.f)&&c.act>0) return ''; if(actedKeys().includes(x.key)&&c.act>0&&!TN().cambio.includes(x.key)) return ''; return `<button class="btn sm" data-cb="cambiar" data-k="${esc(x.key)}">Cambiar</button>`; }
 function cbCambiarModal(k){
   const x=combatant(k); if(!x||x.f.tipo!=='P') return;
   if(atrapadoF(x.f)&&calc(x.f).act>0){ showBanner('Está Atrapado: no puede cambiar de Pokémon hasta que caiga debilitado o se quite el efecto.'); return; }
@@ -2885,7 +2888,7 @@ function cambiarPokemon(outK,inK,zero){
   const parts=CB.parts.map(k=>k===outK?inK:k);
   const snaps={...CB.snaps}; delete snaps[outK]; if(inn.src==='master') snaps[inK]=snapOf(inn.f);
   const ks=actedKeys().filter(x=>x!==outK&&x!==inK); if(!zero) ks.push(outK);
-  const t=TN(); t.extra=t.extra.filter(x=>x!==outK); t.prest=t.prest.filter(x=>x!==outK); t.cambio=t.cambio.filter(x=>x!==outK); delete t.debt[outK];
+  const t=TN(); t.extra=t.extra.filter(x=>x!==outK); t.prest=t.prest.filter(x=>x!==outK); t.cambio=t.cambio.filter(x=>x!==outK); delete t.debt[outK]; delete t.recu[outK];
   cbWrite({parts,snaps,acted:{r:num(CB.ronda),k:[...ks,inK]},tn:t},true);
   logRoll(charName(out.f),`Cambia ${charName(out.f)} por ${charName(inn.f)}${zero?' (debilitado)':''}`,null); renderSheet();
 }
@@ -2941,8 +2944,16 @@ function targetMode(m){ const b=m[9], dist=String(m[10]);
 /* Categoría Sacrificio (2026-12-22): 1 PS y cambio manual; +5 a Colisionar. Sacrificio, Danza Lunar, Deseo Cura, Explosión, Autodestrucción y Bruma Explosiva */
 const SACRIFICIO=new Set(['M0350','M0621','M0623','M0447','M0379','M0250']);
 const hasCat=(m,c)=>String(m[13]||'').split(/[;,]\s*/).map(x=>x.trim().toLowerCase()).includes(c.toLowerCase());
-/* Movimientos de tramo: Bis (2–3 usos), Recurrente (4–5), Multiple (más de 5). La primera vez no gasta la Acción */
+/* Movimientos de tramo: Bis (2–3 usos), Recurrente (4–5), Multiple (más de 5). Su primer uso de la ronda que conecte y no sea esquivado no gasta la Acción y deja usar de inmediato el mismo movimiento (2026-12-28) */
 const recTier=m=>hasCat(m,'Bis')||hasCat(m,'Recurrente')||hasCat(m,'Multiple');
+/* tn.recu: {clave: {mv, r: ronda (la base mezcla los objetos y conserva los de rondas pasadas: solo valen los de la ronda actual), ts del ataque que lo dio, on: puede repetir ahora, us: [movimientos que ya lo dieron en la ronda]}} */
+const recuOf=k=>{ const r=TN().recu[k]; return r&&r.on?r:null; };
+/* el golpe que lo dio todavía espera a que el Blanco lo evada, colisione o lo reciba */
+const recuEspera=k=>{ const r=recuOf(k), L=CB.last; return !!(r&&L&&L.ts===r.ts&&(L.res||[]).some(z=>combatant(z.key)&&!((CB.lastFx||{})[`${L.ts}|${z.key}`]||{}).done)); };
+const recuDa=(k,mv)=>!((TN().recu[k]||{}).us||[]).includes(mv);
+function recuAbre(k,mv,ts){ const t=TN(); t.recu[k]={mv,ts,r:num(CB.ronda),on:true,us:[...((t.recu[k]||{}).us||[]),mv]}; cbWrite({tn:t}); }
+/* se usó la repetición, se renunció a ella o el primer golpe fue esquivado: se cierra y se gasta la Acción */
+function recuCierra(k){ const t=TN(); if(!t.recu[k]||!t.recu[k].on) return false; t.recu[k]={...t.recu[k],on:false}; cbWrite({tn:t}); markActed(k); return true; }
 function repOf(f,mv){ return f.rep&&f.rep.mv===mv?num(f.rep.n):0; }
 function attackInfo(x,mv,reac){
   const f=x.f, c=calc(f), mi=moveInfo(f,mv,c); if(!mi) return null;
@@ -3253,15 +3264,17 @@ function cbAttackHTML(){
   if(hb&&CBU.habMsg&&CBU.habMsg.k===x.key) h+=`<div class="steps-res" style="margin-top:8px">${CBU.habMsg.lines.map(t=>`<div class="ok">${esc(t)}</div>`).join('')}</div>`;
   if(x.f.tipo==='E'&&!mvs.includes('M0000')) mvs.unshift('M0000'); /* Forcejeo: movimiento estándar de todo Entrenador */
   if(reactActive(x.key)){ mvs=mvs.filter(id=>id===reactOf(x.key).mv); h+=`<p class="note">Reacción: solo puede usar ${esc((atkById.get(reactOf(x.key).mv)||[])[1]||'su movimiento')} y no gasta la Acción.</p>`; }
+  const ru=reactActive(x.key)?null:recuOf(x.key), ruE=!!ru&&recuEspera(x.key);
+  if(ru){ mvs=[ru.mv]; const nm=esc((atkById.get(ru.mv)||[])[1]||'el mismo movimiento'); h+=`<div class="row" style="margin-top:8px"><span class="note">Recurrente: ${ruE?`falta que el Blanco evada, colisione o reciba el golpe. Si no lo esquiva, puede repetir ${nm}`:`puede usar ${nm} de nuevo ahora`}. Después gasta la Acción.</span>${ruE?'':`<button class="btn sm" data-cb="recuNo" data-k="${esc(x.key)}">No repetir</button>`}</div>`; }
   if(!reactActive(x.key)) mvs=mvs.filter(id=>num((atkById.get(id)||[])[8])>=0); /* prioridad negativa: solo se usan como Reacción */
   mvs=mvs.filter(id=>!(['M0306','M0552'].includes(id)&&atrapadoF(x.f))); /* Bastión Final y Arraigo: no se usan mientras esté Atrapado */
   if(!mvs.length) return h+`<p class="note">Este personaje no tiene movimientos.</p></div>`;
   h+=`<div class="mvlist">`;
-  if(x.f.tipo==='E') h+=`<div class="mvrow cmdrow${CBU.cmdOpen?' on':''}"><div class="mvhead"><button class="mvname" data-cb="cmdopen" aria-expanded="${!!CBU.cmdOpen}" title="Ver las acciones de Entrenador">Comandar</button></div>
+  if(x.f.tipo==='E'&&!ru) h+=`<div class="mvrow cmdrow${CBU.cmdOpen?' on':''}"><div class="mvhead"><button class="mvname" data-cb="cmdopen" aria-expanded="${!!CBU.cmdOpen}" title="Ver las acciones de Entrenador">Comandar</button></div>
       <div class="mvdata">${badge('Sin Tipo','DDDDDD')} <span class="pill">Acción de Entrenador</span></div>
       <div class="mvfx">Toma una acción de entrenador.</div>${CBU.cmdOpen?cmdHTML(x):''}</div>`;
   for(const id of mvs){ const ai=attackInfo(x,id,reactActive(x.key)&&reactOf(x.key).mv===id); if(!ai) continue; const m=ai.mi.m; const on=CBU.picking&&CBU.mv===id; const mode=targetMode(m);
-    h+=`<div class="mvrow${on?' on':''}"${CN_SOC.includes(m[14])?` style="border-left:6px solid #${SOCIAL_BG[m[14]]}"`:''}><div class="mvhead"><button class="mvname" data-cb="pick" data-mv="${id}" title="Atacar con ${esc(m[1])}">${esc(m[1])}</button>
+    h+=`<div class="mvrow${on?' on':''}"${CN_SOC.includes(m[14])?` style="border-left:6px solid #${SOCIAL_BG[m[14]]}"`:''}><div class="mvhead"><button class="mvname" data-cb="pick" data-mv="${id}"${ruE?' disabled':''} title="Atacar con ${esc(m[1])}">${esc(m[1])}</button>
         <label class="mini" title="Bonus a la Clase de Dado">CD <input type="number" data-cbf="bonus" data-mv="${id}" value="${num(CBU.bon[id])}" aria-label="Bonus CD de ${esc(m[1])}"></label>
         <label class="mini" title="Repeticiones seguidas">Rep. <input type="number" min="0" data-cbf="rep" data-mv="${id}" value="${ai.n}" aria-label="Repeticiones de ${esc(m[1])}"></label></div>
       <div class="mvdata">${chip(ai.mi.tipo)} ${claseChip(m[3])} <span>Prec <b>${ai.prec}%</b>${ai.pen?` <span class="ko">(−${ai.pen})</span>`:''}</span><span>CD <b>${ai.mi.dice==='-'?'—':ai.mi.dice}</b></span><span>Prio <b>${ai.mi.prio>0?'+':''}${ai.mi.prio}</b></span><span>${esc(m[10])}</span>${m[14]&&m[14]!=='-'?socialChip(m[14]):''}</div>
@@ -3447,6 +3460,9 @@ function rollDamage(ai,target,crit,bonus){
 }
 function doAttack(){
   const x=combatant(CBU.atk); if(!x||!canEditRef(x)) return; { const bl=cnBloqueo(x); if(bl){ showBanner(bl); return; } } const mvId=CBU.mv; const reac=reactActive(x.key)&&reactOf(x.key).mv===mvId; const ai=attackInfo(x,mvId,reac); if(!ai) return; const m=ai.mi.m;
+  const ru=reac?null:recuOf(x.key); /* Recurrente: solo puede repetir el mismo movimiento */
+  if(ru&&ru.mv!==mvId){ showBanner(`Recurrente: solo puede repetir ${(atkById.get(ru.mv)||[])[1]||'el mismo movimiento'}.`); return; }
+  if(ru&&recuEspera(x.key)){ showBanner('Recurrente: primero el Blanco debe evadir, colisionar o recibir el golpe anterior.'); return; }
   if(REFL[mvId]){ reflectUse(x,mvId,reac); return; }
   pushUndo(); const mode=targetMode(m); let tkeys=mode==='none'?[]:CBU.targets.slice();
   const bonus=num(CBU.bon[mvId]);
@@ -3522,10 +3538,13 @@ function doAttack(){
   /* la condición se crea después de guardar al atacante (Predicción puede cambiar su forma) */
   if(postCond){ postCond(); const i=steps.findIndex(z=>z.cl); const cl=steps[i].cl; steps.splice(i,1,...cl.map(t=>({k:'ok',t}))); }
   { const cl=cnDuelMove(x,m,mvId,r,go,ts,hit); if(cl) steps.push(...cl); } /* Duelo de Gala: efecto de Concurso */
-  const last={ts,by:charName(x.f),byKey:x.key,mv:m[1],mvId,tipo:ai.mi.tipo,cls:m[3],rank:m[5],d100:r,prec:ai.prec,hit,crit,re,go,steps,res,selfDone:selfNow,rf:(recTier(m)&&ai.n===0&&!reac)?x.key:''};
+  const rda=!reac&&!ru&&recTier(m)&&go&&inCombat(x.key)&&recuDa(x.key,mvId);
+  if(rda) steps.push({k:'ok',t:`Recurrente: si no lo esquivan, no gasta la Acción y puede usar ${m[1]} de nuevo de inmediato.`});
+  if(ru) steps.push({k:'',t:'Recurrente: segundo uso, gasta la Acción.'});
+  const last={ts,by:charName(x.f),byKey:x.key,mv:m[1],mvId,tipo:ai.mi.tipo,cls:m[3],rank:m[5],d100:r,prec:ai.prec,hit,crit,re,go,steps,res,selfDone:selfNow,rf:rda?x.key:''};
   CBU.picking=false; CBU.targets=[]; CBU.colFor='';
   if(dmgMoves(x.f).includes(mvId)){ CL.am=mvId; CL.ca=crit; }
-  cbWrite({last}); if(reac) reactUsada(x.key,true); else if(!(recTier(m)&&ai.n===0&&hit)) markActed(x.key);
+  cbWrite({last}); if(reac) reactUsada(x.key,true); else if(ru) recuCierra(x.key); else if(rda) recuAbre(x.key,mvId,ts); else markActed(x.key);
   if(!reac&&SACRIFICIO.has(mvId)){ mutate(x.key,f=>{ f.dano=Math.max(num(f.dano),calc(f).ps-1); }); const t=TN(); if(!t.cambio.includes(x.key)) t.cambio=[...t.cambio,x.key]; cbWrite({tn:t}); }
   if(recarga){ const t=TN(); t.debt[x.key]=num(t.debt[x.key])+1; cbWrite({tn:t}); }
   logRoll(charName(x.f),`${m[1]}: d100 [${r}] vs ${ai.prec}% · ${!hit?'falla':!go?'pierde la acción':crit?'crítico':'conecta'}${res.length?' · '+res.map(z=>`${z.name} ${z.heal?'+':''}${z.val??'—'}`).join(' · '):''}`,r);
@@ -3701,7 +3720,7 @@ function doEvade(ref,f,kind,against){
   /* con Ojomental del atacante se ignoran el Bono de Evasión y los % de Evasión de Habilidades y estados */
   const base=ign?clamp(1-0.15*num(kind==='esq'?f.cEsq:f.cTem)+0.15*Math.floor((kind==='esq'?c.A.DES:c.A.CAR)/2),0.2,1):(kind==='esq'?c.esq:c.tem);
   const need=Math.min(100,Math.round(base*100)+(od?num(od.v):0)); const r=d(100);
-  const lim=against?Math.min(need,against.d100):need; const ok=r<=lim&&r!==100; const crit=ok&&r===1; /* Esquiva crítica: solo con 01 en el dado */ if(ok&&against&&against.rf) markActed(against.rf); /* primer golpe de un Recurrente esquivado: pierde la Acción */
+  const lim=against?Math.min(need,against.d100):need; const ok=r<=lim&&r!==100; const crit=ok&&r===1; /* Esquiva crítica: solo con 01 en el dado */ if(ok&&against&&against.rf) recuCierra(against.rf); /* primer golpe de un Recurrente esquivado: gasta la Acción y no se repite */
   const nf=structuredClone(f); const key=kind==='esq'?'cEsq':'cTem'; nf[key]=num(nf[key])+1; if(od) delete nf.orden; if(ref.key) saveAny(ref,nf); else saveFicha(ref,nf);
   const txt=`${od?`Orden ${od.n}: +${od.v} % a la Evasión. `:''}Intentó evitar ${against?`${against.mv} de ${against.by}`:'un movimiento'} con ${kind==='esq'?'Esquiva':'Temple'}${ign?` (${ign} ignora sus cambios de Evasión)`:''}: d100 [${r}] vs ${need}%${against?` y ≤ ${against.d100}`:''} → ${ok?(crit?'¡Esquiva crítica! Lo evita y puede atacar otra vez':'lo evita'):'no lo evita'}`;
   logRoll(charName(f),txt,r);
@@ -3772,6 +3791,7 @@ function cbClick(b){
     const al=combatants().filter(y=>y.key!==x.key&&aliados(y.key,x.key)).map(y=>y.key);
     if(['Aliados','Equipo'].includes(m[9])) CBU.targets=al; else if(m[9]==='Aliado'&&al.length===1) CBU.targets=al;
     if(targetMode(m)==='none'){ CBU.picking=false; doAttack(); return; } CBU.picking=true; renderSheet(); }
+  else if(act==='recuNo'){ const k=b.dataset.k, x=combatant(k); if(!x||!canEditRef(x)||recuEspera(k)) return; pushUndo(); if(recuCierra(k)) logRoll(charName(x.f),'Recurrente: no repite el movimiento',null); CBU.picking=false; renderSheet(); }
   else if(act==='hab'){ activarHab(); }
   else if(act==='cmd'){ doComandar(num(b.dataset.i)); }
   else if(act==='cmdopen'){ CBU.cmdOpen=!CBU.cmdOpen; CBU.picking=false; renderSheet(); }
@@ -3787,7 +3807,7 @@ function cbClick(b){
     if(act==='col'){ CBU.colFor=CBU.colFor===fk?'':fk; renderSheet(); return; }
     if(act==='evade'){ const ev=doEvade(t,t.f,z.kind,{d100:L.d100,mv:L.mv,by:L.by,ign:z.ign||'',rf:L.rf||''}); log.push({k:ev.ok?'ok':'ko',t:ev.txt});
       if(ev.crit) log.push({k:'ok',t:esquivaCritica(t.key)});
-      if(ev.ok){ fx.ev=true; fx.done=true; log.push(...cnDuelEsquiva(L)); }
+      if(ev.ok){ fx.ev=true; fx.done=true; if(L.rf) log.push({k:'',t:'Recurrente: fue esquivado, no puede repetirlo.'}); log.push(...cnDuelEsquiva(L)); }
       else { z.evFallo=true; connectHit(L,z,'no logró evadir').forEach(o=>log.push({k:'',t:o})); fx.done=true; } }
     else if(act==='apply'){ const out=connectHit(L,z,''); log.push({k:'ok',t:(z.heal?'Curación aplicada':'Recibido')+(out.length?': '+out.join(' · '):'')}); fx.done=true; }
     else if(act==='colmv'){ const mvC=D.atk.find(a=>a[0]===b.dataset.mv); const libreCl=!!mvC&&/Permite Clashear con él sin usar acción una vez/.test(String(mvC[11])); /* Paliza: colisión sin Acción, solo una vez por ronda */ let sinAcc=!!mvC&&(hasCat(mvC,'Recurrente')||hasCat(mvC,'Multiple')); if(libreCl){ const tl=TN(); sinAcc=!tl.colLibre.includes(z.key); if(sinAcc){ tl.colLibre=[...tl.colLibre,z.key]; cbWrite({tn:tl}); } } const pa=sinAcc?'':accionColision(z.key); if(pa) log.push({k:'wa',t:pa}); log.push(...doCollide(L,z,b.dataset.mv)); fx.done=true; CBU.colFor=''; }

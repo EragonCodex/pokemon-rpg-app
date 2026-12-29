@@ -20,6 +20,7 @@ COLS = ['ID', 'Especie', 'Forma', 'Tipo Primario', 'Tipo Secundario', 'Etapa', '
         'FUERZA', 'VITALIDAD', 'ENERGIA', 'SABIDURIA', 'DESTREZA', 'CARISMA',
         'Habilidad 1', 'Habilidad 2', 'Habilidad 3', 'Region', 'Ndex', 'Tamaño', 'Terrenos', 'Monturas',
         'Habitat', 'Cronotipo', 'Comportamiento', 'Color']
+ETAPAS = {'Bebe', 'Basico', 'Unica', 'Evolucion', 'Avanzada', 'Mega', 'Legendario'}  # las de «etapa» en src/data.json
 NUM = {'Mov Base', 'FUERZA', 'VITALIDAD', 'ENERGIA', 'SABIDURIA', 'DESTREZA', 'CARISMA'}
 
 
@@ -40,6 +41,8 @@ def main(xlsx, out):
     if falta: sys.exit(f'La hoja Pokedex no tiene las columnas: {falta}')
     idx = [head.index(c) for c in COLS]
     dex = [[val(c, r[i]) for c, i in zip(COLS, idx)] for r in rows if r and r[idx[0]]]
+    mal = sorted({r[5] for r in dex} - ETAPAS)
+    if mal: sys.exit(f'Etapas que la app no conoce (saldrían con PS de menos): {mal}')
     with open(out, 'w', encoding='utf-8') as f: json.dump(dex, f, ensure_ascii=False)
     print(f'{out}: {len(dex)} especies')
 
