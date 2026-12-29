@@ -1323,7 +1323,7 @@ function renderSheet(){
     h+=field('Edad','edad',f.edad||'','txt');
     h+=`<label class="f">Dinero (₽)<span class="money"><input type="text" inputmode="text" data-f="dinero" value="${num(f.dinero)}" ${S.ro||!isMaster()?'disabled':''} title="Escribe un número, o +500 / −200 para sumar o restar" aria-label="Dinero en Pokepesos (admite +500 o −200)"><i aria-hidden="true">₽</i></span></label>`;
     h+=`<label class="f">Experiencia<input type="text" inputmode="text" data-f="exp" value="${num(f.exp)}" ${S.ro||!isMaster()?'disabled':''} title="Escribe un número, o +15 / −5 para sumar o restar" aria-label="Experiencia (admite +15 o −5)"></label>`;
-    if(isMaster()) h+=`<label class="f">Exp. histórica<input type="text" inputmode="text" data-f="expHist" value="${num(f.expHist)}" ${S.ro?'disabled':''} title="Total ganado en toda la mesa. No baja al gastar Experiencia. Solo el Master lo corrige: escribe un número, o +15 / −5" aria-label="Experiencia ganada histórica (admite +15 o −5)"></label>`;
+    if(S.owner) h+=`<label class="f">Exp. histórica<input type="text" inputmode="text" data-f="expHist" value="${num(f.expHist)}" ${S.ro?'disabled':''} title="Total ganado en toda la mesa. No baja al gastar Experiencia. Solo tú (dueño de la app) lo corriges: escribe un número, o +15 / −5" aria-label="Experiencia ganada histórica (admite +15 o −5)"></label>`;
     if(S.open.src==='master') h+=`<label class="f">Carpeta<input data-f="carpeta" list="dl-fold" value="${esc(f.carpeta||'')}" ${S.ro?'disabled':''}></label>`;
   }
   h+=`</div><div class="note" data-c="sub" style="margin-top:8px"></div></div></div></div>`;
@@ -1622,7 +1622,8 @@ function commit(full){
 }
 function onField(e){
   const el=e.target; const p=el.dataset.f; if(!p||!S.cur||S.ro) return;
-  if(!isMaster()&&(p==='exp'||p==='expHist'||p==='dinero'||p==='expVinc')){ showBanner('Experiencia, Exp. Vínculo y Dinero solo los ajusta el Master.'); renderSheet(); return; }
+  if(p==='expHist'&&!S.owner){ showBanner('La Experiencia ganada histórica solo la corrige el dueño de la app.'); renderSheet(); return; }
+  if(!isMaster()&&(p==='exp'||p==='dinero'||p==='expVinc')){ showBanner('Experiencia, Exp. Vínculo y Dinero solo los ajusta el Master.'); renderSheet(); return; }
   const mab=/^attr\.(\w+)\.b$/.exec(p); if(mab&&!isLocked(S.cur)){ const f=S.cur, k=mab[1]; f.attr ||= blankAttr(); f.attr[k] ||= {r:'',b:0}; f.attr[k].b=clamp(num(el.value)-tempT(f,k),-6,6); commit(false); renderSheet(); return; }
   if(isLocked(S.cur)&&(LOCK_RX.test(p)||(!isMaster()&&LOCK_JUG_RX.test(p)))){ showBanner('Esta ficha está fijada por el Master.'); renderSheet(); return; }
   if(lockJug(S.cur)&&/^mochila\.\d+\.cant$/.test(p)&&num(el.value)>num(((S.cur.mochila||[])[num(p.split('.')[1])]||{}).cant)){ showBanner('Ficha fijada: la cantidad solo puede bajar. Para tener más, cómpralo en la Tienda.'); renderSheet(); return; }
